@@ -33,8 +33,8 @@ Localmente: `node ../motor/tests/bench-cena.js 20000 7` e `cargo run --release -
 | parse_json | 38.919 | 61.274 | 0.6× |
 | carregar_objeto | 193.472 | 45.841 | 4.2× |
 
-Leitura (Rust com `serde_json::Value`, sem tipar nada):
-- **Perde** em `query` de todos (≈8× mais lento), `destroy`+`flush` (≈25× mais lento) e `parse_json`/`stringify_json` (o `JSON` do JS é nativo e muito otimizado).
-- **Ganha** em `create`, `find`, `serializar_objeto` e `carregar_objeto` (1,4× a 8×).
+Leitura (Rust com `serde_json::Value`, sem tipar nada). O runner é compartilhado e ruidoso: numa execução anterior as perdas apareceram maiores (`query` ≈8× e `destroy`+`flush` ≈25× mais lentos), então vale a ordem de grandeza, não o número exato.
+- **Perde** em `query` de todos (≈2,5×), `query_rara` (≈1,4×), `destroy`+`flush` (≈5,6×) e `parse_json` (≈1,6×; o `JSON.parse` do JS é nativo).
+- **Ganha** em `create` (≈2×), `find` (≈4–6×), `serializar_objeto` (≈3×), `carregar_objeto` (≈4×) e `stringify_json` (≈1,5×).
 - Causa provável das perdas: cada acesso a componente é uma busca em mapa com hash por texto (`Value`), e a cascata do `destroy` repete essa busca em toda passada. É exatamente o que tipar `Transform`/`Pai` e indexar componentes deve resolver.
 - Conclusão: **ainda não há ganho geral**; o critério 2 não foi atingido. O próximo passo é um experimento pequeno (índice de componentes e `Pai` tipado) e nova medição, sem mexer no contrato.
