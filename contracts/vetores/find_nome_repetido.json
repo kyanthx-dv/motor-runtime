@@ -1,0 +1,200 @@
+{
+ "nome": "find_nome_repetido",
+ "descricao": "find devolve a primeira por ordem de criação; find_all devolve todas; inexistente é nulo.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "x",
+    "Transform": {
+     "x": 1,
+     "y": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "x",
+     "Transform": {
+      "x": 1,
+      "y": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "y"
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "y"
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "x",
+    "Transform": {
+     "x": 2,
+     "y": 2
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "x",
+     "Transform": {
+      "x": 2,
+      "y": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "find",
+   "nome": "x",
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "x",
+     "Transform": {
+      "x": 1,
+      "y": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "find_all",
+   "nome": "x",
+   "espera": {
+    "ok": [
+     1,
+     3
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "find",
+   "nome": "nada",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "find_all",
+   "nome": "nada",
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "y"
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 99,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

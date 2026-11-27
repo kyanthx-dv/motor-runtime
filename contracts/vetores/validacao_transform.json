@@ -1,0 +1,156 @@
+{
+ "nome": "validacao_transform",
+ "descricao": "x e y finitos; escala entre 0 (exclusivo) e 100.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": "a",
+     "y": 0
+    }
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": 0
+    }
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 3,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": null,
+     "y": 0
+    }
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 4,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": 0,
+     "y": 0,
+     "escala": 0
+    }
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 5,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": 0,
+     "y": 0,
+     "escala": 101
+    }
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 6,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": 0,
+     "y": 0,
+     "escala": 100
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "",
+     "Transform": {
+      "x": 0,
+      "y": 0,
+      "escala": 100
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": {
+     "x": -3.5,
+     "y": 1000000,
+     "escala": 0.5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 7,
+     "nome": "",
+     "Transform": {
+      "x": -3.5,
+      "y": 1000000,
+      "escala": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,82 @@
+//! Casos que o JS não consegue expressar em vetores (ele não distingue `5` de `5.0`) ou que são
+//! estreitamentos deliberados do contrato (veja "Divergências assumidas" em contracts/CONTRATO.md).
+
+use runtime_core::{Cena, Codigo};
+use serde_json::Value;
+
+fn json(s: &str) -> Value {
+    serde_json::from_str(s).expect("JSON de teste")
+}
+
+fn codigo(c: &mut Cena, s: &str) -> Option<Codigo> {
+    c.create(&json(s)).err().map(|e| e.codigo)
+}
+
+#[test]
+fn cinco_ponto_zero_e_inteiro() {
+    let mut c = Cena::nova();
+    assert_eq!(c.create(&json(r#"{"id":5.0,"nome":"a"}"#)), Ok(5));
+    assert_eq!(c.proximo_id(), 6);
+    assert_eq!(
+        c.create(&json(r#"{"id":5}"#)).unwrap_err().codigo,
+        Codigo::IdDuplicado
+    );
+}
+
+#[test]
+fn ids_fora_do_intervalo_seguro_sao_recusados() {
+    let mut c = Cena::nova();
+    assert_eq!(
+        codigo(&mut c, r#"{"id":9007199254740992}"#),
+        Some(Codigo::IdInvalido)
+    );
+    assert_eq!(codigo(&mut c, r#"{"id":1e300}"#), Some(Codigo::IdInvalido));
+    assert_eq!(
+        c.create(&json(r#"{"id":9007199254740991}"#)),
+        Ok(9007199254740991)
+    );
+}
+
+#[test]
+fn nome_nao_textual_e_recusado() {
+    let mut c = Cena::nova();
+    assert_eq!(codigo(&mut c, r#"{"nome":5}"#), Some(Codigo::NomeInvalido));
+    // nomes "falsos" do JS viram texto vazio
+    assert_eq!(
+        c.create(&json(r#"{"nome":0}"#))
+            .map(|id| c.get(id).unwrap().nome.clone()),
+        Ok(String::new())
+    );
+}
+
+#[test]
+fn lista_nao_e_dados_de_entidade() {
+    let mut c = Cena::nova();
+    assert_eq!(codigo(&mut c, "[]"), Some(Codigo::CreateDadosInvalidos));
+}
+
+#[test]
+fn tamanho_de_texto_conta_unidades_utf16_como_o_js() {
+    let mut c = Cena::nova();
+    // cada emoji vale 2 unidades em JS: 100 emojis = 200 (aceito), 101 = 202 (recusado)
+    let attr = |n: usize| format!(r#"{{"Attr":{{"a":"{}"}}}}"#, "😀".repeat(n));
+    assert_eq!(codigo(&mut c, &attr(100)), None);
+    assert_eq!(codigo(&mut c, &attr(101)), Some(Codigo::AttrInvalido));
+    let etiqueta = |n: usize| format!(r#"{{"Etiquetas":["{}"]}}"#, "😀".repeat(n));
+    assert_eq!(codigo(&mut c, &etiqueta(15)), None);
+    assert_eq!(
+        codigo(&mut c, &etiqueta(16)),
+        Some(Codigo::EtiquetasInvalido)
+    );
+}
+
+#[test]
+fn contador_avanca_mesmo_quando_a_validacao_recusa() {
+    let mut c = Cena::nova();
+    assert_eq!(
+        codigo(&mut c, r#"{"Transform":{"x":"a","y":0}}"#),
+        Some(Codigo::TransformInvalido)
+    );
+    assert_eq!(c.proximo_id(), 2);
+    assert_eq!(c.create(&json("{}")), Ok(2));
+}

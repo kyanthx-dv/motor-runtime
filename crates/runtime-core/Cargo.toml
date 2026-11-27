@@ -1,0 +1,11 @@
+[package]
+name = "runtime-core"
+description = "Núcleo do runtime: Scene, Entity e serializer, compatíveis com o motor JS (legado)."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# serde_json::Value é só a camada inicial de compatibilidade; componentes quentes serão tipados depois de medir.
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = "2"

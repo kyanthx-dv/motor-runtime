@@ -1,0 +1,65 @@
+# Contrato do runtime (Scene, Entity, Serializer) — v1
+
+O motor JS atual (`motor/core/scene.js`, `core/serializer.js`) é o **oráculo**. Este contrato descreve o que ele faz hoje;
+o Rust só substitui um módulo depois de passar nestes vetores, nos benchmarks, no CI e em testes reais no Android.
+
+- **Estrutura** do save: `cena-v1.schema.json`. **Regras**: este arquivo + `vetores/*.json`.
+- **Comparação**: código de erro + retorno + estado observável. Nunca a mensagem em texto.
+- O JSON é o formato de projeto e de compatibilidade. **Não** é usado no loop de cada frame: carrega-se e valida-se uma vez,
+  depois vira estruturas Rust tipadas (`serde_json::Value` é só a camada inicial).
+
+## Regras
+
+1. **Entidade** = `id` inteiro + `nome` + componentes abertos (dados puros). Ordem de criação é preservada em tudo.
+2. **create(dados)**
+   - `dados` precisa ser objeto (`create_dados_invalidos`).
+   - `id` ausente ou nulo → usa o próximo. Explícito: inteiro >= 0 (`id_invalido`); repetido → `id_duplicado`.
+   - Id explícito >= próximo move o próximo para `id + 1`. Id menor não mexe.
+   - **O contador avança antes da validação dos componentes**: um `create` recusado por validação consome um id.
+   - `nome` ausente ou "falso" vira `""`. Componentes são copiados (clone profundo).
+3. **Validação** (ordem fixa; primeiro erro vence): `Transform` (`x`,`y` números; `escala` em (0,100]) → `transform_invalido`;
+   `Velocity` (`vx`,`vy`) → `velocity_invalido`; `Attr` (objeto, ≤50 chaves `^[A-Za-z_][A-Za-z0-9_]*$`, valor número/booleano/texto ≤200)
+   → `attr_invalido`; `Etiquetas` (≤20 textos de 1–30) → `etiquetas_invalido`; `Pai` (objeto, `id` inteiro >= 0 e ≠ da própria
+   entidade, `girar` booleano, `dx/dy/rot` números) → `pai_invalido`; `Modelo` (objeto ou lista, nunca nulo/primitivo) → `modelo_invalido`.
+   Componente "falso" (`null`, `0`, `""`, `false`) em `Transform`/`Velocity` é ignorado, como no JS. Tamanhos de texto contam unidades UTF-16.
+4. **destroy(id)** só marca. **flush()** remove as marcadas, mantendo a ordem das restantes; o contador não volta.
+   Marcar um pai marca todos os descendentes (via `Pai`), em qualquer profundidade, no momento do `destroy`.
+5. **query(componentes…)**: ids, em ordem de criação, das entidades que têm todos os componentes (valor `null` conta como presente).
+   Com `jogando = true`, entidades com `Modelo` ficam de fora.
+6. **find(nome)** = primeira por ordem de criação (ou nulo); **find_all** = todas.
+7. **clonar(origem, ajustes)**: cópia sem `id` e sem `Modelo`, id novo, `ajustes.x/y` substituem `Transform.x/y` (se houver `Transform`).
+   Origem inexistente → `origem_inexistente`. A cópia passa pela validação do `create` (e consome id se recusada).
+8. **clear()**: zera entidades, marcações, próximo id (= 1), `estado` (= `{}`) e `jogando` (= falso).
+9. **Serializer** (`formato: 1`)
+   - `paraJSON`: `{ formato, estado, entidades }`, sem `Transform.px/py` e sem `estado.camera.px/py`.
+   - `deJSON`: raiz objeto com `entidades` lista (`save_invalido`); `formato` ausente = 1, senão inteiro >= 1 (`formato_invalido`),
+     maior que 1 → `formato_futuro`; `estado` ausente ou objeto (`estado_invalido`); cada entidade objeto (`entidade_invalida`)
+     e válida como no `create`; `Pai` precisa existir (`pai_inexistente`) e não formar ciclo (`pai_ciclo`).
+   - **Transacional**: se algo falha, a cena atual fica intacta. Se der certo: entidades, próximo id e `estado` são trocados,
+     marcações de remoção zeradas, `jogando` não muda.
+   - Migrações precisam avançar exatamente +1 (ainda não existem).
+
+## Fora do escopo v1 (o Rust ainda aceita sem validar)
+Componentes `Tiles`, `Corpo`, `Body`, `Junta`, `Campo`, `Lista`, `Barra`, `Alternar`, `Controller`, `Animacao`; e as validações de `estado`
+(vars, scripts, matter, exportar, camadas, scriptsCena, tamanho, listas, imagens, sons, joystick, camera.zoom). Os vetores **não** os exercitam.
+Também fora: `filhos`, `animar`, `adotar`, `soltar`, `efeitos`.
+
+## Divergências assumidas (Rust mais estrito que o JS; cobertas por `tests/extras.rs`)
+- Id acima de 2^53 − 1 → `id_invalido`. `nome` truthy e não textual → `nome_invalido`. `dados` do `create` em forma de lista → `create_dados_invalidos`.
+- Chaves de componente como `constructor`/`toString` (que no JS "existem" via protótipo) e chaves numéricas (que o JS reordena) não são suportadas.
+
+## Pontos em aberto (comportamento atual do JS; revisar antes de congelar)
+- `destroy` de um id inexistente fica marcado e remove uma entidade futura com esse id no próximo `flush`.
+- Entidade criada depois de um `destroy` com `Pai` para um id marcado não entra na cascata.
+
+## Vetores
+Cada arquivo: `{ nome, descricao, passos: [{ op, ...args, espera: { ok | erro, estado } }] }`.
+Ops: `create get find find_all query destroy flush clonar clear jogar estado serializar carregar`.
+`estado` (observável) = `{ proximo_id, ids (ordem de criação), remover (crescente), jogando }`. `1` e `1.0` são o mesmo número.
+
+Regenerar (a partir do repositório `motor`, que é o oráculo):
+
+    node tests/gerar-vetores.js ../motor-runtime/contracts/vetores
+    node tests/gerar-vetores.js --verificar ../motor-runtime/contracts/vetores
+
+Mudou uma regra? Altere o JS e o gerador primeiro, regenere, e só então ajuste o Rust.

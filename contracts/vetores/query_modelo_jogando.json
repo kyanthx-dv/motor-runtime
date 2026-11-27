@@ -1,0 +1,155 @@
+{
+ "nome": "query_modelo_jogando",
+ "descricao": "Durante o jogo, entidades com Modelo ficam fora da query.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "molde",
+    "Modelo": {}
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "molde",
+     "Modelo": {}
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "real"
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "real"
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     1,
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "jogar",
+   "valor": true,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Modelo"
+   ],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "jogar",
+   "valor": false,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     1,
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

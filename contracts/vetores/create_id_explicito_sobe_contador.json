@@ -1,0 +1,89 @@
+{
+ "nome": "create_id_explicito_sobe_contador",
+ "descricao": "Id explícito maior ou igual ao próximo move o contador; menor não mexe.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "id": 10,
+    "nome": "x"
+   },
+   "espera": {
+    "ok": {
+     "id": 10,
+     "nome": "x"
+    },
+    "estado": {
+     "proximo_id": 11,
+     "ids": [
+      10
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 11,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 12,
+     "ids": [
+      10,
+      11
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "id": 3
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 12,
+     "ids": [
+      10,
+      11,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 12,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 13,
+     "ids": [
+      10,
+      11,
+      3,
+      12
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

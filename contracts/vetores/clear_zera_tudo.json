@@ -1,0 +1,151 @@
+{
+ "nome": "clear_zera_tudo",
+ "descricao": "clear volta o contador, o estado e o modo de jogo; zera as marcações de remoção.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "b"
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "b"
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "vars": {
+     "x": 1
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "jogar",
+   "valor": true,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "clear",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "serializar",
+   "espera": {
+    "ok": {
+     "formato": 1,
+     "estado": {},
+     "entidades": []
+    },
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "c"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "c"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

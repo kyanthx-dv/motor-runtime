@@ -1,0 +1,63 @@
+{
+ "nome": "create_dados_invalidos",
+ "descricao": "create precisa de um objeto.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": null,
+   "espera": {
+    "erro": "create_dados_invalidos",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": "texto",
+   "espera": {
+    "erro": "create_dados_invalidos",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": 7,
+   "espera": {
+    "erro": "create_dados_invalidos",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

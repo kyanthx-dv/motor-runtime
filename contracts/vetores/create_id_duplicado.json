@@ -1,0 +1,63 @@
+{
+ "nome": "create_id_duplicado",
+ "descricao": "Id repetido é erro e não altera nada.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "id": 1
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "id": 1,
+    "nome": "outra"
+   },
+   "espera": {
+    "erro": "id_duplicado",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

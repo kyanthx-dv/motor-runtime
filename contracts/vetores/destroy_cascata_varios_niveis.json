@@ -1,0 +1,157 @@
+{
+ "nome": "destroy_cascata_varios_niveis",
+ "descricao": "A cascata alcança netos e não toca em quem não descende.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "avo"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "avo"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "pai",
+    "Pai": {
+     "id": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "pai",
+     "Pai": {
+      "id": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "neto",
+    "Pai": {
+     "id": 2
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "neto",
+     "Pai": {
+      "id": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "solto"
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "solto"
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [
+      1,
+      2,
+      3
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     4
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+//! Núcleo do runtime do motor.
+//!
+//! Compatível com o motor JS atual (`core/scene.js` e `core/serializer.js`), que é o oráculo:
+//! as regras estão em `contracts/CONTRATO.md` e os casos em `contracts/vetores/*.json`.
+//! Os componentes são `serde_json::Value` por enquanto (camada de compatibilidade).
+
+pub mod cena;
+pub mod erro;
+pub mod serializador;
+mod validar;
+
+pub use cena::{Cena, Entidade};
+pub use erro::{Codigo, Erro};

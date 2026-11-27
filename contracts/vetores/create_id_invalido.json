@@ -1,0 +1,71 @@
+{
+ "nome": "create_id_invalido",
+ "descricao": "Id precisa ser inteiro >= 0.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "id": -1
+   },
+   "espera": {
+    "erro": "id_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "id": 1.5
+   },
+   "espera": {
+    "erro": "id_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "id": "a"
+   },
+   "espera": {
+    "erro": "id_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "id": 5
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

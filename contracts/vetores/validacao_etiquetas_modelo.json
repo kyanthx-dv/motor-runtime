@@ -1,0 +1,183 @@
+{
+ "nome": "validacao_etiquetas_modelo",
+ "descricao": "Etiquetas: lista de até 20 textos de 1 a 30 letras. Modelo: objeto.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "Etiquetas": [
+     "a",
+     "b"
+    ]
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "",
+     "Etiquetas": [
+      "a",
+      "b"
+     ]
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Etiquetas": [
+     ""
+    ]
+   },
+   "espera": {
+    "erro": "etiquetas_invalido",
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Etiquetas": [
+     "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+   },
+   "espera": {
+    "erro": "etiquetas_invalido",
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Etiquetas": [
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t",
+     "t"
+    ]
+   },
+   "espera": {
+    "erro": "etiquetas_invalido",
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Etiquetas": "a"
+   },
+   "espera": {
+    "erro": "etiquetas_invalido",
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Modelo": 1
+   },
+   "espera": {
+    "erro": "modelo_invalido",
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Modelo": null
+   },
+   "espera": {
+    "erro": "modelo_invalido",
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Modelo": {}
+   },
+   "espera": {
+    "ok": {
+     "id": 8,
+     "nome": "",
+     "Modelo": {}
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      8
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

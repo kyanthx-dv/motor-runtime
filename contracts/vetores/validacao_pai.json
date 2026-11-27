@@ -1,0 +1,142 @@
+{
+ "nome": "validacao_pai",
+ "descricao": "Pai: objeto com id inteiro >= 0 e diferente da própria entidade. Pai inexistente é aceito no create.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "id": 5,
+    "Pai": {
+     "id": 5
+    }
+   },
+   "espera": {
+    "erro": "pai_invalido",
+    "estado": {
+     "proximo_id": 6,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Pai": {
+     "id": -1
+    }
+   },
+   "espera": {
+    "erro": "pai_invalido",
+    "estado": {
+     "proximo_id": 7,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Pai": {
+     "id": 1.5
+    }
+   },
+   "espera": {
+    "erro": "pai_invalido",
+    "estado": {
+     "proximo_id": 8,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Pai": []
+   },
+   "espera": {
+    "erro": "pai_invalido",
+    "estado": {
+     "proximo_id": 9,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Pai": {
+     "id": 1,
+     "girar": "sim"
+    }
+   },
+   "espera": {
+    "erro": "pai_invalido",
+    "estado": {
+     "proximo_id": 10,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Pai": {
+     "id": 1,
+     "dx": "a"
+    }
+   },
+   "espera": {
+    "erro": "pai_invalido",
+    "estado": {
+     "proximo_id": 11,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Pai": {
+     "id": 99,
+     "dx": 1,
+     "dy": 2,
+     "rot": 0.5,
+     "girar": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 11,
+     "nome": "",
+     "Pai": {
+      "id": 99,
+      "dx": 1,
+      "dy": 2,
+      "rot": 0.5,
+      "girar": true
+     }
+    },
+    "estado": {
+     "proximo_id": 12,
+     "ids": [
+      11
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

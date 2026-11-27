@@ -1,0 +1,75 @@
+{
+ "nome": "create_ids_automaticos",
+ "descricao": "Sem id usa o próximo; nome ausente vira texto vazio.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "b",
+    "Transform": {
+     "x": 1,
+     "y": 2
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "b",
+     "Transform": {
+      "x": 1,
+      "y": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

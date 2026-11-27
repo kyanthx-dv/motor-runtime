@@ -1,0 +1,168 @@
+//! Validação de entidade na criação. Porta o subconjunto coberto pelo contrato v1
+//! (Transform, Velocity, Attr, Etiquetas, Pai, Modelo), na MESMA ordem do JS.
+//! Os demais componentes (Tiles, Corpo, Body, Junta, Campo, Lista, Barra, Alternar, Controller, Animacao)
+//! ainda não são validados aqui: veja "Fora do escopo v1" em contracts/CONTRATO.md.
+
+use crate::erro::{Codigo, Erro};
+use indexmap::IndexMap;
+use serde_json::Value;
+
+/// "Verdadeiro" no sentido do JavaScript (o JS testa `if (e.Transform)`).
+pub(crate) fn verdadeiro(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
+        Value::String(s) => !s.is_empty(),
+        Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+/// `Number.isInteger` do JS: número finito sem parte fracionária (`5.0` conta como inteiro).
+pub(crate) fn inteiro(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64().filter(|x| x.is_finite() && x.fract() == 0.0),
+        _ => None,
+    }
+}
+
+fn campo<'a>(v: &'a Value, chave: &str) -> Option<&'a Value> {
+    v.as_object().and_then(|m| m.get(chave))
+}
+
+fn numero(v: Option<&Value>) -> bool {
+    matches!(v, Some(Value::Number(_)))
+}
+
+/// Tamanho em unidades UTF-16, como `String.length` do JS.
+fn tamanho16(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+fn nome_simples(s: &str) -> bool {
+    let mut cs = s.chars();
+    matches!(cs.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
+        && cs.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+pub(crate) fn validar(id: u64, nome: &str, comp: &IndexMap<String, Value>) -> Result<(), Erro> {
+    let n = if nome.is_empty() {
+        id.to_string()
+    } else {
+        nome.to_string()
+    };
+    let e = |codigo: Codigo, msg: &str| Erro::novo(codigo, format!("entidade \"{n}\": {msg}"));
+
+    if let Some(t) = comp.get("Transform").filter(|v| verdadeiro(v)) {
+        if !numero(campo(t, "x")) {
+            return Err(e(
+                Codigo::TransformInvalido,
+                "Transform.x precisa ser um número válido",
+            ));
+        }
+        if !numero(campo(t, "y")) {
+            return Err(e(
+                Codigo::TransformInvalido,
+                "Transform.y precisa ser um número válido",
+            ));
+        }
+        if let Some(esc) = campo(t, "escala") {
+            if !esc.as_f64().is_some_and(|x| x > 0.0 && x <= 100.0) {
+                return Err(e(
+                    Codigo::TransformInvalido,
+                    "Transform.escala precisa ser número maior que 0 (até 100)",
+                ));
+            }
+        }
+    }
+
+    if let Some(v) = comp.get("Velocity").filter(|v| verdadeiro(v)) {
+        for k in ["vx", "vy"] {
+            if !numero(campo(v, k)) {
+                return Err(e(
+                    Codigo::VelocityInvalido,
+                    &format!("Velocity.{k} precisa ser um número válido"),
+                ));
+            }
+        }
+    }
+
+    if let Some(a) = comp.get("Attr") {
+        let Value::Object(m) = a else {
+            return Err(e(Codigo::AttrInvalido, "Attr precisa ser um objeto"));
+        };
+        if m.len() > 50 {
+            return Err(e(Codigo::AttrInvalido, "Attr aceita até 50 atributos"));
+        }
+        for (k, v) in m.iter() {
+            if !nome_simples(k) {
+                return Err(e(Codigo::AttrInvalido, "nome de atributo inválido"));
+            }
+            let ok = match v {
+                Value::Number(_) | Value::Bool(_) => true,
+                Value::String(s) => tamanho16(s) <= 200,
+                _ => false,
+            };
+            if !ok {
+                return Err(e(
+                    Codigo::AttrInvalido,
+                    "valor de Attr precisa ser número, texto (até 200) ou verdadeiro/falso",
+                ));
+            }
+        }
+    }
+
+    if let Some(t) = comp.get("Etiquetas") {
+        let ok = t.as_array().is_some_and(|l| {
+            l.len() <= 20
+                && l.iter()
+                    .all(|x| x.as_str().is_some_and(|s| (1..=30).contains(&tamanho16(s))))
+        });
+        if !ok {
+            return Err(e(
+                Codigo::EtiquetasInvalido,
+                "Etiquetas precisa ser uma lista de até 20 textos (1 a 30 letras)",
+            ));
+        }
+    }
+
+    if let Some(p) = comp.get("Pai") {
+        let Value::Object(m) = p else {
+            return Err(e(Codigo::PaiInvalido, "Pai precisa ser um objeto"));
+        };
+        let valido = m
+            .get("id")
+            .and_then(inteiro)
+            .is_some_and(|x| x >= 0.0 && x != id as f64);
+        if !valido {
+            return Err(e(
+                Codigo::PaiInvalido,
+                "Pai.id precisa ser inteiro >= 0 de OUTRA entidade",
+            ));
+        }
+        if m.get("girar").is_some_and(|g| !g.is_boolean()) {
+            return Err(e(
+                Codigo::PaiInvalido,
+                "Pai.girar precisa ser verdadeiro/falso",
+            ));
+        }
+        for k in ["dx", "dy", "rot"] {
+            if m.get(k).is_some_and(|v| !v.is_number()) {
+                return Err(e(
+                    Codigo::PaiInvalido,
+                    &format!("Pai.{k} precisa ser número"),
+                ));
+            }
+        }
+    }
+
+    // O JS aceita qualquer objeto ou lista (typeof 'object') e recusa nulo e primitivos.
+    if comp
+        .get("Modelo")
+        .is_some_and(|m| !matches!(m, Value::Object(_) | Value::Array(_)))
+    {
+        return Err(e(Codigo::ModeloInvalido, "Modelo precisa ser um objeto"));
+    }
+
+    Ok(())
+}

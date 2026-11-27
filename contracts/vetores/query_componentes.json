@@ -1,0 +1,229 @@
+{
+ "nome": "query_componentes",
+ "descricao": "query exige todos os componentes pedidos; componente com valor nulo conta como presente.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "b",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "b",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "c",
+    "Sprite": null
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "c",
+     "Sprite": null
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "d"
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "d"
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Transform"
+   ],
+   "espera": {
+    "ok": [
+     1,
+     2
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Transform",
+    "Velocity"
+   ],
+   "espera": {
+    "ok": [
+     2
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Sprite"
+   ],
+   "espera": {
+    "ok": [
+     3
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Nada"
+   ],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

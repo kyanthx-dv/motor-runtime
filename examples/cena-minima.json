@@ -1,0 +1,9 @@
+{
+  "formato": 1,
+  "estado": { "vars": { "pontos": 0 } },
+  "entidades": [
+    { "id": 1, "nome": "heroi", "Transform": { "x": 100, "y": 200 }, "Velocity": { "vx": 0, "vy": 0 }, "Attr": { "vida": 3 } },
+    { "id": 2, "nome": "espada", "Transform": { "x": 110, "y": 200 }, "Pai": { "id": 1, "dx": 10, "dy": 0 } },
+    { "id": 3, "nome": "moeda", "Transform": { "x": 300, "y": 200 }, "Etiquetas": ["coletavel"] }
+  ]
+}

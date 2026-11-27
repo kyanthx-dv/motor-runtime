@@ -1,0 +1,119 @@
+{
+ "nome": "destroy_em_cascata_so_no_flush",
+ "descricao": "destroy só marca; flush remove, e remover o pai remove os filhos.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "pai"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "pai"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "filho",
+    "Pai": {
+     "id": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Pai": {
+      "id": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [
+      1,
+      2
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     1,
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [
+      1,
+      2
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

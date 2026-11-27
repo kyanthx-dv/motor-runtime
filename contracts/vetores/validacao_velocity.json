@@ -1,0 +1,68 @@
+{
+ "nome": "validacao_velocity",
+ "descricao": "vx e vy precisam ser números.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "Velocity": {
+     "vx": 1
+    }
+   },
+   "espera": {
+    "erro": "velocity_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Velocity": {
+     "vx": 1,
+     "vy": "2"
+    }
+   },
+   "espera": {
+    "erro": "velocity_invalido",
+    "estado": {
+     "proximo_id": 3,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Velocity": {
+     "vx": 1,
+     "vy": -2
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "",
+     "Velocity": {
+      "vx": 1,
+      "vy": -2
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,355 @@
+{
+ "nome": "validacao_attr",
+ "descricao": "Attr: objeto, até 50 chaves, nomes simples, valores número/texto(<=200)/booleano.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "vida": 10,
+     "nome": "x",
+     "vivo": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "",
+     "Attr": {
+      "vida": 10,
+      "nome": "x",
+      "vivo": true
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "k0": 0,
+     "k1": 1,
+     "k2": 2,
+     "k3": 3,
+     "k4": 4,
+     "k5": 5,
+     "k6": 6,
+     "k7": 7,
+     "k8": 8,
+     "k9": 9,
+     "k10": 10,
+     "k11": 11,
+     "k12": 12,
+     "k13": 13,
+     "k14": 14,
+     "k15": 15,
+     "k16": 16,
+     "k17": 17,
+     "k18": 18,
+     "k19": 19,
+     "k20": 20,
+     "k21": 21,
+     "k22": 22,
+     "k23": 23,
+     "k24": 24,
+     "k25": 25,
+     "k26": 26,
+     "k27": 27,
+     "k28": 28,
+     "k29": 29,
+     "k30": 30,
+     "k31": 31,
+     "k32": 32,
+     "k33": 33,
+     "k34": 34,
+     "k35": 35,
+     "k36": 36,
+     "k37": 37,
+     "k38": 38,
+     "k39": 39,
+     "k40": 40,
+     "k41": 41,
+     "k42": 42,
+     "k43": 43,
+     "k44": 44,
+     "k45": 45,
+     "k46": 46,
+     "k47": 47,
+     "k48": 48,
+     "k49": 49
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "",
+     "Attr": {
+      "k0": 0,
+      "k1": 1,
+      "k2": 2,
+      "k3": 3,
+      "k4": 4,
+      "k5": 5,
+      "k6": 6,
+      "k7": 7,
+      "k8": 8,
+      "k9": 9,
+      "k10": 10,
+      "k11": 11,
+      "k12": 12,
+      "k13": 13,
+      "k14": 14,
+      "k15": 15,
+      "k16": 16,
+      "k17": 17,
+      "k18": 18,
+      "k19": 19,
+      "k20": 20,
+      "k21": 21,
+      "k22": 22,
+      "k23": 23,
+      "k24": 24,
+      "k25": 25,
+      "k26": 26,
+      "k27": 27,
+      "k28": 28,
+      "k29": 29,
+      "k30": 30,
+      "k31": 31,
+      "k32": 32,
+      "k33": 33,
+      "k34": 34,
+      "k35": 35,
+      "k36": 36,
+      "k37": 37,
+      "k38": 38,
+      "k39": 39,
+      "k40": 40,
+      "k41": 41,
+      "k42": 42,
+      "k43": 43,
+      "k44": 44,
+      "k45": 45,
+      "k46": 46,
+      "k47": 47,
+      "k48": 48,
+      "k49": 49
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "k0": 0,
+     "k1": 1,
+     "k2": 2,
+     "k3": 3,
+     "k4": 4,
+     "k5": 5,
+     "k6": 6,
+     "k7": 7,
+     "k8": 8,
+     "k9": 9,
+     "k10": 10,
+     "k11": 11,
+     "k12": 12,
+     "k13": 13,
+     "k14": 14,
+     "k15": 15,
+     "k16": 16,
+     "k17": 17,
+     "k18": 18,
+     "k19": 19,
+     "k20": 20,
+     "k21": 21,
+     "k22": 22,
+     "k23": 23,
+     "k24": 24,
+     "k25": 25,
+     "k26": 26,
+     "k27": 27,
+     "k28": 28,
+     "k29": 29,
+     "k30": 30,
+     "k31": 31,
+     "k32": 32,
+     "k33": 33,
+     "k34": 34,
+     "k35": 35,
+     "k36": 36,
+     "k37": 37,
+     "k38": 38,
+     "k39": 39,
+     "k40": 40,
+     "k41": 41,
+     "k42": 42,
+     "k43": 43,
+     "k44": 44,
+     "k45": 45,
+     "k46": 46,
+     "k47": 47,
+     "k48": 48,
+     "k49": 49,
+     "k50": 50
+    }
+   },
+   "espera": {
+    "erro": "attr_invalido",
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "1a": 1
+    }
+   },
+   "espera": {
+    "erro": "attr_invalido",
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "a": null
+    }
+   },
+   "espera": {
+    "erro": "attr_invalido",
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "a": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "",
+     "Attr": {
+      "a": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": {
+     "a": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "espera": {
+    "erro": "attr_invalido",
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": []
+   },
+   "espera": {
+    "erro": "attr_invalido",
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Attr": null
+   },
+   "espera": {
+    "erro": "attr_invalido",
+    "estado": {
+     "proximo_id": 10,
+     "ids": [
+      1,
+      2,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

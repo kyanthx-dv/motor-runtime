@@ -1,0 +1,265 @@
+//! Scene e Entity. Porta `Scene` de `core/scene.js` mantendo ordem de criação e contadores idênticos.
+
+use crate::erro::{Codigo, Erro};
+use crate::validar::{inteiro, validar, verdadeiro};
+use indexmap::IndexMap;
+use serde_json::{Map, Value};
+use std::collections::BTreeSet;
+
+/// Maior inteiro exato em f64 (2^53 - 1). O JS aceita ids maiores; o contrato recusa (estreitamento).
+const ID_MAX: f64 = 9_007_199_254_740_991.0;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entidade {
+    pub id: u64,
+    pub nome: String,
+    /// Componentes na ordem em que chegaram (a ordem faz parte do contrato).
+    pub componentes: IndexMap<String, Value>,
+}
+
+impl Entidade {
+    /// Forma do JSON do save: `{ id, nome, ...componentes }`.
+    pub fn para_json(&self) -> Value {
+        let mut m = Map::new();
+        m.insert("id".to_string(), Value::from(self.id));
+        m.insert("nome".to_string(), Value::from(self.nome.clone()));
+        for (k, v) in &self.componentes {
+            m.insert(k.clone(), v.clone());
+        }
+        Value::Object(m)
+    }
+
+    /// Id do pai, se houver `Pai` válido.
+    pub fn pai(&self) -> Option<u64> {
+        let p = self.componentes.get("Pai").filter(|v| verdadeiro(v))?;
+        let f = inteiro(p.as_object()?.get("id")?)?;
+        Some(f as u64)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Cena {
+    pub(crate) entidades: IndexMap<u64, Entidade>,
+    pub(crate) proximo: u64,
+    pub(crate) remover: BTreeSet<u64>,
+    /// Estado aberto da cena (variáveis, câmera, ...): JSON puro por enquanto.
+    pub estado: Value,
+    pub jogando: bool,
+}
+
+impl Default for Cena {
+    fn default() -> Self {
+        Self::nova()
+    }
+}
+
+impl Cena {
+    pub fn nova() -> Self {
+        Cena {
+            entidades: IndexMap::new(),
+            proximo: 1,
+            remover: BTreeSet::new(),
+            estado: Value::Object(Map::new()),
+            jogando: false,
+        }
+    }
+
+    pub fn proximo_id(&self) -> u64 {
+        self.proximo
+    }
+
+    /// Ids na ordem de criação.
+    pub fn ids(&self) -> Vec<u64> {
+        self.entidades.keys().copied().collect()
+    }
+
+    /// Ids marcados para remoção no próximo `flush`, em ordem crescente.
+    pub fn remover_ids(&self) -> Vec<u64> {
+        self.remover.iter().copied().collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entidades.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entidades.is_empty()
+    }
+
+    pub fn get(&self, id: u64) -> Option<&Entidade> {
+        self.entidades.get(&id)
+    }
+
+    /// Primeira entidade (por ordem de criação) com esse nome.
+    pub fn find(&self, nome: &str) -> Option<&Entidade> {
+        self.entidades.values().find(|e| e.nome == nome)
+    }
+
+    pub fn find_all(&self, nome: &str) -> Vec<u64> {
+        self.entidades
+            .values()
+            .filter(|e| e.nome == nome)
+            .map(|e| e.id)
+            .collect()
+    }
+
+    /// Cria uma entidade. ATENÇÃO (igual ao JS): o contador de ids avança ANTES da validação dos
+    /// componentes, então um `create` recusado por validação consome um id.
+    pub fn create(&mut self, dados: &Value) -> Result<u64, Erro> {
+        let Value::Object(obj) = dados else {
+            return Err(Erro::novo(
+                Codigo::CreateDadosInvalidos,
+                "create precisa de um objeto",
+            ));
+        };
+        let explicito = match obj.get("id") {
+            None | Some(Value::Null) => None,
+            Some(v) => match inteiro(v) {
+                Some(f) if (0.0..=ID_MAX).contains(&f) => Some(f as u64),
+                _ => {
+                    return Err(Erro::novo(
+                        Codigo::IdInvalido,
+                        "id de entidade precisa ser um inteiro >= 0 (até 2^53-1)",
+                    ))
+                }
+            },
+        };
+        let id = match explicito {
+            Some(i) => i,
+            None => {
+                let i = self.proximo;
+                self.proximo += 1;
+                i
+            }
+        };
+        if self.entidades.contains_key(&id) {
+            return Err(Erro::novo(
+                Codigo::IdDuplicado,
+                format!("id de entidade duplicado: {id}"),
+            ));
+        }
+        if id >= self.proximo {
+            self.proximo = id + 1;
+        }
+        let nome = match obj.get("nome") {
+            Some(v) if verdadeiro(v) => match v {
+                Value::String(s) => s.clone(),
+                _ => {
+                    return Err(Erro::novo(
+                        Codigo::NomeInvalido,
+                        "nome precisa ser texto (estreitamento do contrato)",
+                    ))
+                }
+            },
+            _ => String::new(),
+        };
+        let mut componentes = IndexMap::new();
+        for (k, v) in obj {
+            if k != "id" && k != "nome" {
+                componentes.insert(k.clone(), v.clone());
+            }
+        }
+        validar(id, &nome, &componentes)?;
+        self.entidades.insert(
+            id,
+            Entidade {
+                id,
+                nome,
+                componentes,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Só marca. A remoção real acontece no `flush`. Remover um pai marca todos os descendentes.
+    pub fn destroy(&mut self, id: u64) {
+        self.remover.insert(id);
+        loop {
+            let novos: Vec<u64> = self
+                .entidades
+                .values()
+                .filter(|e| {
+                    !self.remover.contains(&e.id)
+                        && e.pai().is_some_and(|p| self.remover.contains(&p))
+                })
+                .map(|e| e.id)
+                .collect();
+            if novos.is_empty() {
+                break;
+            }
+            self.remover.extend(novos);
+        }
+    }
+
+    /// Remove as marcadas, preservando a ordem de criação das que ficam.
+    pub fn flush(&mut self) {
+        for id in std::mem::take(&mut self.remover) {
+            self.entidades.shift_remove(&id);
+        }
+    }
+
+    /// Cópia sem id e sem `Modelo`; `ajustes.x`/`ajustes.y` trocam a posição se houver `Transform`.
+    pub fn clonar(&mut self, origem: u64, ajustes: &Value) -> Result<u64, Erro> {
+        let src = self.entidades.get(&origem).ok_or_else(|| {
+            Erro::novo(
+                Codigo::OrigemInexistente,
+                "clonar: objeto de origem não existe",
+            )
+        })?;
+        let mut m = Map::new();
+        m.insert("nome".to_string(), Value::from(src.nome.clone()));
+        for (k, v) in &src.componentes {
+            if k != "Modelo" {
+                m.insert(k.clone(), v.clone());
+            }
+        }
+        if let Some(Value::Object(t)) = m.get_mut("Transform") {
+            for k in ["x", "y"] {
+                if let Some(v) = ajustes.as_object().and_then(|a| a.get(k)) {
+                    t.insert(k.to_string(), v.clone());
+                }
+            }
+        }
+        self.create(&Value::Object(m))
+    }
+
+    /// Entidades (ids, em ordem de criação) que têm TODOS os componentes pedidos.
+    /// Durante o jogo (`jogando`), entidades com `Modelo` ficam de fora.
+    pub fn query(&self, comp: &[&str]) -> Vec<u64> {
+        self.entidades
+            .values()
+            .filter(|e| !(self.jogando && e.componentes.contains_key("Modelo")))
+            .filter(|e| {
+                comp.iter()
+                    .all(|c| *c == "id" || *c == "nome" || e.componentes.contains_key(*c))
+            })
+            .map(|e| e.id)
+            .collect()
+    }
+
+    pub fn clear(&mut self) {
+        self.entidades.clear();
+        self.remover.clear();
+        self.proximo = 1;
+        self.estado = Value::Object(Map::new());
+        self.jogando = false;
+    }
+
+    /// `ancestral` está na cadeia de pais de `e`? (limite de 100 saltos, como o JS)
+    pub(crate) fn descende_de(&self, e: &Entidade, ancestral: &Entidade) -> bool {
+        let mut atual = Some(e);
+        let mut n = 0;
+        while let Some(x) = atual {
+            let Some(p) = x.pai() else { break };
+            if n >= 100 {
+                break;
+            }
+            n += 1;
+            if p == ancestral.id {
+                return true;
+            }
+            atual = self.entidades.get(&p);
+        }
+        false
+    }
+}

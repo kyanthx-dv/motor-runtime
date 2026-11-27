@@ -1,0 +1,46 @@
+{
+ "nome": "create_id_zero_valido",
+ "descricao": "Id 0 é válido e não mexe no contador.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "id": 0,
+    "nome": "zero"
+   },
+   "espera": {
+    "ok": {
+     "id": 0,
+     "nome": "zero"
+    },
+    "estado": {
+     "proximo_id": 1,
+     "ids": [
+      0
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      0,
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}
