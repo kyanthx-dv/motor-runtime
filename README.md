@@ -38,3 +38,21 @@ Leitura (Rust com `serde_json::Value`, sem tipar nada). O runner é compartilhad
 - **Ganha** em `create` (≈2×), `find` (≈4–6×), `serializar_objeto` (≈3×), `carregar_objeto` (≈4×) e `stringify_json` (≈1,5×).
 - Causa provável das perdas: cada acesso a componente é uma busca em mapa com hash por texto (`Value`), e a cascata do `destroy` repete essa busca em toda passada. É exatamente o que tipar `Transform`/`Pai` e indexar componentes deve resolver.
 - Conclusão: **ainda não há ganho geral**; o critério 2 não foi atingido. O próximo passo é um experimento pequeno (índice de componentes e `Pai` tipado) e nova medição, sem mexer no contrato.
+
+### Segunda medição: hasher rápido, `Pai` tipado, índice de filhos, máscara de componentes e `flush` em lote (CI, mesmo cenário)
+| operação | JS (ms, mediana) | Rust (ms, mediana) | JS ÷ Rust |
+| create | 54.724 | 32.726 | 1.7× |
+| query_todos | 15.870 | 0.729 | 21.8× |
+| query_rara | 7.399 | 0.707 | 10.5× |
+| find_inexistente | 3.703 | 0.349 | 10.6× |
+| find_primeiro | 1.159 | 0.504 | 2.3× |
+| destroy_flush_20_arvores | 9.878 | 0.768 | 12.9× |
+| serializar_objeto | 41.029 | 28.997 | 1.4× |
+| stringify_json | 11.533 | 18.036 | 0.6× |
+| parse_json | 18.014 | 53.088 | 0.3× |
+| carregar_objeto | 88.859 | 41.947 | 2.1× |
+
+- Mesmo contrato: os 33 vetores continuam verdes, sem nenhuma mudança de comportamento.
+- O Rust agora ganha em **todas as operações quentes** (`query` ≈10–20×, `find` ≈2–10×, `destroy`+`flush` ≈13×, `create` ≈2×). O critério 2 foi atingido para essas operações.
+- Ainda perde só em `parse_json`/`stringify_json` (o `JSON` do JS é nativo). Carregar um save inteiro (parse + `carregar`) ficou parecido nos dois; o ganho viria de ler o JSON direto para estruturas tipadas, sem passar por `Value`.
+- Falta o critério 3: repetir no Android real (Redmi 13C) antes de trocar qualquer módulo do app.
