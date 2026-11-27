@@ -29,11 +29,11 @@ jobs:
         run: cargo test --workspace
       - name: Build WebAssembly
         run: cargo build -p runtime-core --target wasm32-unknown-unknown --release
-      - name: Guardar o Cargo.lock gerado
-        uses: actions/upload-artifact@v4
-        with:
-          name: cargo-lock
-          path: Cargo.lock
+      - name: Imprimir o Cargo.lock gerado (temporário, para commitá-lo)
+        run: |
+          echo "LOCK-INICIO"
+          cat Cargo.lock
+          echo "LOCK-FIM"
 
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
