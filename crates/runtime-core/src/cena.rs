@@ -18,6 +18,8 @@ pub struct Entidade {
     pub componentes: IndexMap<String, Value, Construtor>,
     /// `Pai.id` já extraído na criação (evita buscar em `Value` nas operações quentes).
     pai: Option<u64>,
+    /// Bit de cada componente presente (ver `Cena::nomes`); só vale enquanto `Cena::sem_indice` for falso.
+    mascara: u128,
 }
 
 impl Entidade {
@@ -50,6 +52,9 @@ pub struct Cena {
     pub(crate) entidades: IndexMap<u64, Entidade, Construtor>,
     /// Índice pai -> filhos existentes (a chave pode apontar para um pai que não existe).
     pub(crate) filhos: HashMap<u64, Vec<u64>, Construtor>,
+    /// Nome de componente -> bit (até 128 nomes distintos por cena). Acima disso `sem_indice` liga e a query usa o caminho lento.
+    pub(crate) nomes: HashMap<String, u32, Construtor>,
+    pub(crate) sem_indice: bool,
     pub(crate) proximo: u64,
     pub(crate) remover: BTreeSet<u64>,
     /// Estado aberto da cena (variáveis, câmera, ...): JSON puro por enquanto.
@@ -68,6 +73,8 @@ impl Cena {
         Cena {
             entidades: IndexMap::default(),
             filhos: HashMap::default(),
+            nomes: HashMap::default(),
+            sem_indice: false,
             proximo: 1,
             remover: BTreeSet::new(),
             estado: Value::Object(Map::new()),
@@ -172,6 +179,13 @@ impl Cena {
         }
         validar(id, &nome, &componentes)?;
         let pai = pai_de(&componentes);
+        let mut mascara = 0u128;
+        for k in componentes.keys() {
+            match self.bit(k) {
+                Some(b) => mascara |= 1u128 << b,
+                None => self.sem_indice = true,
+            }
+        }
         if let Some(p) = pai {
             self.filhos.entry(p).or_default().push(id);
         }
@@ -182,6 +196,7 @@ impl Cena {
                 nome,
                 componentes,
                 pai,
+                mascara,
             },
         );
         Ok(id)
@@ -241,9 +256,49 @@ impl Cena {
         self.create(&Value::Object(m))
     }
 
+    /// Bit do componente `nome`, registrando-o se for novo. `None` quando já há 128 nomes.
+    fn bit(&mut self, nome: &str) -> Option<u32> {
+        if let Some(&b) = self.nomes.get(nome) {
+            return Some(b);
+        }
+        if self.nomes.len() >= 128 {
+            return None;
+        }
+        let b = self.nomes.len() as u32;
+        self.nomes.insert(nome.to_string(), b);
+        Some(b)
+    }
+
     /// Entidades (ids, em ordem de criação) que têm TODOS os componentes pedidos.
     /// Durante o jogo (`jogando`), entidades com `Modelo` ficam de fora.
     pub fn query(&self, comp: &[&str]) -> Vec<u64> {
+        if self.sem_indice {
+            return self.query_lento(comp);
+        }
+        let mut exigida = 0u128;
+        for c in comp {
+            if *c == "id" || *c == "nome" {
+                continue;
+            }
+            match self.nomes.get(*c) {
+                Some(&b) => exigida |= 1u128 << b,
+                // Nenhuma entidade jamais teve esse componente.
+                None => return Vec::new(),
+            }
+        }
+        let ocultar = if self.jogando {
+            self.nomes.get("Modelo").map_or(0, |&b| 1u128 << b)
+        } else {
+            0
+        };
+        self.entidades
+            .values()
+            .filter(|e| e.mascara & ocultar == 0 && e.mascara & exigida == exigida)
+            .map(|e| e.id)
+            .collect()
+    }
+
+    fn query_lento(&self, comp: &[&str]) -> Vec<u64> {
         self.entidades
             .values()
             .filter(|e| !(self.jogando && e.componentes.contains_key("Modelo")))
@@ -258,6 +313,8 @@ impl Cena {
     pub fn clear(&mut self) {
         self.entidades.clear();
         self.filhos.clear();
+        self.nomes.clear();
+        self.sem_indice = false;
         self.remover.clear();
         self.proximo = 1;
         self.estado = Value::Object(Map::new());
