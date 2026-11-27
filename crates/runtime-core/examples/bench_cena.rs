@@ -9,7 +9,7 @@ use std::time::Instant;
 
 /// Entidade i: nome e(i%100), Transform, Velocity, Attr; as de i%10 != 0 são filhas da primeira do grupo de 10.
 fn dado(i: usize) -> Value {
-    let pai = if i % 10 != 0 {
+    let pai = if !i.is_multiple_of(10) {
         format!(r#","Pai":{{"id":{},"dx":0,"dy":0}}"#, i - i % 10 + 1)
     } else {
         String::new()
