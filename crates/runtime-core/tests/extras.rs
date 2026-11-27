@@ -80,3 +80,23 @@ fn contador_avanca_mesmo_quando_a_validacao_recusa() {
     assert_eq!(c.proximo_id(), 2);
     assert_eq!(c.create(&json("{}")), Ok(2));
 }
+
+#[test]
+fn query_continua_correta_com_mais_de_128_nomes_de_componente() {
+    // Acima de 128 nomes distintos o índice de bits é desligado e a query usa o caminho lento: mesmo resultado.
+    let mut c = Cena::nova();
+    for i in 0..130 {
+        c.create(&json(&format!(r#"{{"A":1,"C{i}":{{}}}}"#)))
+            .unwrap();
+    }
+    assert_eq!(c.query(&["A"]).len(), 130);
+    assert_eq!(c.query(&["C129"]), vec![130]);
+    assert_eq!(c.query(&["A", "C0"]), vec![1]);
+    assert!(c.query(&["Nada"]).is_empty());
+    c.create(&json(r#"{"Modelo":{}}"#)).unwrap();
+    c.jogando = true;
+    assert_eq!(c.query(&["Modelo"]), Vec::<u64>::new());
+    c.clear();
+    c.create(&json(r#"{"Z":1}"#)).unwrap();
+    assert_eq!(c.query(&["Z"]), vec![1]);
+}

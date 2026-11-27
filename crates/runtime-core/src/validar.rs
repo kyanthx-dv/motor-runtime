@@ -4,6 +4,7 @@
 //! ainda não são validados aqui: veja "Fora do escopo v1" em contracts/CONTRATO.md.
 
 use crate::erro::{Codigo, Erro};
+use crate::hash::Construtor;
 use indexmap::IndexMap;
 use serde_json::Value;
 
@@ -45,7 +46,11 @@ fn nome_simples(s: &str) -> bool {
         && cs.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-pub(crate) fn validar(id: u64, nome: &str, comp: &IndexMap<String, Value>) -> Result<(), Erro> {
+pub(crate) fn validar(
+    id: u64,
+    nome: &str,
+    comp: &IndexMap<String, Value, Construtor>,
+) -> Result<(), Erro> {
     let n = if nome.is_empty() {
         id.to_string()
     } else {
