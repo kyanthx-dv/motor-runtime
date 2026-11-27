@@ -24,16 +24,11 @@ jobs:
       - name: Formatação
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Testes (inclui os vetores dourados)
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
       - name: Build WebAssembly
-        run: cargo build -p runtime-core --target wasm32-unknown-unknown --release
-      - name: Imprimir o Cargo.lock gerado (temporário, para commitá-lo)
-        run: |
-          echo "LOCK-INICIO"
-          cat Cargo.lock
-          echo "LOCK-FIM"
+        run: cargo build --locked -p runtime-core --target wasm32-unknown-unknown --release
 
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
@@ -66,7 +61,7 @@ jobs:
       - name: JS
         run: node motor-js/tests/bench-cena.js 20000 7 | tee js.jsonl
       - name: Rust
-        run: cargo run --release -p runtime-core --example bench_cena -- 20000 7 | tee rust.jsonl
+        run: cargo run --locked --release -p runtime-core --example bench_cena -- 20000 7 | tee rust.jsonl
       - name: Resumo
         run: |
           { echo "### Benchmark Scene/Serializer (N=20000, mediana de 7)"; python3 benches/comparar.py js.jsonl rust.jsonl; } | tee -a "$GITHUB_STEP_SUMMARY"
