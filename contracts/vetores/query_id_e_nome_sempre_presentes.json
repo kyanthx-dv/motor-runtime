@@ -1,0 +1,107 @@
+{
+ "nome": "query_id_e_nome_sempre_presentes",
+ "descricao": "query([\"id\"]) e query([\"nome\"]) casam com todas as entidades.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {},
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "id"
+   ],
+   "espera": {
+    "ok": [
+     1,
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "nome"
+   ],
+   "espera": {
+    "ok": [
+     1,
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "id",
+    "nome",
+    "Transform"
+   ],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

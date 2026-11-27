@@ -48,9 +48,15 @@ Também fora: `filhos`, `animar`, `adotar`, `soltar`, `efeitos`.
 - Id acima de 2^53 − 1 → `id_invalido`. `nome` truthy e não textual → `nome_invalido`. `dados` do `create` em forma de lista → `create_dados_invalidos`.
 - Chaves de componente como `constructor`/`toString` (que no JS "existem" via protótipo) e chaves numéricas (que o JS reordena) não são suportadas.
 
-## Pontos em aberto (comportamento atual do JS; revisar antes de congelar)
-- `destroy` de um id inexistente fica marcado e remove uma entidade futura com esse id no próximo `flush`.
-- Entidade criada depois de um `destroy` com `Pai` para um id marcado não entra na cascata.
+## Comportamentos atuais preservados (auditados; cada um fixado por vetor)
+Parecem defeitos, mas o contrato v1 **preserva** o JS. Qualquer correção é uma mudança de contrato: muda o JS e o gerador primeiro.
+- `destroy` de id inexistente fica marcado e remove quem nascer com esse id antes do `flush` (`destroy_id_inexistente_marca_futuro`).
+- Filho criado depois do `destroy` do pai não entra na cascata e sobra com `Pai` apontando para o vazio; esse save não recarrega (`destroy_filho_criado_depois_fica_orfao`).
+- `Pai.id` é qualquer inteiro >= 0, até acima de 2^53; no create passa, no carregar vira `pai_inexistente` (`pai_id_muito_grande`). Já o `id` da entidade é limitado a 2^53 − 1.
+- `jogando` só afeta `query` (`find`/`get`/`find_all` ainda veem `Modelo`); `carregar` não muda `jogando`; `clear` zera (`jogando_so_afeta_query`).
+- O contador de ids avança mesmo quando a validação recusa, inclusive no `clonar` com ajuste inválido (`clonar_ajuste_invalido_consome_id`).
+- `query(["id"])` e `query(["nome"])` casam com tudo (`query_id_e_nome_sempre_presentes`).
+- `id: null` e `nome` "falso" (0, false, null, "") valem como ausentes; `Transform`/`Velocity` "falsos" são ignorados (`create_id_nulo_e_nome_falso`, `validacao_componente_falso_ignorado`).
 
 ## Vetores
 Cada arquivo: `{ nome, descricao, passos: [{ op, ...args, espera: { ok | erro, estado } }] }`.

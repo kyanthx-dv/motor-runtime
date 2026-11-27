@@ -1,0 +1,115 @@
+{
+ "nome": "clonar_ajuste_invalido_consome_id",
+ "descricao": "Ajuste inválido no clonar é recusado pela validação do create, mas o id já foi consumido.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "m",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "m",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "clonar",
+   "origem": 1,
+   "ajustes": {
+    "x": "a"
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "clonar",
+   "origem": 1,
+   "ajustes": {
+    "y": null
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "clonar",
+   "origem": 1,
+   "ajustes": {
+    "x": 9
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "m",
+     "Transform": {
+      "x": 9,
+      "y": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     1,
+     4
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,155 @@
+{
+ "nome": "destroy_filho_criado_depois_fica_orfao",
+ "descricao": "COMPORTAMENTO ATUAL: filho criado depois do destroy não entra na cascata e sobra com Pai apontando para o vazio.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "pai"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "pai"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "filho",
+    "Pai": {
+     "id": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Pai": {
+      "id": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "serializar",
+   "espera": {
+    "ok": {
+     "formato": 1,
+     "estado": {},
+     "entidades": [
+      {
+       "id": 2,
+       "nome": "filho",
+       "Pai": {
+        "id": 1
+       }
+      }
+     ]
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "entidades": [
+     {
+      "id": 2,
+      "nome": "filho",
+      "Pai": {
+       "id": 1
+      }
+     }
+    ]
+   },
+   "espera": {
+    "erro": "pai_inexistente",
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

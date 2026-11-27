@@ -1,0 +1,185 @@
+{
+ "nome": "jogando_so_afeta_query",
+ "descricao": "jogando esconde Modelo só na query; find/get/find_all continuam vendo; carregar não muda jogando; clear zera.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "molde",
+    "Modelo": {}
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "molde",
+     "Modelo": {}
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "jogar",
+   "valor": true,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "find",
+   "nome": "molde",
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "molde",
+     "Modelo": {}
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "molde",
+     "Modelo": {}
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "find_all",
+   "nome": "molde",
+   "espera": {
+    "ok": [
+     1
+    ],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Modelo"
+   ],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "entidades": [
+     {
+      "nome": "m2",
+      "Modelo": {}
+     },
+     {
+      "nome": "r"
+     }
+    ]
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "clear",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

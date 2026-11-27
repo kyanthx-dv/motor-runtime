@@ -1,0 +1,97 @@
+{
+ "nome": "pai_id_muito_grande",
+ "descricao": "Pai.id é qualquer inteiro >= 0 (mesmo acima de 2^53); no create passa, e no carregar vira pai_inexistente.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Pai": {
+     "id": 100000000000000000000
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Pai": {
+      "id": 100000000000000000000
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "entidades": [
+     {
+      "id": 1,
+      "Pai": {
+       "id": 100000000000000000000
+      }
+     }
+    ]
+   },
+   "espera": {
+    "erro": "pai_inexistente",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

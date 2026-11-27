@@ -29,3 +29,44 @@ jobs:
         run: cargo test --workspace
       - name: Build WebAssembly
         run: cargo build -p runtime-core --target wasm32-unknown-unknown --release
+      - name: Guardar o Cargo.lock gerado
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: Cargo.lock
+
+  vetores-em-dia:
+    # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyanthx-dv/motor
+          path: motor-js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node motor-js/tests/gerar-vetores.js --verificar contracts/vetores
+
+  benchmark:
+    # JS e Rust no MESMO runner e no mesmo cenário. Números de runner compartilhado são ruidosos: servem para ordem de grandeza.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyanthx-dv/motor
+          path: motor-js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: JS
+        run: node motor-js/tests/bench-cena.js 20000 7 | tee js.jsonl
+      - name: Rust
+        run: cargo run --release -p runtime-core --example bench_cena -- 20000 7 | tee rust.jsonl
+      - name: Resumo
+        run: |
+          { echo "### Benchmark Scene/Serializer (N=20000, mediana de 7)"; python3 benches/comparar.py js.jsonl rust.jsonl; } | tee -a "$GITHUB_STEP_SUMMARY"
