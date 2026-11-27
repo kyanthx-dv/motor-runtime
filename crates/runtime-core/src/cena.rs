@@ -220,15 +220,21 @@ impl Cena {
 
     /// Remove as marcadas, preservando a ordem de criação das que ficam.
     pub fn flush(&mut self) {
-        for id in std::mem::take(&mut self.remover) {
-            if let Some(e) = self.entidades.shift_remove(&id) {
-                if let Some(p) = e.pai {
-                    if let Some(lista) = self.filhos.get_mut(&p) {
-                        lista.retain(|&c| c != id);
-                    }
-                }
+        let marcadas = std::mem::take(&mut self.remover);
+        if marcadas.is_empty() {
+            return;
+        }
+        // Uma passada só (retain preserva a ordem); remover um a um custaria O(n) por entidade.
+        let pais: BTreeSet<u64> = marcadas
+            .iter()
+            .filter_map(|id| self.entidades.get(id).and_then(|e| e.pai))
+            .collect();
+        for p in pais {
+            if let Some(lista) = self.filhos.get_mut(&p) {
+                lista.retain(|c| !marcadas.contains(c));
             }
         }
+        self.entidades.retain(|id, _| !marcadas.contains(id));
     }
 
     /// Cópia sem id e sem `Modelo`; `ajustes.x`/`ajustes.y` trocam a posição se houver `Transform`.
