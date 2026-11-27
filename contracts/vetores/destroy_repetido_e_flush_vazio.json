@@ -1,0 +1,109 @@
+{
+ "nome": "destroy_repetido_e_flush_vazio",
+ "descricao": "destroy repetido é idempotente; flush sem marcas não faz nada.",
+ "passos": [
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

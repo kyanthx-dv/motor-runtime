@@ -1,0 +1,117 @@
+{
+ "nome": "create_id_nulo_e_nome_falso",
+ "descricao": "id nulo conta como ausente; nome \"falso\" (0, false, nulo, texto vazio) vira texto vazio.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "id": null,
+    "nome": "a"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": 0
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": false
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": null
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": ""
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": ""
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

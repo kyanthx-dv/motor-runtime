@@ -121,8 +121,8 @@ fn vetores_dourados() {
         .collect();
     arquivos.sort();
     assert!(
-        arquivos.len() >= 24,
-        "esperava ao menos 24 vetores, achei {}",
+        arquivos.len() >= 33,
+        "esperava ao menos 33 vetores, achei {}",
         arquivos.len()
     );
 

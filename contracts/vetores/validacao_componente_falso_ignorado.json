@@ -1,0 +1,205 @@
+{
+ "nome": "validacao_componente_falso_ignorado",
+ "descricao": "Transform/Velocity \"falsos\" são ignorados (o JS testa if (e.Transform)); verdadeiros não-objeto são recusados.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "Transform": 0
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "",
+     "Transform": 0
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": null
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "",
+     "Transform": null
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": false
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "",
+     "Transform": false
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": ""
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "",
+     "Transform": ""
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Velocity": 0
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "",
+     "Velocity": 0
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": "abc"
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": []
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Transform": true
+   },
+   "espera": {
+    "erro": "transform_invalido",
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "Velocity": 7
+   },
+   "espera": {
+    "erro": "velocity_invalido",
+    "estado": {
+     "proximo_id": 10,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

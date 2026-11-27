@@ -1,0 +1,98 @@
+{
+ "nome": "destroy_id_inexistente_marca_futuro",
+ "descricao": "COMPORTAMENTO ATUAL: destroy de id inexistente fica marcado e remove quem nascer com esse id antes do flush.",
+ "passos": [
+  {
+   "op": "destroy",
+   "id": 5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [
+      5
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "id": 5,
+    "nome": "futuro"
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "futuro"
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      5
+     ],
+     "remover": [
+      5
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "outro"
+   },
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "outro"
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      5,
+      6
+     ],
+     "remover": [
+      5
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [],
+   "espera": {
+    "ok": [
+     6
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}
