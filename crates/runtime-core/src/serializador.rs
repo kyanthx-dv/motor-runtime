@@ -118,6 +118,7 @@ pub fn de_json(cena: &mut Cena, dados: &Value) -> Result<(), Erro> {
         }
     }
     cena.entidades = tmp.entidades;
+    cena.filhos = tmp.filhos;
     cena.proximo = tmp.proximo;
     cena.estado = tmp.estado;
     cena.remover.clear();

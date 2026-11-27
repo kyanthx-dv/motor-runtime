@@ -6,6 +6,7 @@
 
 pub mod cena;
 pub mod erro;
+mod hash;
 pub mod serializador;
 mod validar;
 

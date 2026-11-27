@@ -1,10 +1,11 @@
 //! Scene e Entity. Porta `Scene` de `core/scene.js` mantendo ordem de criação e contadores idênticos.
 
 use crate::erro::{Codigo, Erro};
+use crate::hash::Construtor;
 use crate::validar::{inteiro, validar, verdadeiro};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 /// Maior inteiro exato em f64 (2^53 - 1). O JS aceita ids maiores; o contrato recusa (estreitamento).
 const ID_MAX: f64 = 9_007_199_254_740_991.0;
@@ -14,7 +15,9 @@ pub struct Entidade {
     pub id: u64,
     pub nome: String,
     /// Componentes na ordem em que chegaram (a ordem faz parte do contrato).
-    pub componentes: IndexMap<String, Value>,
+    pub componentes: IndexMap<String, Value, Construtor>,
+    /// `Pai.id` já extraído na criação (evita buscar em `Value` nas operações quentes).
+    pai: Option<u64>,
 }
 
 impl Entidade {
@@ -31,15 +34,22 @@ impl Entidade {
 
     /// Id do pai, se houver `Pai` válido.
     pub fn pai(&self) -> Option<u64> {
-        let p = self.componentes.get("Pai").filter(|v| verdadeiro(v))?;
-        let f = inteiro(p.as_object()?.get("id")?)?;
-        Some(f as u64)
+        self.pai
     }
+}
+
+/// Lê `Pai.id` dos componentes (só na criação).
+fn pai_de(componentes: &IndexMap<String, Value, Construtor>) -> Option<u64> {
+    let p = componentes.get("Pai").filter(|v| verdadeiro(v))?;
+    let f = inteiro(p.as_object()?.get("id")?)?;
+    Some(f as u64)
 }
 
 #[derive(Debug, Clone)]
 pub struct Cena {
-    pub(crate) entidades: IndexMap<u64, Entidade>,
+    pub(crate) entidades: IndexMap<u64, Entidade, Construtor>,
+    /// Índice pai -> filhos existentes (a chave pode apontar para um pai que não existe).
+    pub(crate) filhos: HashMap<u64, Vec<u64>, Construtor>,
     pub(crate) proximo: u64,
     pub(crate) remover: BTreeSet<u64>,
     /// Estado aberto da cena (variáveis, câmera, ...): JSON puro por enquanto.
@@ -56,7 +66,8 @@ impl Default for Cena {
 impl Cena {
     pub fn nova() -> Self {
         Cena {
-            entidades: IndexMap::new(),
+            entidades: IndexMap::default(),
+            filhos: HashMap::default(),
             proximo: 1,
             remover: BTreeSet::new(),
             estado: Value::Object(Map::new()),
@@ -153,19 +164,24 @@ impl Cena {
             },
             _ => String::new(),
         };
-        let mut componentes = IndexMap::new();
+        let mut componentes = IndexMap::default();
         for (k, v) in obj {
             if k != "id" && k != "nome" {
                 componentes.insert(k.clone(), v.clone());
             }
         }
         validar(id, &nome, &componentes)?;
+        let pai = pai_de(&componentes);
+        if let Some(p) = pai {
+            self.filhos.entry(p).or_default().push(id);
+        }
         self.entidades.insert(
             id,
             Entidade {
                 id,
                 nome,
                 componentes,
+                pai,
             },
         );
         Ok(id)
@@ -174,27 +190,29 @@ impl Cena {
     /// Só marca. A remoção real acontece no `flush`. Remover um pai marca todos os descendentes.
     pub fn destroy(&mut self, id: u64) {
         self.remover.insert(id);
-        loop {
-            let novos: Vec<u64> = self
-                .entidades
-                .values()
-                .filter(|e| {
-                    !self.remover.contains(&e.id)
-                        && e.pai().is_some_and(|p| self.remover.contains(&p))
-                })
-                .map(|e| e.id)
-                .collect();
-            if novos.is_empty() {
-                break;
+        // Mesmo resultado do JS (ponto fixo sobre TODAS as marcadas), mas andando só pelo índice de filhos.
+        let mut pilha: Vec<u64> = self.remover.iter().copied().collect();
+        while let Some(p) = pilha.pop() {
+            if let Some(fs) = self.filhos.get(&p) {
+                for &c in fs {
+                    if self.remover.insert(c) {
+                        pilha.push(c);
+                    }
+                }
             }
-            self.remover.extend(novos);
         }
     }
 
     /// Remove as marcadas, preservando a ordem de criação das que ficam.
     pub fn flush(&mut self) {
         for id in std::mem::take(&mut self.remover) {
-            self.entidades.shift_remove(&id);
+            if let Some(e) = self.entidades.shift_remove(&id) {
+                if let Some(p) = e.pai {
+                    if let Some(lista) = self.filhos.get_mut(&p) {
+                        lista.retain(|&c| c != id);
+                    }
+                }
+            }
         }
     }
 
@@ -239,6 +257,7 @@ impl Cena {
 
     pub fn clear(&mut self) {
         self.entidades.clear();
+        self.filhos.clear();
         self.remover.clear();
         self.proximo = 1;
         self.estado = Value::Object(Map::new());
