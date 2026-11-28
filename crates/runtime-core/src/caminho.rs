@@ -6,6 +6,9 @@ use crate::tiles::Mapa;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
+/// Rota lida do componente: pontos, índice atual e velocidade.
+type RotaLida = (Vec<(f64, f64)>, usize, f64);
+
 const MAX_NOS: usize = 20000;
 const SQ2: f64 = std::f64::consts::SQRT_2;
 
@@ -330,7 +333,7 @@ impl Cena {
         }
     }
 
-    fn ler_rota(&self, id: u64) -> Option<(Vec<(f64, f64)>, usize, f64)> {
+    fn ler_rota(&self, id: u64) -> Option<RotaLida> {
         let r = self
             .entidades
             .get(&id)?
