@@ -1,0 +1,158 @@
+{
+ "nome": "animacao_padroes_e_erros",
+ "descricao": "fps padrão 8, quadros 1; quadros/fps inválidos são recusados pela validação.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Animacao": {
+     "atual": "x",
+     "animacoes": {
+      "x": {
+       "quadros": 1
+      }
+     }
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Animacao": {
+      "atual": "x",
+      "animacoes": {
+       "x": {
+        "quadros": 1
+       }
+      }
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Animacao": {
+      "atual": "x",
+      "animacoes": {
+       "x": {
+        "quadros": 1
+       }
+      },
+      "_ult": "x",
+      "tempo": 0.5,
+      "linha": 0,
+      "quadro": 0,
+      "terminou": false
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "b",
+    "Animacao": {
+     "atual": "x",
+     "animacoes": {
+      "x": {
+       "quadros": 0
+      }
+     }
+    }
+   },
+   "espera": {
+    "erro": "animacao_quadros_invalido",
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "c",
+    "Animacao": {
+     "atual": "x",
+     "animacoes": {
+      "x": {
+       "quadros": 2,
+       "fps": 0
+      }
+     }
+    }
+   },
+   "espera": {
+    "erro": "animacao_fps_invalido",
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Animacao"
+   ],
+   "espera": {
+    "ok": [
+     1
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

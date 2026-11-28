@@ -1,0 +1,718 @@
+{
+ "nome": "tiles_colisores",
+ "descricao": "O sistema gera 1 colisor por sequência horizontal de células sólidas (entidades _tile) uma única vez; pintar refaz os colisores.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "mapa",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Tiles": {
+     "tamanho": 10,
+     "colunas": 5,
+     "linhas": 4,
+     "paleta": [
+      {
+       "cor": "g",
+       "solido": true
+      },
+      {
+       "cor": "a"
+      }
+     ],
+     "dados": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      2,
+      1
+     ]
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       2,
+       1
+      ]
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tiles",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Tile"
+   ],
+   "espera": {
+    "ok": [
+     2,
+     3,
+     4
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "_tile",
+     "Tile": {
+      "dono": 1
+     },
+     "Transform": {
+      "x": 20,
+      "y": 15
+     },
+     "Body": {
+      "forma": "retangulo",
+      "w": 20,
+      "h": 10,
+      "massa": 0,
+      "elasticidade": 0
+     },
+     "Etiquetas": [
+      "solido"
+     ]
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "_tile",
+     "Tile": {
+      "dono": 1
+     },
+     "Transform": {
+      "x": 10,
+      "y": 35
+     },
+     "Body": {
+      "forma": "retangulo",
+      "w": 20,
+      "h": 10,
+      "massa": 0,
+      "elasticidade": 0
+     },
+     "Etiquetas": [
+      "solido"
+     ]
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       2,
+       1
+      ],
+      "gerado": true
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tiles",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Tile"
+   ],
+   "espera": {
+    "ok": [
+     2,
+     3,
+     4
+    ],
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 35,
+   "y": 5,
+   "k": 1,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      2,
+      3,
+      4
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Tile"
+   ],
+   "espera": {
+    "ok": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      2,
+      3,
+      4
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 6,
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "_tile",
+     "Tile": {
+      "dono": 1
+     },
+     "Transform": {
+      "x": 20,
+      "y": 15
+     },
+     "Body": {
+      "forma": "retangulo",
+      "w": 20,
+      "h": 10,
+      "massa": 0,
+      "elasticidade": 0
+     },
+     "Etiquetas": [
+      "solido"
+     ]
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      2,
+      3,
+      4
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 5,
+   "y": 15,
+   "k": 0,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 13,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "remover": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Tile"
+   ],
+   "espera": {
+    "ok": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ],
+    "estado": {
+     "proximo_id": 13,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "remover": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 13,
+     "ids": [
+      1,
+      9,
+      10,
+      11,
+      12
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Tile"
+   ],
+   "espera": {
+    "ok": [
+     9,
+     10,
+     11,
+     12
+    ],
+    "estado": {
+     "proximo_id": 13,
+     "ids": [
+      1,
+      9,
+      10,
+      11,
+      12
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "serializar",
+   "espera": {
+    "ok": {
+     "formato": 1,
+     "estado": {},
+     "entidades": [
+      {
+       "id": 1,
+       "nome": "mapa",
+       "Transform": {
+        "x": 0,
+        "y": 0
+       },
+       "Tiles": {
+        "tamanho": 10,
+        "colunas": 5,
+        "linhas": 4,
+        "paleta": [
+         {
+          "cor": "g",
+          "solido": true
+         },
+         {
+          "cor": "a"
+         }
+        ],
+        "dados": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         1,
+         1,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         0,
+         1,
+         1,
+         0,
+         2,
+         1
+        ],
+        "gerado": true
+       }
+      },
+      {
+       "id": 9,
+       "nome": "_tile",
+       "Tile": {
+        "dono": 1
+       },
+       "Transform": {
+        "x": 35,
+        "y": 5
+       },
+       "Body": {
+        "forma": "retangulo",
+        "w": 10,
+        "h": 10,
+        "massa": 0,
+        "elasticidade": 0
+       },
+       "Etiquetas": [
+        "solido"
+       ]
+      },
+      {
+       "id": 10,
+       "nome": "_tile",
+       "Tile": {
+        "dono": 1
+       },
+       "Transform": {
+        "x": 20,
+        "y": 15
+       },
+       "Body": {
+        "forma": "retangulo",
+        "w": 20,
+        "h": 10,
+        "massa": 0,
+        "elasticidade": 0
+       },
+       "Etiquetas": [
+        "solido"
+       ]
+      },
+      {
+       "id": 11,
+       "nome": "_tile",
+       "Tile": {
+        "dono": 1
+       },
+       "Transform": {
+        "x": 10,
+        "y": 35
+       },
+       "Body": {
+        "forma": "retangulo",
+        "w": 20,
+        "h": 10,
+        "massa": 0,
+        "elasticidade": 0
+       },
+       "Etiquetas": [
+        "solido"
+       ]
+      },
+      {
+       "id": 12,
+       "nome": "_tile",
+       "Tile": {
+        "dono": 1
+       },
+       "Transform": {
+        "x": 45,
+        "y": 35
+       },
+       "Body": {
+        "forma": "retangulo",
+        "w": 10,
+        "h": 10,
+        "massa": 0,
+        "elasticidade": 0
+       },
+       "Etiquetas": [
+        "solido"
+       ]
+      }
+     ]
+    },
+    "estado": {
+     "proximo_id": 13,
+     "ids": [
+      1,
+      9,
+      10,
+      11,
+      12
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

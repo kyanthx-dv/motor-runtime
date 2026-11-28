@@ -4,12 +4,16 @@
 //! as regras estão em `contracts/CONTRATO.md` e os casos em `contracts/vetores/*.json`.
 //! Os componentes são `serde_json::Value` por enquanto (camada de compatibilidade).
 
+mod animacao;
+mod camera;
+mod caminho;
 pub mod cena;
 pub mod erro;
 mod hash;
 mod hierarquia;
 mod listas;
 pub mod serializador;
+mod tiles;
 mod validar;
 mod variaveis;
 

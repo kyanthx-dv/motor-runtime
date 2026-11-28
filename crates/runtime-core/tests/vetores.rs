@@ -65,6 +65,39 @@ fn num(p: &Value, chave: &str, padrao: f64) -> f64 {
     p.get(chave).and_then(Value::as_f64).unwrap_or(padrao)
 }
 
+fn tela_de(p: &Value) -> (f64, f64) {
+    let t = p.get("tela");
+    let g = |k: &str, d: f64| {
+        t.and_then(|t| t.get(k))
+            .and_then(Value::as_f64)
+            .unwrap_or(d)
+    };
+    (g("largura", 800.0), g("altura", 450.0))
+}
+
+fn ponto(p: &Value, chave: &str) -> (f64, f64) {
+    let q = p.get(chave);
+    let g = |k: &str| {
+        q.and_then(|q| q.get(k))
+            .and_then(Value::as_f64)
+            .unwrap_or(f64::NAN)
+    };
+    (g("x"), g("y"))
+}
+
+fn pt_json(x: f64, y: f64) -> Value {
+    let mut m = Map::new();
+    m.insert("x".to_string(), Value::from(x));
+    m.insert("y".to_string(), Value::from(y));
+    Value::Object(m)
+}
+
+fn raio_de(opc: Option<&Value>) -> f64 {
+    opc.and_then(|o| o.get("raio"))
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0)
+}
+
 fn ok_ou_nulo<T>(r: Result<T, Erro>, f: impl FnOnce(T) -> Value) -> Result<Value, Erro> {
     r.map(f)
 }
@@ -168,6 +201,77 @@ fn passo(c: &mut Cena, p: &Value) -> Result<Value, Erro> {
             c.lista_limpar(texto_de(p, "nome"));
             Ok(Value::Null)
         }
+        "ler_estado" => Ok(c.estado.clone()),
+        "animacao" => {
+            c.animacao(num(p, "dt", 0.0));
+            Ok(Value::Null)
+        }
+        "camera" => {
+            c.camera(num(p, "dt", 0.0), tela_de(p));
+            Ok(Value::Null)
+        }
+        "tiles" => {
+            c.tiles();
+            Ok(Value::Null)
+        }
+        "tile_em" => Ok(Value::from(c.tile_em(
+            numero_de(p, "id"),
+            num(p, "x", 0.0),
+            num(p, "y", 0.0),
+        ))),
+        "tile_definir" => ok_ou_nulo(
+            c.tile_definir(
+                numero_de(p, "id"),
+                num(p, "x", 0.0),
+                num(p, "y", 0.0),
+                num(p, "k", f64::NAN),
+            ),
+            Value::from,
+        ),
+        "tile_mascara" => Ok(Value::from(c.tile_mascara(
+            numero_de(p, "id"),
+            num(p, "c", 0.0) as i64,
+            num(p, "r", 0.0) as i64,
+        ) as f64)),
+        "caminho_achar" => {
+            let opc = p.get("opcoes");
+            Ok(
+                match c.caminho_achar(
+                    ponto(p, "de"),
+                    ponto(p, "para"),
+                    raio_de(opc),
+                    opc.and_then(|o| o.get("mapa")).and_then(Value::as_u64),
+                ) {
+                    Some(r) => Value::Array(r.into_iter().map(|(x, y)| pt_json(x, y)).collect()),
+                    None => Value::Null,
+                },
+            )
+        }
+        "caminho_ir" => {
+            let opc = p.get("opcoes");
+            Ok(Value::from(c.caminho_ir(
+                numero_de(p, "id"),
+                num(p, "x", 0.0),
+                num(p, "y", 0.0),
+                p.get("vel").and_then(Value::as_f64),
+                raio_de(opc),
+                opc.and_then(|o| o.get("mapa")).and_then(Value::as_u64),
+            )))
+        }
+        "caminho_parar" => {
+            c.caminho_parar(numero_de(p, "id"));
+            Ok(Value::Null)
+        }
+        "caminho" => {
+            c.caminho(num(p, "dt", 0.0));
+            Ok(Value::Null)
+        }
+        "pos" => {
+            let id = numero_de(p, "id");
+            c.definir_numero(id, "Transform", "x", num(p, "x", 0.0));
+            c.definir_numero(id, "Transform", "y", num(p, "y", 0.0));
+            Ok(Value::Null)
+        }
         outra => panic!("op desconhecida: {outra}"),
     }
 }
@@ -182,8 +286,8 @@ fn vetores_dourados() {
         .collect();
     arquivos.sort();
     assert!(
-        arquivos.len() >= 44,
-        "esperava ao menos 44 vetores, achei {}",
+        arquivos.len() >= 53,
+        "esperava ao menos 53 vetores, achei {}",
         arquivos.len()
     );
 

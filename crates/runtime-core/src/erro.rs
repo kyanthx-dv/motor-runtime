@@ -35,6 +35,9 @@ pub enum Codigo {
     ListaPosicaoInvalida,
     VarsInvalido,
     ListasInvalido,
+    TileForaDaPaleta,
+    AnimacaoQuadrosInvalido,
+    AnimacaoFpsInvalido,
 }
 
 impl Codigo {
@@ -72,6 +75,9 @@ impl Codigo {
             Codigo::ListaPosicaoInvalida => "lista_posicao_invalida",
             Codigo::VarsInvalido => "vars_invalido",
             Codigo::ListasInvalido => "listas_invalido",
+            Codigo::TileForaDaPaleta => "tile_fora_da_paleta",
+            Codigo::AnimacaoQuadrosInvalido => "animacao_quadros_invalido",
+            Codigo::AnimacaoFpsInvalido => "animacao_fps_invalido",
         }
     }
 }

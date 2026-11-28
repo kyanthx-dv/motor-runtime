@@ -1,0 +1,204 @@
+{
+ "nome": "caminho_sem_saida",
+ "descricao": "Parede total separa os lados: null; sem mapa também.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "mapa",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Tiles": {
+     "tamanho": 10,
+     "colunas": 5,
+     "linhas": 4,
+     "paleta": [
+      {
+       "cor": "g",
+       "solido": true
+      },
+      {
+       "cor": "a"
+      }
+     ],
+     "dados": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_achar",
+   "de": {
+    "x": 5,
+    "y": 5
+   },
+   "para": {
+    "x": 45,
+    "y": 5
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_achar",
+   "de": {
+    "x": 25,
+    "y": 5
+   },
+   "para": {
+    "x": 45,
+    "y": 35
+   },
+   "espera": {
+    "ok": [
+     {
+      "x": 45,
+      "y": 35
+     }
+    ],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [
+      1
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "flush",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_achar",
+   "de": {
+    "x": 5,
+    "y": 5
+   },
+   "para": {
+    "x": 45,
+    "y": 5
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}
