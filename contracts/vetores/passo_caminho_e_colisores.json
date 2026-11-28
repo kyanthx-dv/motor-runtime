@@ -1,0 +1,1448 @@
+{
+ "nome": "passo_caminho_e_colisores",
+ "descricao": "Passo completo: o sistema tiles cria colisores, caminho dá velocidade, a física move e respeita as paredes; ao chegar emite chegou.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "mapa",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Tiles": {
+     "tamanho": 10,
+     "colunas": 5,
+     "linhas": 4,
+     "paleta": [
+      {
+       "cor": "g",
+       "solido": true
+      },
+      {
+       "cor": "a"
+      }
+     ],
+     "dados": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "npc",
+    "Transform": {
+     "x": 5,
+     "y": 15
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 3,
+     "massa": 1,
+     "semGravidade": true,
+     "elasticidade": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 5,
+      "y": 15
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1,
+      "semGravidade": true,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_ir",
+   "id": 2,
+   "x": 45,
+   "y": 15,
+   "vel": 60,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "chegou",
+      {
+       "para": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 44.89488045842728,
+      "y": 14.002837047296675,
+      "px": 44.89488045842728,
+      "py": 14.002837047296675
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1,
+      "semGravidade": true,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Tile"
+   ],
+   "espera": {
+    "ok": [
+     3
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passos_tempo",
+   "espera": {
+    "ok": {
+     "passos": 70,
+     "tempo": 1.1666666666666674
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  }
+ ]
+}

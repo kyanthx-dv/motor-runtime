@@ -112,6 +112,9 @@ pub struct Cena {
     /// Estado aberto da cena (variáveis, câmera, ...): JSON puro por enquanto.
     pub estado: Value,
     pub jogando: bool,
+    /// Tempo simulado (soma dos `dt` dos passos) e número de passos, como `Engine.tempo`/`Engine.passos`.
+    pub tempo: f64,
+    pub passos: u64,
     /// Eventos emitidos pelas operações (ex.: `variavel-mudou`), na ordem; `eventos_pendentes` esvazia a fila.
     pub(crate) eventos: Vec<(String, Value)>,
 }
@@ -133,6 +136,8 @@ impl Cena {
             remover: BTreeSet::new(),
             estado: Value::Object(Map::new()),
             jogando: false,
+            tempo: 0.0,
+            passos: 0,
             eventos: Vec::new(),
         }
     }

@@ -1,0 +1,198 @@
+{
+ "nome": "passo_modelo_e_jogando",
+ "descricao": "O passo liga jogando: Modelo fica fora de tudo (sem px/py, sem movimento); depois do passo continua ligado.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "molde",
+    "Modelo": {},
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": 10,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 2,
+     "massa": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "molde",
+     "Modelo": {},
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 2,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "vivo",
+    "Transform": {
+     "x": 50,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": 10,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 2,
+     "massa": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "vivo",
+     "Transform": {
+      "x": 50,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 2,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "molde",
+     "Modelo": {},
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 2,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "vivo",
+     "Transform": {
+      "x": 51,
+      "y": 0,
+      "px": 50,
+      "py": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 2,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "query",
+   "comp": [
+    "Transform"
+   ],
+   "espera": {
+    "ok": [
+     2
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  }
+ ]
+}

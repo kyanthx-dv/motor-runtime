@@ -13,6 +13,7 @@ mod fisica;
 mod hash;
 mod hierarquia;
 mod listas;
+mod passo;
 pub mod serializador;
 mod tiles;
 mod validar;

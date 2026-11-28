@@ -38,6 +38,7 @@ pub enum Codigo {
     TileForaDaPaleta,
     AnimacaoQuadrosInvalido,
     AnimacaoFpsInvalido,
+    PassoDtInvalido,
 }
 
 impl Codigo {
@@ -78,6 +79,7 @@ impl Codigo {
             Codigo::TileForaDaPaleta => "tile_fora_da_paleta",
             Codigo::AnimacaoQuadrosInvalido => "animacao_quadros_invalido",
             Codigo::AnimacaoFpsInvalido => "animacao_fps_invalido",
+            Codigo::PassoDtInvalido => "passo_dt_invalido",
         }
     }
 }
