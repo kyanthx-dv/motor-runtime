@@ -1,0 +1,295 @@
+{
+ "nome": "variaveis_erros",
+ "descricao": "Nome inválido, duplicada, valor inválido, tipo diferente, inexistente, soma em não numérica, overflow.",
+ "passos": [
+  {
+   "op": "var_declarar",
+   "nome": "1a",
+   "valor": 1,
+   "espera": {
+    "erro": "variavel_nome_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "a-b",
+   "valor": 1,
+   "espera": {
+    "erro": "variavel_nome_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "x",
+   "valor": 1,
+   "espera": {
+    "ok": 1,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "x",
+       "valor": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "x",
+   "valor": 2,
+   "espera": {
+    "erro": "variavel_ja_declarada",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "y",
+   "valor": null,
+   "espera": {
+    "erro": "variavel_valor_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "z",
+   "valor": [],
+   "espera": {
+    "erro": "variavel_valor_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_ler",
+   "nome": "nada",
+   "espera": {
+    "erro": "variavel_inexistente",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_definir",
+   "nome": "x",
+   "valor": "texto",
+   "espera": {
+    "erro": "variavel_tipo_incompativel",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_definir",
+   "nome": "x",
+   "valor": null,
+   "espera": {
+    "erro": "variavel_tipo_incompativel",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_definir",
+   "nome": "nada",
+   "valor": 1,
+   "espera": {
+    "erro": "variavel_inexistente",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "t",
+   "valor": "a",
+   "espera": {
+    "ok": "a",
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "t",
+       "valor": "a"
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_somar",
+   "nome": "t",
+   "n": 1,
+   "espera": {
+    "erro": "variavel_nao_numerica",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_somar",
+   "nome": "nada",
+   "espera": {
+    "erro": "variavel_nao_numerica",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "g",
+   "valor": 1e+308,
+   "espera": {
+    "ok": 1e+308,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "g",
+       "valor": 1e+308
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_somar",
+   "nome": "g",
+   "n": 1e+308,
+   "espera": {
+    "erro": "variavel_tipo_incompativel",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_remover",
+   "nome": "nada",
+   "espera": {
+    "erro": "variavel_inexistente",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_remover",
+   "nome": "x",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_ler",
+   "nome": "x",
+   "espera": {
+    "erro": "variavel_inexistente",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_todas",
+   "espera": {
+    "ok": {
+     "t": "a",
+     "g": 1e+308
+    },
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

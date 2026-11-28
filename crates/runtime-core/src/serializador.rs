@@ -90,6 +90,14 @@ pub fn de_json(cena: &mut Cena, dados: &Value) -> Result<(), Erro> {
             ))
         }
     };
+    if let Value::Object(m) = &estado {
+        if let Some(v) = m.get("vars") {
+            crate::variaveis::validar_save(v)?;
+        }
+        if let Some(l) = m.get("listas") {
+            crate::listas::validar_save(l)?;
+        }
+    }
     let mut tmp = Cena::nova();
     tmp.estado = estado;
     for (i, e) in lista.iter().enumerate() {

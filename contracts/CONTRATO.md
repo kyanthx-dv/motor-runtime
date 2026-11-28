@@ -41,8 +41,9 @@ o Rust só substitui um módulo depois de passar nestes vetores, nos benchmarks,
 
 ## Fora do escopo v1 (o Rust ainda aceita sem validar)
 Componentes `Tiles`, `Corpo`, `Body`, `Junta`, `Campo`, `Lista`, `Barra`, `Alternar`, `Controller`, `Animacao`; e as validações de `estado`
-(vars, scripts, matter, exportar, camadas, scriptsCena, tamanho, listas, imagens, sons, joystick, camera.zoom). Os vetores **não** os exercitam.
+(scripts, matter, exportar, camadas, scriptsCena, tamanho, imagens, sons, joystick, camera.zoom; `vars` e `listas` já são validados). Os vetores **não** os exercitam.
 Também fora: `filhos`, `animar`, `adotar`, `soltar`, `efeitos`.
+Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`.
 
 ## Divergências assumidas (Rust mais estrito que o JS; cobertas por `tests/extras.rs`)
 - Id acima de 2^53 − 1 → `id_invalido`. `nome` truthy e não textual → `nome_invalido`. `dados` do `create` em forma de lista → `create_dados_invalidos`.
@@ -58,10 +59,17 @@ Parecem defeitos, mas o contrato v1 **preserva** o JS. Qualquer correção é um
 - `query(["id"])` e `query(["nome"])` casam com tudo (`query_id_e_nome_sempre_presentes`).
 - `id: null` e `nome` "falso" (0, false, null, "") valem como ausentes; `Transform`/`Velocity` "falsos" são ignorados (`create_id_nulo_e_nome_falso`, `validacao_componente_falso_ignorado`).
 
+- Ler uma variável ou lista cria `estado.vars`/`estado.listas` vazio, então a leitura aparece no save (`variaveis_ler_cria_o_mapa`).
+- `var_somar` sem `n` soma 1; resultado não finito (overflow) vira `variavel_tipo_incompativel`; `definir` só emite `variavel-mudou` se o valor mudou.
+- Hierarquia: pai marcado para remoção ainda conduz o filho até o `flush`; filho com `Modelo` não segue o pai enquanto `jogando` (`hierarquia_casos_limite`).
+
+Divergência assumida do lote 1: `Pai` em entidade com `Transform` nulo (o JS lança erro) e `Transform.rot/px/py` não numéricos são ignorados no Rust.
+
 ## Vetores
 Cada arquivo: `{ nome, descricao, passos: [{ op, ...args, espera: { ok | erro, estado } }] }`.
-Ops: `create get find find_all query destroy flush clonar clear jogar estado serializar carregar`.
-`estado` (observável) = `{ proximo_id, ids (ordem de criação), remover (crescente), jogando }`. `1` e `1.0` são o mesmo número.
+Ops: `create get find find_all query destroy flush clonar clear jogar estado serializar carregar hierarquia var_*` (declarar ler definir somar remover todas tipo existe) e `lista_*` (garantir nomes tamanho item todos contem adicionar definir remover limpar).
+Passos que emitem eventos trazem `espera.eventos: [[nome, dados]]`; sem a chave, o esperado é nenhum evento.
+`estado` (observável) = `{ proximo_id, ids (ordem de criação), remover (crescente), jogando }`. `1` e `1.0` são o mesmo número; números têm tolerância de 1e-9 (seno/cosseno da hierarquia).
 
 Regenerar (a partir do repositório `motor`, que é o oráculo):
 

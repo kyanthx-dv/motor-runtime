@@ -189,3 +189,25 @@ fn laco_movel_ignora_modelo_quando_jogando_e_quem_nao_tem_os_dois() {
     c.para_cada_movel(|id, _, _| vistos.push(id));
     assert_eq!(vistos, vec![1]);
 }
+
+#[test]
+fn lista_respeita_limite_de_1000_itens() {
+    let mut c = Cena::nova();
+    for i in 0..1000 {
+        c.lista_adicionar("l", &Value::from(i as f64)).unwrap();
+    }
+    let e = c.lista_adicionar("l", &Value::from(1.0)).unwrap_err();
+    assert_eq!(e.codigo.como_str(), "lista_cheia");
+    assert_eq!(c.lista_tamanho("l"), 1000);
+}
+
+#[test]
+fn lista_respeita_limite_de_50_listas() {
+    let mut c = Cena::nova();
+    for i in 0..50 {
+        c.lista_garantir(&format!("l{i}")).unwrap();
+    }
+    let e = c.lista_garantir("outra").unwrap_err();
+    assert_eq!(e.codigo.como_str(), "lista_limite");
+    assert_eq!(c.lista_nomes().len(), 50);
+}

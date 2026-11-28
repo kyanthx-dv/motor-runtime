@@ -1,0 +1,312 @@
+{
+ "nome": "variaveis_basico",
+ "descricao": "Declarar, ler, definir, somar; definir com o mesmo valor não emite evento; eventos saem na ordem.",
+ "passos": [
+  {
+   "op": "var_declarar",
+   "nome": "pontos",
+   "valor": 0,
+   "espera": {
+    "ok": 0,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "pontos",
+       "valor": 0
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "vidas",
+   "valor": 3,
+   "espera": {
+    "ok": 3,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "vidas",
+       "valor": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "texto",
+   "valor": "oi",
+   "espera": {
+    "ok": "oi",
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "texto",
+       "valor": "oi"
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_declarar",
+   "nome": "ativo",
+   "valor": true,
+   "espera": {
+    "ok": true,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "ativo",
+       "valor": true
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_ler",
+   "nome": "pontos",
+   "espera": {
+    "ok": 0,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_definir",
+   "nome": "pontos",
+   "valor": 10,
+   "espera": {
+    "ok": 10,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "pontos",
+       "valor": 10,
+       "antes": 0
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_definir",
+   "nome": "pontos",
+   "valor": 10,
+   "espera": {
+    "ok": 10,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_somar",
+   "nome": "pontos",
+   "n": 5,
+   "espera": {
+    "ok": 15,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "pontos",
+       "valor": 15,
+       "antes": 10
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_somar",
+   "nome": "vidas",
+   "espera": {
+    "ok": 4,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "vidas",
+       "valor": 4,
+       "antes": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_somar",
+   "nome": "vidas",
+   "n": -0.5,
+   "espera": {
+    "ok": 3.5,
+    "eventos": [
+     [
+      "variavel-mudou",
+      {
+       "nome": "vidas",
+       "valor": 3.5,
+       "antes": 4
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_todas",
+   "espera": {
+    "ok": {
+     "pontos": 15,
+     "vidas": 3.5,
+     "texto": "oi",
+     "ativo": true
+    },
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_tipo",
+   "nome": "texto",
+   "espera": {
+    "ok": "texto",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_tipo",
+   "nome": "nada",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_existe",
+   "nome": "ativo",
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "var_existe",
+   "nome": "nada",
+   "espera": {
+    "ok": false,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "serializar",
+   "espera": {
+    "ok": {
+     "formato": 1,
+     "estado": {
+      "vars": {
+       "pontos": 15,
+       "vidas": 3.5,
+       "texto": "oi",
+       "ativo": true
+      }
+     },
+     "entidades": []
+    },
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

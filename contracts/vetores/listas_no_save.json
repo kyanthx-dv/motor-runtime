@@ -1,0 +1,173 @@
+{
+ "nome": "listas_no_save",
+ "descricao": "estado.listas é validado ao carregar: objeto, nomes válidos, arrays com itens válidos.",
+ "passos": [
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "estado": {
+     "listas": {
+      "a": [
+       1,
+       "x",
+       true
+      ],
+      "b": []
+     }
+    },
+    "entidades": []
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_todos",
+   "nome": "a",
+   "espera": {
+    "ok": [
+     1,
+     "x",
+     true
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "estado": {
+     "listas": {
+      "1a": []
+     }
+    },
+    "entidades": []
+   },
+   "espera": {
+    "erro": "listas_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "estado": {
+     "listas": {
+      "a": "x"
+     }
+    },
+    "entidades": []
+   },
+   "espera": {
+    "erro": "listas_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "estado": {
+     "listas": {
+      "a": [
+       null
+      ]
+     }
+    },
+    "entidades": []
+   },
+   "espera": {
+    "erro": "listas_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "estado": {
+     "listas": {
+      "a": [
+       [
+        1
+       ]
+      ]
+     }
+    },
+    "entidades": []
+   },
+   "espera": {
+    "erro": "listas_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "carregar",
+   "dados": {
+    "formato": 1,
+    "estado": {
+     "listas": []
+    },
+    "entidades": []
+   },
+   "espera": {
+    "erro": "listas_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_nomes",
+   "espera": {
+    "ok": [
+     "a",
+     "b"
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

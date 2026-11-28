@@ -1,0 +1,620 @@
+{
+ "nome": "hierarquia_casos_limite",
+ "descricao": "Pai sem Transform ou inexistente e ciclo são ignorados; pai marcado para remoção ainda vale; Modelo some com jogando.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "sem_transform"
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "sem_transform"
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "f1",
+    "Transform": {
+     "x": 1,
+     "y": 1
+    },
+    "Pai": {
+     "id": 1,
+     "dx": 5,
+     "dy": 5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "f1",
+     "Transform": {
+      "x": 1,
+      "y": 1
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 5,
+      "dy": 5
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "f2",
+    "Transform": {
+     "x": 2,
+     "y": 2
+    },
+    "Pai": {
+     "id": 99,
+     "dx": 5,
+     "dy": 5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "f2",
+     "Transform": {
+      "x": 2,
+      "y": 2
+     },
+     "Pai": {
+      "id": 99,
+      "dx": 5,
+      "dy": 5
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "ciclo_a",
+    "Transform": {
+     "x": 3,
+     "y": 3
+    },
+    "Pai": {
+     "id": 5,
+     "dx": 1,
+     "dy": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "ciclo_a",
+     "Transform": {
+      "x": 3,
+      "y": 3
+     },
+     "Pai": {
+      "id": 5,
+      "dx": 1,
+      "dy": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "ciclo_b",
+    "Transform": {
+     "x": 4,
+     "y": 4
+    },
+    "Pai": {
+     "id": 4,
+     "dx": 1,
+     "dy": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "ciclo_b",
+     "Transform": {
+      "x": 4,
+      "y": 4
+     },
+     "Pai": {
+      "id": 4,
+      "dx": 1,
+      "dy": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "pai",
+    "Transform": {
+     "x": 50,
+     "y": 50
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "pai",
+     "Transform": {
+      "x": 50,
+      "y": 50
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "f3",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 6,
+     "dx": 1,
+     "dy": 2
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 7,
+     "nome": "f3",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 6,
+      "dx": 1,
+      "dy": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "molde",
+    "Modelo": {},
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 6,
+     "dx": 9,
+     "dy": 9
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 8,
+     "nome": "molde",
+     "Modelo": {},
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 6,
+      "dx": 9,
+      "dy": 9
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "destroy",
+   "id": 6,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "jogar",
+   "valor": true,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "hierarquia",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "f1",
+     "Transform": {
+      "x": 1,
+      "y": 1
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 5,
+      "dy": 5
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "f2",
+     "Transform": {
+      "x": 2,
+      "y": 2
+     },
+     "Pai": {
+      "id": 99,
+      "dx": 5,
+      "dy": 5
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 4,
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "ciclo_a",
+     "Transform": {
+      "x": 3,
+      "y": 3
+     },
+     "Pai": {
+      "id": 5,
+      "dx": 1,
+      "dy": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 5,
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "ciclo_b",
+     "Transform": {
+      "x": 4,
+      "y": 4
+     },
+     "Pai": {
+      "id": 4,
+      "dx": 1,
+      "dy": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 7,
+   "espera": {
+    "ok": {
+     "id": 7,
+     "nome": "f3",
+     "Transform": {
+      "x": 51,
+      "y": 52,
+      "px": 51,
+      "py": 52
+     },
+     "Pai": {
+      "id": 6,
+      "dx": 1,
+      "dy": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 8,
+   "espera": {
+    "ok": {
+     "id": 8,
+     "nome": "molde",
+     "Modelo": {},
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 6,
+      "dx": 9,
+      "dy": 9
+     }
+    },
+    "estado": {
+     "proximo_id": 9,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+     ],
+     "remover": [
+      6,
+      7,
+      8
+     ],
+     "jogando": true
+    }
+   }
+  }
+ ]
+}

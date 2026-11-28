@@ -1,0 +1,191 @@
+{
+ "nome": "listas_erros",
+ "descricao": "Nome inválido, item inválido, posição fora da lista; escrita falha não deixa lista nova com item ruim.",
+ "passos": [
+  {
+   "op": "lista_garantir",
+   "nome": "1a",
+   "espera": {
+    "erro": "lista_nome_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "a-b",
+   "valor": 1,
+   "espera": {
+    "erro": "lista_nome_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "l",
+   "valor": null,
+   "espera": {
+    "erro": "lista_item_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "l",
+   "valor": [],
+   "espera": {
+    "erro": "lista_item_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "l",
+   "valor": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "espera": {
+    "erro": "lista_item_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "l",
+   "valor": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_definir",
+   "nome": "l",
+   "i": 3,
+   "valor": 1,
+   "espera": {
+    "erro": "lista_posicao_invalida",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_definir",
+   "nome": "l",
+   "i": 0,
+   "valor": null,
+   "espera": {
+    "erro": "lista_item_invalido",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_definir",
+   "nome": "l",
+   "i": -1,
+   "valor": 1,
+   "espera": {
+    "erro": "lista_posicao_invalida",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_definir",
+   "nome": "l",
+   "i": 0.5,
+   "valor": 1,
+   "espera": {
+    "erro": "lista_posicao_invalida",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_remover",
+   "nome": "l",
+   "i": 1,
+   "espera": {
+    "erro": "lista_posicao_invalida",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_remover",
+   "nome": "nada",
+   "i": 0,
+   "espera": {
+    "erro": "lista_posicao_invalida",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_nomes",
+   "espera": {
+    "ok": [
+     "l"
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}
