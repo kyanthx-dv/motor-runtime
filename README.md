@@ -56,3 +56,23 @@ Leitura (Rust com `serde_json::Value`, sem tipar nada). O runner é compartilhad
 - O Rust agora ganha em **todas as operações quentes** (`query` ≈10–20×, `find` ≈2–10×, `destroy`+`flush` ≈13×, `create` ≈2×). O critério 2 foi atingido para essas operações.
 - Ainda perde só em `parse_json`/`stringify_json` (o `JSON` do JS é nativo). Carregar um save inteiro (parse + `carregar`) ficou parecido nos dois; o ganho viria de ler o JSON direto para estruturas tipadas, sem passar por `Value`.
 - Falta o critério 3: repetir no Android real (Redmi 13C) antes de trocar qualquer módulo do app.
+
+### Terceira medição: `Transform`/`Velocity` tipados + `para_cada_movel` (CI, mesmo cenário)
+Antes de tipar (acessores sobre `Value`), `mover_60_quadros` levava ≈892 ms no Rust contra ≈57 ms no JS (≈15× mais lento). Isso justificou tipar.
+| operação | JS (ms, mediana) | Rust (ms, mediana) | JS ÷ Rust |
+| create | 57.502 | 39.142 | 1.5× |
+| query_todos | 13.044 | 0.917 | 14.2× |
+| query_rara | 7.413 | 0.862 | 8.6× |
+| find_inexistente | 3.983 | 0.296 | 13.5× |
+| find_primeiro | 1.334 | 0.530 | 2.5× |
+| destroy_flush_20_arvores | 12.768 | 0.841 | 15.2× |
+| mover_60_quadros | 78.447 | 1.742 | 45.0× |
+| serializar_objeto | 87.807 | 31.044 | 2.8× |
+| stringify_json | 19.654 | 20.298 | 1.0× |
+| parse_json | 40.817 | 55.145 | 0.7× |
+| carregar_objeto | 159.596 | 46.258 | 3.5× |
+
+- Mesmo contrato: 33 vetores verdes, JSON idêntico (campos tipados voltam ao objeto em `para_json`). Diferença conhecida: o Rust grava `5.0` onde o JS grava `5`; para o JS é o mesmo número.
+- `mover_60_quadros`: ≈45× mais rápido que o JS. Cuidado ao ler: o laço Rust percorre dados contíguos e tipados com uma closure, e o JS faz `query` + acesso a objetos; é o caso de uso real de cada um, mas não é o mesmo código.
+- O que ainda perde: só `parse_json` (≈0,7×), porque o `JSON.parse` é nativo. Próxima ideia: ler o save direto para estruturas tipadas, sem passar por `Value`.
+- Critério 3 continua aberto: nada disto foi medido no Android real. Para isso é preciso levar o runtime para o celular (wasm no WebView), o que é uma decisão de escopo.
