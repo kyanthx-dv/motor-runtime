@@ -43,7 +43,7 @@ o Rust só substitui um módulo depois de passar nestes vetores, nos benchmarks,
 Componentes `Tiles`, `Corpo`, `Body`, `Junta`, `Campo`, `Lista`, `Barra`, `Alternar`, `Controller`, `Animacao`; e as validações de `estado`
 (scripts, matter, exportar, camadas, scriptsCena, tamanho, imagens, sons, joystick, camera.zoom; `vars` e `listas` já são validados). Os vetores **não** os exercitam.
 Também fora: `filhos`, `animar`, `adotar`, `soltar`, `efeitos`.
-Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`. Lote 2: sistemas `animacao`, `camera`, `tiles` e `caminho` (A*). Ainda fora: `tempo` (depende de callbacks), física, scripts, efeitos, controles, UI.
+Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`. Lote 2: sistemas `animacao`, `camera`, `tiles` e `caminho` (A*). Lote 3: sistema `fisica` (círculo, retângulo, polígono SAT, sensores, camadas, gravidade, subpassos). Ainda fora: `tempo` (depende de callbacks), `matter` (adaptador do Matter.js), scripts, efeitos, controles, UI.
 
 ## Divergências assumidas (Rust mais estrito que o JS; cobertas por `tests/extras.rs`)
 - Id acima de 2^53 − 1 → `id_invalido`. `nome` truthy e não textual → `nome_invalido`. `dados` do `create` em forma de lista → `create_dados_invalidos`.
@@ -67,6 +67,8 @@ Divergência assumida do lote 1: `Pai` em entidade com `Transform` nulo (o JS la
 
 Lote 2 (divergências assumidas, só para entrada fora do uso normal): `Animacao.atual` precisa ser texto; `camera.x/y` precisam ser números; `Tiles` precisa ter `tamanho/colunas/linhas/dados/paleta` bem formados; ponto não numérico em `caminho_achar` (o JS coagiria `null` para 0) vira `null`. A validação de `Animacao` (`quadros` inteiro >= 1, `fps` > 0) está no `create`.
 Comportamentos preservados: `Tiles.definir` fora do mapa devolve `false` ANTES de validar o tile; pintar refaz colisores marcando os antigos para remoção (só saem no `flush`); `caminho_ir` mantém a `Velocity` existente e só cria `{0,0}` se faltar; o desempate do heap do A* é idêntico ao JS (mesma rota).
+
+Física: `Body.raio`/`w`/`h`/`pontos` ausentes ou malformados não são suportados (o JS daria NaN ou erro); `estado.gravidade.x/y` ausentes valem 0. Comportamentos preservados: `massa` ausente ou 0 = corpo fixo; `colide: []` não colide com ninguém; elasticidade entre dois corpos = a menor (padrão 0.3), e zero abaixo de 25 px/s; eventos `colisao`/`gatilho` saem uma vez por par a cada chamada (mesmo com subpassos); entidade com `Velocity` sem `Body` só anda (sem gravidade). Posições comparadas com tolerância 1e-9 (hypot/sqrt).
 
 ## Vetores
 Cada arquivo: `{ nome, descricao, passos: [{ op, ...args, espera: { ok | erro, estado } }] }`.

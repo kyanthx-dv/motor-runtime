@@ -1,0 +1,320 @@
+{
+ "nome": "fisica_sensor_gatilho",
+ "descricao": "Sensor não empurra, só emite gatilho (para o sensor); dois sensores se ignoram; corpo fixo contra fixo não gera nada.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "zona",
+    "Transform": {
+     "x": 50,
+     "y": 50
+    },
+    "Body": {
+     "w": 40,
+     "h": 40,
+     "massa": 0,
+     "sensor": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "zona",
+     "Transform": {
+      "x": 50,
+      "y": 50
+     },
+     "Body": {
+      "w": 40,
+      "h": 40,
+      "massa": 0,
+      "sensor": true
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "zona2",
+    "Transform": {
+     "x": 55,
+     "y": 50
+    },
+    "Body": {
+     "w": 40,
+     "h": 40,
+     "massa": 0,
+     "sensor": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "zona2",
+     "Transform": {
+      "x": 55,
+      "y": 50
+     },
+     "Body": {
+      "w": 40,
+      "h": 40,
+      "massa": 0,
+      "sensor": true
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "heroi",
+    "Transform": {
+     "x": 50,
+     "y": 50
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 5,
+     "massa": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "heroi",
+     "Transform": {
+      "x": 50,
+      "y": 50
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "p1",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Body": {
+     "w": 10,
+     "h": 10,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "p1",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Body": {
+      "w": 10,
+      "h": 10,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "p2",
+    "Transform": {
+     "x": 2,
+     "y": 2
+    },
+    "Body": {
+     "w": 10,
+     "h": 10,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "p2",
+     "Transform": {
+      "x": 2,
+      "y": 2
+     },
+     "Body": {
+      "w": 10,
+      "h": 10,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 1,
+       "outro": 3
+      }
+     ],
+     [
+      "gatilho",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 1,
+       "outro": 3
+      }
+     ],
+     [
+      "gatilho",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "heroi",
+     "Transform": {
+      "x": 50,
+      "y": 50
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

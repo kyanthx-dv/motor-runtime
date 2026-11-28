@@ -266,6 +266,10 @@ fn passo(c: &mut Cena, p: &Value) -> Result<Value, Erro> {
             c.caminho(num(p, "dt", 0.0));
             Ok(Value::Null)
         }
+        "fisica" => {
+            c.fisica(num(p, "dt", 0.0));
+            Ok(Value::Null)
+        }
         "pos" => {
             let id = numero_de(p, "id");
             c.definir_numero(id, "Transform", "x", num(p, "x", 0.0));
@@ -286,8 +290,8 @@ fn vetores_dourados() {
         .collect();
     arquivos.sort();
     assert!(
-        arquivos.len() >= 53,
-        "esperava ao menos 53 vetores, achei {}",
+        arquivos.len() >= 63,
+        "esperava ao menos 63 vetores, achei {}",
         arquivos.len()
     );
 

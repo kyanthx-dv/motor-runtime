@@ -1,0 +1,590 @@
+//! Sistema de física (`core/systems/fisica.js`): círculo, retângulo (sem rotação) e polígono convexo (SAT), corpos fixos
+//! (`massa` 0), sensores (`gatilho`), camadas, gravidade em `estado.gravidade`, amortecimento e subpassos anti-tunneling.
+//! Roda sobre cópias locais dos corpos e devolve posição/velocidade no fim (mesma ordem de operações do JS).
+//! Não suportado (o JS daria NaN/erro): `raio`/`w`/`h`/`pontos` ausentes ou malformados.
+
+use crate::cena::Cena;
+use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
+
+const VEL_MAX: f64 = 1600.0;
+const REPOUSO: f64 = 25.0;
+const ITERACOES: usize = 3;
+const MAX_SUB: f64 = 32.0;
+
+#[derive(Clone)]
+enum Forma {
+    Circulo(f64),
+    Ret(f64, f64),
+    Poli(Vec<(f64, f64)>),
+}
+
+struct Corpo {
+    id: u64,
+    x: f64,
+    y: f64,
+    v: Option<(f64, f64)>,
+    tem_body: bool,
+    forma: Forma,
+    inv: f64,
+    elast: f64,
+    sensor: bool,
+    camada: String,
+    colide: Option<Vec<String>>,
+    sem_grav: bool,
+    amort: f64,
+    alc: f64,
+}
+
+struct Mat {
+    nx: f64,
+    ny: f64,
+    prof: f64,
+}
+
+fn num(b: &Map<String, Value>, k: &str) -> Option<f64> {
+    b.get(k).and_then(Value::as_f64)
+}
+
+fn truthy(b: &Map<String, Value>, k: &str) -> bool {
+    b.get(k).is_some_and(crate::validar::verdadeiro)
+}
+
+fn forma_de(b: &Map<String, Value>) -> Forma {
+    let nome = match b.get("forma") {
+        Some(Value::String(s)) if !s.is_empty() => s.as_str(),
+        _ => {
+            if num(b, "raio").is_some_and(|r| r != 0.0) {
+                "circulo"
+            } else {
+                "retangulo"
+            }
+        }
+    };
+    match nome {
+        "circulo" => Forma::Circulo(num(b, "raio").unwrap_or(f64::NAN)),
+        "poligono" => Forma::Poli(
+            b.get("pontos")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|q| {
+                            let q = q.as_array()?;
+                            Some((q.first()?.as_f64()?, q.get(1)?.as_f64()?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        ),
+        _ => Forma::Ret(
+            num(b, "w").unwrap_or(f64::NAN),
+            num(b, "h").unwrap_or(f64::NAN),
+        ),
+    }
+}
+
+/// (menor dimensão, alcance máximo ao centro).
+fn medidas(f: &Forma) -> (f64, f64) {
+    match f {
+        Forma::Circulo(r) => (2.0 * r, *r),
+        Forma::Poli(p) => {
+            let (mut x0, mut x1, mut y0, mut y1, mut al) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                0.0f64,
+            );
+            for q in p {
+                x0 = x0.min(q.0);
+                x1 = x1.max(q.0);
+                y0 = y0.min(q.1);
+                y1 = y1.max(q.1);
+                al = al.max(q.0.hypot(q.1));
+            }
+            ((x1 - x0).min(y1 - y0), al)
+        }
+        Forma::Ret(w, h) => (w.min(*h), w.hypot(*h) / 2.0),
+    }
+}
+
+fn limitar(v: f64, a: f64, b: f64) -> f64 {
+    a.max(b.min(v))
+}
+
+fn sinal(v: f64) -> f64 {
+    if v > 0.0 {
+        1.0
+    } else if v < 0.0 {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
+fn circ_circ(a: &Corpo, ra: f64, b: &Corpo, rb: f64) -> Option<Mat> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let r = ra + rb;
+    let d2 = dx * dx + dy * dy;
+    if d2 >= r * r || d2.is_nan() {
+        return None;
+    }
+    let d = d2.sqrt();
+    Some(if d == 0.0 {
+        Mat {
+            nx: 1.0,
+            ny: 0.0,
+            prof: r,
+        }
+    } else {
+        Mat {
+            nx: dx / d,
+            ny: dy / d,
+            prof: r - d,
+        }
+    })
+}
+
+fn rect_rect(a: &Corpo, wa: f64, ha: f64, b: &Corpo, wb: f64, hb: f64) -> Option<Mat> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let px = (wa + wb) / 2.0 - dx.abs();
+    let py = (ha + hb) / 2.0 - dy.abs();
+    if px <= 0.0 || py <= 0.0 || px.is_nan() || py.is_nan() {
+        return None;
+    }
+    Some(if px < py {
+        Mat {
+            nx: sinal(dx),
+            ny: 0.0,
+            prof: px,
+        }
+    } else {
+        Mat {
+            nx: 0.0,
+            ny: sinal(dy),
+            prof: py,
+        }
+    })
+}
+
+/// a = círculo, b = retângulo; a normal aponta de a para b.
+fn circ_rect(a: &Corpo, r: f64, b: &Corpo, w: f64, h: f64) -> Option<Mat> {
+    let (hw, hh) = (w / 2.0, h / 2.0);
+    let cx = limitar(a.x, b.x - hw, b.x + hw);
+    let cy = limitar(a.y, b.y - hh, b.y + hh);
+    let (dx, dy) = (cx - a.x, cy - a.y);
+    let d2 = dx * dx + dy * dy;
+    if d2 > r * r {
+        return None;
+    }
+    if d2 > 0.0 {
+        let d = d2.sqrt();
+        return Some(Mat {
+            nx: dx / d,
+            ny: dy / d,
+            prof: r - d,
+        });
+    }
+    let esq = a.x - (b.x - hw);
+    let dir = (b.x + hw) - a.x;
+    let topo = a.y - (b.y - hh);
+    let base = (b.y + hh) - a.y;
+    let m = esq.min(dir).min(topo).min(base);
+    Some(if m == esq {
+        Mat {
+            nx: 1.0,
+            ny: 0.0,
+            prof: m + r,
+        }
+    } else if m == dir {
+        Mat {
+            nx: -1.0,
+            ny: 0.0,
+            prof: m + r,
+        }
+    } else if m == topo {
+        Mat {
+            nx: 0.0,
+            ny: 1.0,
+            prof: m + r,
+        }
+    } else {
+        Mat {
+            nx: 0.0,
+            ny: -1.0,
+            prof: m + r,
+        }
+    })
+}
+
+struct Sh {
+    c: (f64, f64),
+    r: Option<f64>,
+    p: Option<Vec<(f64, f64)>>,
+}
+
+fn forma2(e: &Corpo) -> Sh {
+    match &e.forma {
+        Forma::Circulo(r) => Sh {
+            c: (e.x, e.y),
+            r: Some(*r),
+            p: None,
+        },
+        f => {
+            let p: Vec<(f64, f64)> = match f {
+                Forma::Poli(q) => q.iter().map(|q| (e.x + q.0, e.y + q.1)).collect(),
+                Forma::Ret(w, h) => {
+                    let (hw, hh) = (w / 2.0, h / 2.0);
+                    vec![
+                        (e.x - hw, e.y - hh),
+                        (e.x + hw, e.y - hh),
+                        (e.x + hw, e.y + hh),
+                        (e.x - hw, e.y + hh),
+                    ]
+                }
+                Forma::Circulo(_) => unreachable!("tratado acima"),
+            };
+            let (mut sx, mut sy) = (0.0, 0.0);
+            for q in &p {
+                sx += q.0;
+                sy += q.1;
+            }
+            let n = p.len() as f64;
+            Sh {
+                c: (sx / n, sy / n),
+                r: None,
+                p: Some(p),
+            }
+        }
+    }
+}
+
+fn proj(s: &Sh, nx: f64, ny: f64) -> (f64, f64) {
+    if let Some(r) = s.r {
+        let m = s.c.0 * nx + s.c.1 * ny;
+        return (m - r, m + r);
+    }
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for q in s.p.as_deref().unwrap_or(&[]) {
+        let d = q.0 * nx + q.1 * ny;
+        if d < lo {
+            lo = d;
+        }
+        if d > hi {
+            hi = d;
+        }
+    }
+    (lo, hi)
+}
+
+fn eixos_de(s: &Sh, outro: &Sh, lista: &mut Vec<(f64, f64)>) {
+    if let Some(p) = &s.p {
+        for i in 0..p.len() {
+            let (a, b) = (p[i], p[(i + 1) % p.len()]);
+            let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+            let l = ex.hypot(ey);
+            if l > 1e-9 {
+                lista.push((ey / l, -ex / l));
+            }
+        }
+    } else if let Some(op) = &outro.p {
+        let mut md = f64::INFINITY;
+        let mut mq = (0.0, 0.0);
+        for q in op {
+            let d = (q.0 - s.c.0).hypot(q.1 - s.c.1);
+            if d < md {
+                md = d;
+                mq = *q;
+            }
+        }
+        if md > 1e-9 {
+            lista.push(((mq.0 - s.c.0) / md, (mq.1 - s.c.1) / md));
+        }
+    }
+}
+
+fn sat(a: &Corpo, b: &Corpo) -> Option<Mat> {
+    let (sa, sb) = (forma2(a), forma2(b));
+    let mut eixos = Vec::new();
+    eixos_de(&sa, &sb, &mut eixos);
+    eixos_de(&sb, &sa, &mut eixos);
+    let (mut prof, mut nx, mut ny) = (f64::INFINITY, 1.0, 0.0);
+    for (x, y) in eixos {
+        let (pa, pb) = (proj(&sa, x, y), proj(&sb, x, y));
+        let ov = (pa.1 - pb.0).min(pb.1 - pa.0);
+        if ov <= 0.0 {
+            return None;
+        }
+        if ov < prof {
+            prof = ov;
+            nx = x;
+            ny = y;
+        }
+    }
+    if (sb.c.0 - sa.c.0) * nx + (sb.c.1 - sa.c.1) * ny < 0.0 {
+        nx = -nx;
+        ny = -ny;
+    }
+    Some(Mat { nx, ny, prof })
+}
+
+fn testar(a: &Corpo, b: &Corpo) -> Option<Mat> {
+    match (&a.forma, &b.forma) {
+        (Forma::Poli(_), _) | (_, Forma::Poli(_)) => sat(a, b),
+        (Forma::Circulo(ra), Forma::Circulo(rb)) => circ_circ(a, *ra, b, *rb),
+        (Forma::Circulo(r), Forma::Ret(w, h)) => circ_rect(a, *r, b, *w, *h),
+        (Forma::Ret(w, h), Forma::Circulo(r)) => circ_rect(b, *r, a, *w, *h).map(|m| Mat {
+            nx: -m.nx,
+            ny: -m.ny,
+            prof: m.prof,
+        }),
+        (Forma::Ret(wa, ha), Forma::Ret(wb, hb)) => rect_rect(a, *wa, *ha, b, *wb, *hb),
+    }
+}
+
+fn colidem(a: &Corpo, b: &Corpo) -> bool {
+    let aceita = |lista: &Option<Vec<String>>, camada: &str| {
+        lista.as_ref().is_none_or(|l| l.iter().any(|c| c == camada))
+    };
+    aceita(&a.colide, &b.camada) && aceita(&b.colide, &a.camada)
+}
+
+fn resolver(a: &mut Corpo, b: &mut Corpo, m: &Mat) {
+    let (ia, ib) = (a.inv, b.inv);
+    let soma = ia + ib;
+    if soma == 0.0 {
+        return;
+    }
+    let corr = (m.prof - 0.01).max(0.0) / soma * 0.8;
+    a.x -= m.nx * corr * ia;
+    a.y -= m.ny * corr * ia;
+    b.x += m.nx * corr * ib;
+    b.y += m.ny * corr * ib;
+    let va = a.v.unwrap_or((0.0, 0.0));
+    let vb = b.v.unwrap_or((0.0, 0.0));
+    let rv = (vb.0 - va.0) * m.nx + (vb.1 - va.1) * m.ny;
+    if rv > 0.0 {
+        return;
+    }
+    let el = if rv.abs() < REPOUSO {
+        0.0
+    } else {
+        a.elast.min(b.elast)
+    };
+    let j = -(1.0 + el) * rv / soma;
+    if ia > 0.0 {
+        if let Some(v) = a.v.as_mut() {
+            v.0 -= j * ia * m.nx;
+            v.1 -= j * ia * m.ny;
+        }
+    }
+    if ib > 0.0 {
+        if let Some(v) = b.v.as_mut() {
+            v.0 += j * ib * m.nx;
+            v.1 += j * ib * m.ny;
+        }
+    }
+}
+
+fn dois_mut(v: &mut [Corpo], i: usize, k: usize) -> (&mut Corpo, &mut Corpo) {
+    if i < k {
+        let (l, r) = v.split_at_mut(k);
+        (&mut l[i], &mut r[0])
+    } else {
+        let (l, r) = v.split_at_mut(i);
+        (&mut r[0], &mut l[k])
+    }
+}
+
+type Visto = HashSet<(&'static str, u64, u64)>;
+
+struct Mundo {
+    corpos: Vec<Corpo>,
+    moveis: Vec<usize>,
+    solidos: Vec<usize>,
+    g: (f64, f64),
+}
+
+impl Mundo {
+    fn subpasso(&mut self, dt: f64, visto: &mut Visto, eventos: &mut Vec<(String, Value)>) {
+        for &i in &self.moveis {
+            let e = &mut self.corpos[i];
+            let Some(mut v) = e.v else { continue };
+            if e.tem_body {
+                if e.inv == 0.0 {
+                    continue;
+                }
+                if !e.sem_grav {
+                    v.0 += self.g.0 * dt;
+                    v.1 += self.g.1 * dt;
+                }
+                let f = 1.0 / (1.0 + e.amort * dt);
+                v.0 *= f;
+                v.1 *= f;
+            }
+            let s = v.0.hypot(v.1);
+            if s > VEL_MAX {
+                v.0 *= VEL_MAX / s;
+                v.1 *= VEL_MAX / s;
+            }
+            e.x += v.0 * dt;
+            e.y += v.1 * dt;
+            e.v = Some(v);
+        }
+        let mut avisar = |nome: &'static str, para: u64, outro: u64| {
+            if visto.insert((nome, para, outro)) {
+                let mut m = Map::new();
+                m.insert("para".into(), Value::from(para));
+                m.insert("outro".into(), Value::from(outro));
+                eventos.push((nome.to_string(), Value::Object(m)));
+            }
+        };
+        let n = self.solidos.len();
+        for _ in 0..ITERACOES {
+            for i in 0..n {
+                for k in (i + 1)..n {
+                    let (ia, ib) = (self.solidos[i], self.solidos[k]);
+                    let (a, b) = (&self.corpos[ia], &self.corpos[ib]);
+                    if a.inv == 0.0 && b.inv == 0.0 {
+                        continue;
+                    }
+                    if a.sensor && b.sensor {
+                        continue;
+                    }
+                    if !colidem(a, b) {
+                        continue;
+                    }
+                    let lim = a.alc + b.alc;
+                    if (a.x - b.x).abs() > lim || (a.y - b.y).abs() > lim {
+                        continue;
+                    }
+                    let Some(m) = testar(a, b) else { continue };
+                    if a.sensor || b.sensor {
+                        if a.sensor {
+                            avisar("gatilho", a.id, b.id);
+                        }
+                        if b.sensor {
+                            avisar("gatilho", b.id, a.id);
+                        }
+                        continue;
+                    }
+                    let (ida, idb) = (a.id, b.id);
+                    let (a, b) = dois_mut(&mut self.corpos, ia, ib);
+                    resolver(a, b, &m);
+                    avisar("colisao", ida, idb);
+                    avisar("colisao", idb, ida);
+                }
+            }
+        }
+    }
+}
+
+impl Cena {
+    /// Um passo de física de `dt` segundos (dividido em subpassos). Emite `colisao` e `gatilho` em `eventos`.
+    pub fn fisica(&mut self, dt: f64) {
+        let ids_mov = self.query(&["Transform", "Velocity"]);
+        let ids_sol = self.query(&["Transform", "Body"]);
+        let mut slot: HashMap<u64, usize> = HashMap::new();
+        let mut corpos: Vec<Corpo> = Vec::new();
+        let (mut moveis, mut solidos) = (Vec::new(), Vec::new());
+        for (lista, destino) in [(&ids_mov, &mut moveis), (&ids_sol, &mut solidos)] {
+            for &id in lista {
+                let i = match slot.get(&id) {
+                    Some(&i) => i,
+                    None => {
+                        let Some(c) = self.corpo_de(id) else { continue };
+                        corpos.push(c);
+                        slot.insert(id, corpos.len() - 1);
+                        corpos.len() - 1
+                    }
+                };
+                destino.push(i);
+            }
+        }
+        let gv = match &self.estado {
+            Value::Object(m) => m
+                .get("gravidade")
+                .and_then(Value::as_object)
+                .map(|g| (num(g, "x").unwrap_or(0.0), num(g, "y").unwrap_or(0.0))),
+            _ => None,
+        }
+        .unwrap_or((0.0, 0.0));
+        let dg = gv.0.hypot(gv.1) * dt;
+        let mut fino = f64::INFINITY;
+        let mut vmax = 0.0f64;
+        for &i in &solidos {
+            let c = &corpos[i];
+            fino = fino.min(medidas(&c.forma).0);
+            if c.inv > 0.0 {
+                if let Some(v) = c.v {
+                    vmax = vmax.max(v.0.hypot(v.1) + dg);
+                }
+            }
+        }
+        let vmax = vmax.min(VEL_MAX);
+        let passo = 1.0f64.max(8.0f64.min(fino / 2.0));
+        let n = MAX_SUB.min(1.0f64.max((vmax * dt / passo).ceil()));
+        let mut mundo = Mundo {
+            corpos,
+            moveis,
+            solidos,
+            g: gv,
+        };
+        let mut visto = Visto::new();
+        let mut eventos = Vec::new();
+        for _ in 0..(n as usize) {
+            mundo.subpasso(dt / n, &mut visto, &mut eventos);
+        }
+        for c in &mundo.corpos {
+            if let Some(e) = self.entidades.get_mut(&c.id) {
+                e.transform = Some((c.x, c.y));
+                if c.v.is_some() {
+                    e.velocity = c.v;
+                }
+            }
+        }
+        self.eventos.extend(eventos);
+    }
+
+    fn corpo_de(&self, id: u64) -> Option<Corpo> {
+        let e = self.entidades.get(&id)?;
+        let (x, y) = e.transform?;
+        let b = e.componentes.get("Body").and_then(Value::as_object);
+        let vazio = Map::new();
+        let bm = b.unwrap_or(&vazio);
+        let forma = if b.is_some() {
+            forma_de(bm)
+        } else {
+            Forma::Ret(0.0, 0.0)
+        };
+        let massa = num(bm, "massa").unwrap_or(0.0);
+        Some(Corpo {
+            id,
+            x,
+            y,
+            v: e.velocity,
+            tem_body: b.is_some(),
+            inv: if massa > 0.0 { 1.0 / massa } else { 0.0 },
+            elast: match bm.get("elasticidade") {
+                None | Some(Value::Null) => 0.3,
+                v => v.and_then(Value::as_f64).unwrap_or(0.3),
+            },
+            sensor: truthy(bm, "sensor"),
+            camada: bm
+                .get("camada")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("padrao")
+                .to_string(),
+            colide: bm.get("colide").and_then(Value::as_array).map(|a| {
+                a.iter()
+                    .filter_map(|c| c.as_str().map(str::to_string))
+                    .collect()
+            }),
+            sem_grav: truthy(bm, "semGravidade"),
+            amort: num(bm, "amortecimento").unwrap_or(0.0),
+            alc: medidas(&forma).1,
+            forma,
+        })
+    }
+}
