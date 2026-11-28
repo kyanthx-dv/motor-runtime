@@ -270,6 +270,16 @@ fn passo(c: &mut Cena, p: &Value) -> Result<Value, Erro> {
             c.fisica(num(p, "dt", 0.0));
             Ok(Value::Null)
         }
+        "passo" => {
+            c.passo(num(p, "dt", f64::NAN), (800.0, 450.0))?;
+            Ok(Value::Null)
+        }
+        "passos_tempo" => {
+            let mut m = Map::new();
+            m.insert("passos".to_string(), Value::from(c.passos));
+            m.insert("tempo".to_string(), Value::from(c.tempo));
+            Ok(Value::Object(m))
+        }
         "pos" => {
             let id = numero_de(p, "id");
             c.definir_numero(id, "Transform", "x", num(p, "x", 0.0));
@@ -290,8 +300,8 @@ fn vetores_dourados() {
         .collect();
     arquivos.sort();
     assert!(
-        arquivos.len() >= 63,
-        "esperava ao menos 63 vetores, achei {}",
+        arquivos.len() >= 67,
+        "esperava ao menos 67 vetores, achei {}",
         arquivos.len()
     );
 

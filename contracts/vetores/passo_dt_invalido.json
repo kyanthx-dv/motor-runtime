@@ -1,0 +1,191 @@
+{
+ "nome": "passo_dt_invalido",
+ "descricao": "passo recusa dt que não seja número finito maior que 0 e não muda nada.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": 10,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 3,
+     "massa": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0,
+   "espera": {
+    "erro": "passo_dt_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": -1,
+   "espera": {
+    "erro": "passo_dt_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passos_tempo",
+   "espera": {
+    "ok": {
+     "passos": 0,
+     "tempo": 0
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Transform": {
+      "x": 5,
+      "y": 0,
+      "px": 0,
+      "py": 0
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passos_tempo",
+   "espera": {
+    "ok": {
+     "passos": 1,
+     "tempo": 0.5
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  }
+ ]
+}
