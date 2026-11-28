@@ -22,6 +22,19 @@ pub enum Codigo {
     PaiInexistente,
     PaiCiclo,
     SaveInvalido,
+    VariavelNomeInvalido,
+    VariavelJaDeclarada,
+    VariavelValorInvalido,
+    VariavelInexistente,
+    VariavelTipoIncompativel,
+    VariavelNaoNumerica,
+    ListaNomeInvalido,
+    ListaLimite,
+    ListaItemInvalido,
+    ListaCheia,
+    ListaPosicaoInvalida,
+    VarsInvalido,
+    ListasInvalido,
 }
 
 impl Codigo {
@@ -46,6 +59,19 @@ impl Codigo {
             Codigo::PaiInexistente => "pai_inexistente",
             Codigo::PaiCiclo => "pai_ciclo",
             Codigo::SaveInvalido => "save_invalido",
+            Codigo::VariavelNomeInvalido => "variavel_nome_invalido",
+            Codigo::VariavelJaDeclarada => "variavel_ja_declarada",
+            Codigo::VariavelValorInvalido => "variavel_valor_invalido",
+            Codigo::VariavelInexistente => "variavel_inexistente",
+            Codigo::VariavelTipoIncompativel => "variavel_tipo_incompativel",
+            Codigo::VariavelNaoNumerica => "variavel_nao_numerica",
+            Codigo::ListaNomeInvalido => "lista_nome_invalido",
+            Codigo::ListaLimite => "lista_limite",
+            Codigo::ListaItemInvalido => "lista_item_invalido",
+            Codigo::ListaCheia => "lista_cheia",
+            Codigo::ListaPosicaoInvalida => "lista_posicao_invalida",
+            Codigo::VarsInvalido => "vars_invalido",
+            Codigo::ListasInvalido => "listas_invalido",
         }
     }
 }

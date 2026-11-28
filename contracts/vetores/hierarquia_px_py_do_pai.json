@@ -1,0 +1,167 @@
+{
+ "nome": "hierarquia_px_py_do_pai",
+ "descricao": "Se o pai tem px/py (interpolação), o filho usa esses valores como base de px/py.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "pai",
+    "Transform": {
+     "x": 10,
+     "y": 20,
+     "px": 8,
+     "py": 18
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "pai",
+     "Transform": {
+      "x": 10,
+      "y": 20,
+      "px": 8,
+      "py": 18
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "filho",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 1,
+     "dx": 2,
+     "dy": 3
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 2,
+      "dy": 3
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "hierarquia",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Transform": {
+      "x": 12,
+      "y": 23,
+      "px": 10,
+      "py": 21
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 2,
+      "dy": 3
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "hierarquia",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Transform": {
+      "x": 12,
+      "y": 23,
+      "px": 10,
+      "py": 21
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 2,
+      "dy": 3
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

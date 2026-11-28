@@ -1,0 +1,238 @@
+{
+ "nome": "hierarquia_girar",
+ "descricao": "Pai.girar rotaciona (dx, dy) pela rotação do pai e soma Pai.rot (comparação com tolerância 1e-9).",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "pai",
+    "Transform": {
+     "x": 0,
+     "y": 0,
+     "rot": 1.5707963267948966
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "pai",
+     "Transform": {
+      "x": 0,
+      "y": 0,
+      "rot": 1.5707963267948966
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "filho",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 1,
+     "dx": 10,
+     "dy": 0,
+     "girar": true,
+     "rot": 0.5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 10,
+      "dy": 0,
+      "girar": true,
+      "rot": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "sem_rot",
+    "Transform": {
+     "x": 5,
+     "y": 5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "sem_rot",
+     "Transform": {
+      "x": 5,
+      "y": 5
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "neto",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 3,
+     "dx": 0,
+     "dy": 4,
+     "girar": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "neto",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 3,
+      "dx": 0,
+      "dy": 4,
+      "girar": true
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "hierarquia",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "filho",
+     "Transform": {
+      "x": 6.123233995736766e-16,
+      "y": 10,
+      "rot": 2.0707963267948966,
+      "px": 6.123233995736766e-16,
+      "py": 10
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 10,
+      "dy": 0,
+      "girar": true,
+      "rot": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 4,
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "neto",
+     "Transform": {
+      "x": 5,
+      "y": 9,
+      "rot": 0,
+      "px": 5,
+      "py": 9
+     },
+     "Pai": {
+      "id": 3,
+      "dx": 0,
+      "dy": 4,
+      "girar": true
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

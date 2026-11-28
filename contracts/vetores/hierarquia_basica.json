@@ -1,0 +1,314 @@
+{
+ "nome": "hierarquia_basica",
+ "descricao": "Filho segue o pai (posição = pai + dx/dy); pais atualizam antes dos filhos mesmo criados depois; px/py acompanham.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "avo",
+    "Transform": {
+     "x": 100,
+     "y": 100
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "avo",
+     "Transform": {
+      "x": 100,
+      "y": 100
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "neto",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 3,
+     "dx": 1,
+     "dy": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "neto",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 3,
+      "dx": 1,
+      "dy": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "filho",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Pai": {
+     "id": 1,
+     "dx": 10,
+     "dy": -5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "filho",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 10,
+      "dy": -5
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "solto",
+    "Transform": {
+     "x": 7,
+     "y": 7
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "solto",
+     "Transform": {
+      "x": 7,
+      "y": 7
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "hierarquia",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "neto",
+     "Transform": {
+      "x": 111,
+      "y": 96,
+      "px": 111,
+      "py": 96
+     },
+     "Pai": {
+      "id": 3,
+      "dx": 1,
+      "dy": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "filho",
+     "Transform": {
+      "x": 110,
+      "y": 95,
+      "px": 110,
+      "py": 95
+     },
+     "Pai": {
+      "id": 1,
+      "dx": 10,
+      "dy": -5
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 4,
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "solto",
+     "Transform": {
+      "x": 7,
+      "y": 7
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "serializar",
+   "espera": {
+    "ok": {
+     "formato": 1,
+     "estado": {},
+     "entidades": [
+      {
+       "id": 1,
+       "nome": "avo",
+       "Transform": {
+        "x": 100,
+        "y": 100
+       }
+      },
+      {
+       "id": 2,
+       "nome": "neto",
+       "Transform": {
+        "x": 111,
+        "y": 96
+       },
+       "Pai": {
+        "id": 3,
+        "dx": 1,
+        "dy": 1
+       }
+      },
+      {
+       "id": 3,
+       "nome": "filho",
+       "Transform": {
+        "x": 110,
+        "y": 95
+       },
+       "Pai": {
+        "id": 1,
+        "dx": 10,
+        "dy": -5
+       }
+      },
+      {
+       "id": 4,
+       "nome": "solto",
+       "Transform": {
+        "x": 7,
+        "y": 7
+       }
+      }
+     ]
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,393 @@
+{
+ "nome": "listas_basico",
+ "descricao": "Garantir, adicionar, ler, trocar, remover, limpar; leituras tolerantes devolvem nulo/vazio.",
+ "passos": [
+  {
+   "op": "lista_garantir",
+   "nome": "inv",
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "inv",
+   "valor": 1,
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "inv",
+   "valor": "espada",
+   "espera": {
+    "ok": 2,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "inv",
+   "valor": true,
+   "espera": {
+    "ok": 3,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_adicionar",
+   "nome": "novo",
+   "valor": 7,
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_tamanho",
+   "nome": "inv",
+   "espera": {
+    "ok": 3,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_item",
+   "nome": "inv",
+   "i": 0,
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_item",
+   "nome": "inv",
+   "i": 1,
+   "espera": {
+    "ok": "espada",
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_item",
+   "nome": "inv",
+   "i": 5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_item",
+   "nome": "inv",
+   "i": -1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_item",
+   "nome": "inv",
+   "i": 1.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_todos",
+   "nome": "inv",
+   "espera": {
+    "ok": [
+     1,
+     "espada",
+     true
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_contem",
+   "nome": "inv",
+   "valor": "espada",
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_contem",
+   "nome": "inv",
+   "valor": "nada",
+   "espera": {
+    "ok": false,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_contem",
+   "nome": "inv",
+   "valor": "1",
+   "espera": {
+    "ok": false,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_contem",
+   "nome": "inv",
+   "valor": 1,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_definir",
+   "nome": "inv",
+   "i": 1,
+   "valor": "escudo",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_remover",
+   "nome": "inv",
+   "i": 0,
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_todos",
+   "nome": "inv",
+   "espera": {
+    "ok": [
+     "escudo",
+     true
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_nomes",
+   "espera": {
+    "ok": [
+     "inv",
+     "novo"
+    ],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_limpar",
+   "nome": "inv",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_tamanho",
+   "nome": "inv",
+   "espera": {
+    "ok": 0,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_tamanho",
+   "nome": "nada",
+   "espera": {
+    "ok": 0,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_item",
+   "nome": "nada",
+   "i": 0,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_todos",
+   "nome": "nada",
+   "espera": {
+    "ok": [],
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "lista_limpar",
+   "nome": "nada",
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "serializar",
+   "espera": {
+    "ok": {
+     "formato": 1,
+     "estado": {
+      "listas": {
+       "inv": [],
+       "novo": [
+        7
+       ]
+      }
+     },
+     "entidades": []
+    },
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

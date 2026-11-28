@@ -36,11 +36,11 @@ fn numero(v: Option<&Value>) -> bool {
 }
 
 /// Tamanho em unidades UTF-16, como `String.length` do JS.
-fn tamanho16(s: &str) -> usize {
+pub(crate) fn tamanho16(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-fn nome_simples(s: &str) -> bool {
+pub(crate) fn nome_simples(s: &str) -> bool {
     let mut cs = s.chars();
     matches!(cs.next(), Some(c) if c.is_ascii_alphabetic() || c == '_')
         && cs.all(|c| c.is_ascii_alphanumeric() || c == '_')

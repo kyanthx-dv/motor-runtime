@@ -112,6 +112,8 @@ pub struct Cena {
     /// Estado aberto da cena (variáveis, câmera, ...): JSON puro por enquanto.
     pub estado: Value,
     pub jogando: bool,
+    /// Eventos emitidos pelas operações (ex.: `variavel-mudou`), na ordem; `eventos_pendentes` esvazia a fila.
+    pub(crate) eventos: Vec<(String, Value)>,
 }
 
 impl Default for Cena {
@@ -131,7 +133,13 @@ impl Cena {
             remover: BTreeSet::new(),
             estado: Value::Object(Map::new()),
             jogando: false,
+            eventos: Vec::new(),
         }
+    }
+
+    /// Entrega e esvazia os eventos emitidos desde a última chamada.
+    pub fn eventos_pendentes(&mut self) -> Vec<(String, Value)> {
+        std::mem::take(&mut self.eventos)
     }
 
     pub fn proximo_id(&self) -> u64 {
@@ -457,6 +465,7 @@ impl Cena {
         self.filhos.clear();
         self.nomes.clear();
         self.sem_indice = false;
+        self.eventos.clear();
         self.remover.clear();
         self.proximo = 1;
         self.estado = Value::Object(Map::new());

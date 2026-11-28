@@ -7,8 +7,11 @@
 pub mod cena;
 pub mod erro;
 mod hash;
+mod hierarquia;
+mod listas;
 pub mod serializador;
 mod validar;
+mod variaveis;
 
 pub use cena::{Cena, Entidade};
 pub use erro::{Codigo, Erro};
