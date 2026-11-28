@@ -262,6 +262,42 @@ impl Cena {
         self.create(&Value::Object(m))
     }
 
+    /// Lê um campo numérico de um componente (ex.: `numero(id, "Transform", "x")`).
+    pub fn numero(&self, id: u64, comp: &str, campo: &str) -> Option<f64> {
+        self.entidades
+            .get(&id)?
+            .componentes
+            .get(comp)?
+            .as_object()?
+            .get(campo)?
+            .as_f64()
+    }
+
+    /// Troca um campo numérico que JÁ existe, sem passar por `create`. Recusa valor não finito e os campos
+    /// que têm regra própria (`Transform.escala`) ou alimentam índices (`Pai.id`). Devolve se mudou.
+    pub fn definir_numero(&mut self, id: u64, comp: &str, campo: &str, valor: f64) -> bool {
+        if !valor.is_finite()
+            || (comp == "Transform" && campo == "escala")
+            || (comp == "Pai" && campo == "id")
+        {
+            return false;
+        }
+        let Some(Value::Object(m)) = self
+            .entidades
+            .get_mut(&id)
+            .and_then(|e| e.componentes.get_mut(comp))
+        else {
+            return false;
+        };
+        match m.get_mut(campo) {
+            Some(v @ Value::Number(_)) => {
+                *v = Value::from(valor);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Bit do componente `nome`, registrando-o se for novo. `None` quando já há 128 nomes.
     fn bit(&mut self, nome: &str) -> Option<u32> {
         if let Some(&b) = self.nomes.get(nome) {

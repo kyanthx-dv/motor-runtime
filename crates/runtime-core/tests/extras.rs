@@ -100,3 +100,42 @@ fn query_continua_correta_com_mais_de_128_nomes_de_componente() {
     c.create(&json(r#"{"Z":1}"#)).unwrap();
     assert_eq!(c.query(&["Z"]), vec![1]);
 }
+
+#[test]
+fn numero_e_definir_numero() {
+    let mut c = Cena::nova();
+    let id = c
+        .create(&json(
+            r#"{"Transform":{"x":1,"y":2,"escala":2},"Pai":{"id":9},"Attr":{"a":1,"b":"t"}}"#,
+        ))
+        .unwrap();
+    assert_eq!(c.numero(id, "Transform", "x"), Some(1.0));
+    assert_eq!(c.numero(id, "Transform", "z"), None);
+    assert_eq!(c.numero(id, "Attr", "b"), None);
+    assert!(c.definir_numero(id, "Transform", "x", 5.5));
+    assert_eq!(c.numero(id, "Transform", "x"), Some(5.5));
+    assert!(
+        !c.definir_numero(id, "Transform", "z", 1.0),
+        "campo inexistente"
+    );
+    assert!(
+        !c.definir_numero(id, "Transform", "x", f64::NAN),
+        "não finito"
+    );
+    assert!(
+        !c.definir_numero(id, "Transform", "escala", 3.0),
+        "escala tem regra própria"
+    );
+    assert!(
+        !c.definir_numero(id, "Pai", "id", 3.0),
+        "Pai.id alimenta o índice"
+    );
+    assert!(
+        !c.definir_numero(id, "Attr", "b", 3.0),
+        "só campos que já são número"
+    );
+    assert!(
+        !c.definir_numero(99, "Transform", "x", 1.0),
+        "entidade inexistente"
+    );
+}
