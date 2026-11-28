@@ -14,12 +14,51 @@ const ID_MAX: f64 = 9_007_199_254_740_991.0;
 pub struct Entidade {
     pub id: u64,
     pub nome: String,
-    /// Componentes na ordem em que chegaram (a ordem faz parte do contrato).
-    pub componentes: IndexMap<String, Value, Construtor>,
+    /// Componentes na ordem em que chegaram (a ordem faz parte do contrato). Atenção: `Transform.x/y` e
+    /// `Velocity.vx/vy` vivem tipados em `transform`/`velocity` e NÃO aparecem aqui; use `para_json`/`componente`.
+    pub(crate) componentes: IndexMap<String, Value, Construtor>,
+    /// `Transform.x/y` tipados (a verdade fica aqui, não no `Value`).
+    pub(crate) transform: Option<(f64, f64)>,
+    /// `Velocity.vx/vy` tipados.
+    pub(crate) velocity: Option<(f64, f64)>,
     /// `Pai.id` já extraído na criação (evita buscar em `Value` nas operações quentes).
     pai: Option<u64>,
     /// Bit de cada componente presente (ver `Cena::nomes`); só vale enquanto `Cena::sem_indice` for falso.
     mascara: u128,
+}
+
+/// `{ a, b, ...resto }`: devolve os campos tipados ao objeto do componente.
+fn juntar(resto: &Value, a: (&str, f64), b: (&str, f64)) -> Value {
+    let mut m = Map::new();
+    m.insert(a.0.to_string(), Value::from(a.1));
+    m.insert(b.0.to_string(), Value::from(b.1));
+    if let Value::Object(r) = resto {
+        for (k, v) in r {
+            m.insert(k.clone(), v.clone());
+        }
+    }
+    Value::Object(m)
+}
+
+/// Tira `ka`/`kb` (números, já validados) do componente `nome` e os devolve tipados.
+fn extrair(
+    c: &mut IndexMap<String, Value, Construtor>,
+    nome: &str,
+    ka: &str,
+    kb: &str,
+) -> Option<(f64, f64)> {
+    let Value::Object(m) = c.get_mut(nome)? else {
+        return None;
+    };
+    let a = m.get(ka)?.as_f64()?;
+    let b = m.get(kb)?.as_f64()?;
+    let resto: Map<String, Value> = m
+        .iter()
+        .filter(|(k, _)| k.as_str() != ka && k.as_str() != kb)
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    *m = resto;
+    Some((a, b))
 }
 
 impl Entidade {
@@ -29,9 +68,22 @@ impl Entidade {
         m.insert("id".to_string(), Value::from(self.id));
         m.insert("nome".to_string(), Value::from(self.nome.clone()));
         for (k, v) in &self.componentes {
-            m.insert(k.clone(), v.clone());
+            let valor = match (k.as_str(), self.transform, self.velocity) {
+                ("Transform", Some((x, y)), _) => juntar(v, ("x", x), ("y", y)),
+                ("Velocity", _, Some((vx, vy))) => juntar(v, ("vx", vx), ("vy", vy)),
+                _ => v.clone(),
+            };
+            m.insert(k.clone(), valor);
         }
         Value::Object(m)
+    }
+
+    /// Um componente como JSON (com `x/y` e `vx/vy` de volta no lugar).
+    pub fn componente(&self, nome: &str) -> Option<Value> {
+        match self.para_json() {
+            Value::Object(m) if nome != "id" && nome != "nome" => m.get(nome).cloned(),
+            _ => None,
+        }
     }
 
     /// Id do pai, se houver `Pai` válido.
@@ -189,12 +241,16 @@ impl Cena {
         if let Some(p) = pai {
             self.filhos.entry(p).or_default().push(id);
         }
+        let transform = extrair(&mut componentes, "Transform", "x", "y");
+        let velocity = extrair(&mut componentes, "Velocity", "vx", "vy");
         self.entidades.insert(
             id,
             Entidade {
                 id,
                 nome,
                 componentes,
+                transform,
+                velocity,
                 pai,
                 mascara,
             },
@@ -245,13 +301,14 @@ impl Cena {
                 "clonar: objeto de origem não existe",
             )
         })?;
-        let mut m = Map::new();
-        m.insert("nome".to_string(), Value::from(src.nome.clone()));
-        for (k, v) in &src.componentes {
-            if k != "Modelo" {
-                m.insert(k.clone(), v.clone());
-            }
-        }
+        let Value::Object(completo) = src.para_json() else {
+            unreachable!("para_json sempre devolve objeto")
+        };
+        let mut m: Map<String, Value> = completo
+            .iter()
+            .filter(|(k, _)| k.as_str() != "id" && k.as_str() != "Modelo")
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         if let Some(Value::Object(t)) = m.get_mut("Transform") {
             for k in ["x", "y"] {
                 if let Some(v) = ajustes.as_object().and_then(|a| a.get(k)) {
@@ -264,13 +321,14 @@ impl Cena {
 
     /// Lê um campo numérico de um componente (ex.: `numero(id, "Transform", "x")`).
     pub fn numero(&self, id: u64, comp: &str, campo: &str) -> Option<f64> {
-        self.entidades
-            .get(&id)?
-            .componentes
-            .get(comp)?
-            .as_object()?
-            .get(campo)?
-            .as_f64()
+        let e = self.entidades.get(&id)?;
+        match (comp, campo) {
+            ("Transform", "x") => e.transform.map(|t| t.0),
+            ("Transform", "y") => e.transform.map(|t| t.1),
+            ("Velocity", "vx") => e.velocity.map(|t| t.0),
+            ("Velocity", "vy") => e.velocity.map(|t| t.1),
+            _ => e.componentes.get(comp)?.as_object()?.get(campo)?.as_f64(),
+        }
     }
 
     /// Troca um campo numérico que JÁ existe, sem passar por `create`. Recusa valor não finito e os campos
@@ -282,11 +340,30 @@ impl Cena {
         {
             return false;
         }
-        let Some(Value::Object(m)) = self
-            .entidades
-            .get_mut(&id)
-            .and_then(|e| e.componentes.get_mut(comp))
-        else {
+        let Some(e) = self.entidades.get_mut(&id) else {
+            return false;
+        };
+        let tipado = match (comp, campo) {
+            ("Transform", "x") => Some((&mut e.transform, true)),
+            ("Transform", "y") => Some((&mut e.transform, false)),
+            ("Velocity", "vx") => Some((&mut e.velocity, true)),
+            ("Velocity", "vy") => Some((&mut e.velocity, false)),
+            _ => None,
+        };
+        if let Some((slot, primeiro)) = tipado {
+            return match slot {
+                Some(t) => {
+                    if primeiro {
+                        t.0 = valor;
+                    } else {
+                        t.1 = valor;
+                    }
+                    true
+                }
+                None => false,
+            };
+        }
+        let Some(Value::Object(m)) = e.componentes.get_mut(comp) else {
             return false;
         };
         match m.get_mut(campo) {
@@ -295,6 +372,29 @@ impl Cena {
                 true
             }
             _ => false,
+        }
+    }
+
+    /// Percorre, em ordem de criação, as entidades que têm `Transform` e `Velocity`, entregando a posição para
+    /// ser alterada e a velocidade. Respeita `jogando` (esconde `Modelo`). É o "laço quente" de um sistema de movimento.
+    pub fn para_cada_movel(&mut self, mut f: impl FnMut(u64, &mut (f64, f64), (f64, f64))) {
+        let jogando = self.jogando;
+        let sem_indice = self.sem_indice;
+        let bit_modelo = self.nomes.get("Modelo").map_or(0, |&b| 1u128 << b);
+        for e in self.entidades.values_mut() {
+            if jogando {
+                let modelo = if sem_indice {
+                    e.componentes.contains_key("Modelo")
+                } else {
+                    e.mascara & bit_modelo != 0
+                };
+                if modelo {
+                    continue;
+                }
+            }
+            if let (Some(t), Some(v)) = (e.transform.as_mut(), e.velocity) {
+                f(e.id, t, v);
+            }
         }
     }
 

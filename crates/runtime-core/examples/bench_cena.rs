@@ -124,14 +124,10 @@ fn main() {
         |s| {
             let dt = 0.016;
             for _ in 0..60 {
-                for id in s.query(&["Transform", "Velocity"]) {
-                    let vx = s.numero(id, "Velocity", "vx").expect("vx");
-                    let vy = s.numero(id, "Velocity", "vy").expect("vy");
-                    let x = s.numero(id, "Transform", "x").expect("x");
-                    let y = s.numero(id, "Transform", "y").expect("y");
-                    s.definir_numero(id, "Transform", "x", x + vx * dt);
-                    s.definir_numero(id, "Transform", "y", y + vy * dt);
-                }
+                s.para_cada_movel(|_, p, v| {
+                    p.0 += v.0 * dt;
+                    p.1 += v.1 * dt;
+                });
             }
             s.len()
         },
