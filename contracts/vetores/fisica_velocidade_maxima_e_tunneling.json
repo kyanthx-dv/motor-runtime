@@ -1,0 +1,363 @@
+{
+ "nome": "fisica_velocidade_maxima_e_tunneling",
+ "descricao": "Velocidade é limitada a 1600; subpassos impedem atravessar parede fina mesmo em alta velocidade.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "parede",
+    "Transform": {
+     "x": 100,
+     "y": 0
+    },
+    "Body": {
+     "w": 4,
+     "h": 200,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "parede",
+     "Transform": {
+      "x": 100,
+      "y": 0
+     },
+     "Body": {
+      "w": 4,
+      "h": 200,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "bala",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": 5000,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 3,
+     "massa": 1,
+     "elasticidade": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "bala",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 5000,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "bala",
+     "Transform": {
+      "x": 26.666666666666668,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 1600,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "bala",
+     "Transform": {
+      "x": 79.99999999999994,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 1600,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "bala",
+     "Transform": {
+      "x": 95.01,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 3,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

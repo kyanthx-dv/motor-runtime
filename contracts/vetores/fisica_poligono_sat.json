@@ -1,0 +1,727 @@
+{
+ "nome": "fisica_poligono_sat",
+ "descricao": "Polígono convexo (triângulo) contra retângulo e círculo por eixos separadores; polígono fixo e polígono móvel.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "tri",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Body": {
+     "forma": "poligono",
+     "pontos": [
+      [
+       0,
+       -15
+      ],
+      [
+       15,
+       10
+      ],
+      [
+       -15,
+       10
+      ]
+     ],
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "tri",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Body": {
+      "forma": "poligono",
+      "pontos": [
+       [
+        0,
+        -15
+       ],
+       [
+        15,
+        10
+       ],
+       [
+        -15,
+        10
+       ]
+      ],
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "cx",
+    "Transform": {
+     "x": 3,
+     "y": -8
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 6,
+     "massa": 1,
+     "elasticidade": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "cx",
+     "Transform": {
+      "x": 3,
+      "y": -8
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 6,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "rx",
+    "Transform": {
+     "x": 40,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": -60,
+     "vy": 0
+    },
+    "Body": {
+     "w": 14,
+     "h": 14,
+     "massa": 1,
+     "elasticidade": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "rx",
+     "Transform": {
+      "x": 40,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": -60,
+      "vy": 0
+     },
+     "Body": {
+      "w": 14,
+      "h": 14,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "p2",
+    "Transform": {
+     "x": 100,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": -80,
+     "vy": 0
+    },
+    "Body": {
+     "forma": "poligono",
+     "pontos": [
+      [
+       -10,
+       -10
+      ],
+      [
+       10,
+       -10
+      ],
+      [
+       10,
+       10
+      ],
+      [
+       -10,
+       10
+      ]
+     ],
+     "massa": 2,
+     "elasticidade": 0.5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "p2",
+     "Transform": {
+      "x": 100,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": -80,
+      "vy": 0
+     },
+     "Body": {
+      "forma": "poligono",
+      "pontos": [
+       [
+        -10,
+        -10
+       ],
+       [
+        10,
+        -10
+       ],
+       [
+        10,
+        10
+       ],
+       [
+        -10,
+        10
+       ]
+      ],
+      "massa": 2,
+      "elasticidade": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "p3",
+    "Transform": {
+     "x": 80,
+     "y": 0
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "forma": "poligono",
+     "pontos": [
+      [
+       -5,
+       -5
+      ],
+      [
+       5,
+       -5
+      ],
+      [
+       0,
+       8
+      ]
+     ],
+     "massa": 1,
+     "elasticidade": 0.5
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "p3",
+     "Transform": {
+      "x": 80,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "forma": "poligono",
+      "pontos": [
+       [
+        -5,
+        -5
+       ],
+       [
+        5,
+        -5
+       ],
+       [
+        0,
+        8
+       ]
+      ],
+      "massa": 1,
+      "elasticidade": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 4,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 4
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "cx",
+     "Transform": {
+      "x": 9.018735566193033,
+      "y": -11.611241339715821
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 6,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "rx",
+     "Transform": {
+      "x": 34,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": -60,
+      "vy": 0
+     },
+     "Body": {
+      "w": 14,
+      "h": 14,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 4,
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "p2",
+     "Transform": {
+      "x": 93.44024888888889,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": -40,
+      "vy": 0
+     },
+     "Body": {
+      "forma": "poligono",
+      "pontos": [
+       [
+        -10,
+        -10
+       ],
+       [
+        10,
+        -10
+       ],
+       [
+        10,
+        10
+       ],
+       [
+        -10,
+        10
+       ]
+      ],
+      "massa": 2,
+      "elasticidade": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 5,
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "p3",
+     "Transform": {
+      "x": 77.11950222222224,
+      "y": 0
+     },
+     "Velocity": {
+      "vx": -80,
+      "vy": 0
+     },
+     "Body": {
+      "forma": "poligono",
+      "pontos": [
+       [
+        -5,
+        -5
+       ],
+       [
+        5,
+        -5
+       ],
+       [
+        0,
+        8
+       ]
+      ],
+      "massa": 1,
+      "elasticidade": 0.5
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

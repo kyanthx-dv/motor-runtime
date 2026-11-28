@@ -1,0 +1,7249 @@
+{
+ "nome": "fisica_retangulos_empilhados",
+ "descricao": "Duas caixas caem sobre o chão e se empilham (iterações de resolução); massa diferente muda quem é empurrado.",
+ "passos": [
+  {
+   "op": "estado",
+   "valor": {
+    "gravidade": {
+     "x": 0,
+     "y": 600
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "chao",
+    "Transform": {
+     "x": 100,
+     "y": 100
+    },
+    "Body": {
+     "w": 400,
+     "h": 20,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "chao",
+     "Transform": {
+      "x": 100,
+      "y": 100
+     },
+     "Body": {
+      "w": 400,
+      "h": 20,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Transform": {
+     "x": 100,
+     "y": 80
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "w": 20,
+     "h": 20,
+     "massa": 1,
+     "elasticidade": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "a",
+     "Transform": {
+      "x": 100,
+      "y": 80
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "w": 20,
+      "h": 20,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "b",
+    "Transform": {
+     "x": 100,
+     "y": 55
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "w": 20,
+     "h": 20,
+     "massa": 5,
+     "elasticidade": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "b",
+     "Transform": {
+      "x": 100,
+      "y": 55
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "w": 20,
+      "h": 20,
+      "massa": 5,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "a",
+     "Transform": {
+      "x": 100,
+      "y": 80.76777448708528
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 13.73645725480932
+     },
+     "Body": {
+      "w": 20,
+      "h": 20,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "b",
+     "Transform": {
+      "x": 100,
+      "y": 60.953914961290444
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 13.73645725480932
+     },
+     "Body": {
+      "w": 20,
+      "h": 20,
+      "massa": 5,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "a",
+     "Transform": {
+      "x": 100,
+      "y": 80.766851493994
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 13.736263736263735
+     },
+     "Body": {
+      "w": 20,
+      "h": 20,
+      "massa": 1,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "b",
+     "Transform": {
+      "x": 100,
+      "y": 60.95277741346738
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 13.736263736263734
+     },
+     "Body": {
+      "w": 20,
+      "h": 20,
+      "massa": 5,
+      "elasticidade": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,918 @@
+{
+ "nome": "fisica_repouso_e_amortecimento",
+ "descricao": "Abaixo de 25 px/s a colisão não quica (REPOUSO); amortecimento reduz a velocidade; semGravidade ignora gravidade; entidade sem Body só anda.",
+ "passos": [
+  {
+   "op": "estado",
+   "valor": {
+    "gravidade": {
+     "x": 0,
+     "y": 600
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "chao",
+    "Transform": {
+     "x": 0,
+     "y": 50
+    },
+    "Body": {
+     "w": 200,
+     "h": 20,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "chao",
+     "Transform": {
+      "x": 0,
+      "y": 50
+     },
+     "Body": {
+      "w": 200,
+      "h": 20,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "lento",
+    "Transform": {
+     "x": 0,
+     "y": 38
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 20
+    },
+    "Body": {
+     "raio": 5,
+     "massa": 1,
+     "elasticidade": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "lento",
+     "Transform": {
+      "x": 0,
+      "y": 38
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 20
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "elasticidade": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "rapido",
+    "Transform": {
+     "x": 50,
+     "y": 38
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 200
+    },
+    "Body": {
+     "raio": 5,
+     "massa": 1,
+     "elasticidade": 1
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "rapido",
+     "Transform": {
+      "x": 50,
+      "y": 38
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 200
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "elasticidade": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "atrito",
+    "Transform": {
+     "x": -50,
+     "y": -100
+    },
+    "Velocity": {
+     "vx": 100,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 5,
+     "massa": 1,
+     "amortecimento": 2
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "atrito",
+     "Transform": {
+      "x": -50,
+      "y": -100
+     },
+     "Velocity": {
+      "vx": 100,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "amortecimento": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "leve",
+    "Transform": {
+     "x": -80,
+     "y": -100
+    },
+    "Velocity": {
+     "vx": 10,
+     "vy": 10
+    },
+    "Body": {
+     "raio": 5,
+     "massa": 1,
+     "semGravidade": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "leve",
+     "Transform": {
+      "x": -80,
+      "y": -100
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 10
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "semGravidade": true
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "fantasma",
+    "Transform": {
+     "x": 0,
+     "y": -200
+    },
+    "Velocity": {
+     "vx": 30,
+     "vy": -30
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "fantasma",
+     "Transform": {
+      "x": 0,
+      "y": -200
+     },
+     "Velocity": {
+      "vx": 30,
+      "vy": -30
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 3
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "fisica",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 2
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 2,
+       "outro": 1
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "lento",
+     "Transform": {
+      "x": 0,
+      "y": 35.0113440860215
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "elasticidade": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "rapido",
+     "Transform": {
+      "x": 50,
+      "y": 34.51192
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 47
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "elasticidade": 1
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 4,
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "atrito",
+     "Transform": {
+      "x": -33.73531230229274,
+      "y": -88.79406309312182
+     },
+     "Velocity": {
+      "vx": 67.47062460458538,
+      "vy": 97.58812618624358
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "amortecimento": 2
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 5,
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "leve",
+     "Transform": {
+      "x": -77.99999999999994,
+      "y": -97.99999999999994
+     },
+     "Velocity": {
+      "vx": 10,
+      "vy": 10
+     },
+     "Body": {
+      "raio": 5,
+      "massa": 1,
+      "semGravidade": true
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 6,
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "fantasma",
+     "Transform": {
+      "x": 6,
+      "y": -206
+     },
+     "Velocity": {
+      "vx": 30,
+      "vy": -30
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

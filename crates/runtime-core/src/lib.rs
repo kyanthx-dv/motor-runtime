@@ -9,6 +9,7 @@ mod camera;
 mod caminho;
 pub mod cena;
 pub mod erro;
+mod fisica;
 mod hash;
 mod hierarquia;
 mod listas;
