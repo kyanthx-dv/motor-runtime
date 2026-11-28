@@ -43,7 +43,7 @@ o Rust só substitui um módulo depois de passar nestes vetores, nos benchmarks,
 Componentes `Tiles`, `Corpo`, `Body`, `Junta`, `Campo`, `Lista`, `Barra`, `Alternar`, `Controller`, `Animacao`; e as validações de `estado`
 (scripts, matter, exportar, camadas, scriptsCena, tamanho, imagens, sons, joystick, camera.zoom; `vars` e `listas` já são validados). Os vetores **não** os exercitam.
 Também fora: `filhos`, `animar`, `adotar`, `soltar`, `efeitos`.
-Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`.
+Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`. Lote 2: sistemas `animacao`, `camera`, `tiles` e `caminho` (A*). Ainda fora: `tempo` (depende de callbacks), física, scripts, efeitos, controles, UI.
 
 ## Divergências assumidas (Rust mais estrito que o JS; cobertas por `tests/extras.rs`)
 - Id acima de 2^53 − 1 → `id_invalido`. `nome` truthy e não textual → `nome_invalido`. `dados` do `create` em forma de lista → `create_dados_invalidos`.
@@ -65,9 +65,12 @@ Parecem defeitos, mas o contrato v1 **preserva** o JS. Qualquer correção é um
 
 Divergência assumida do lote 1: `Pai` em entidade com `Transform` nulo (o JS lança erro) e `Transform.rot/px/py` não numéricos são ignorados no Rust.
 
+Lote 2 (divergências assumidas, só para entrada fora do uso normal): `Animacao.atual` precisa ser texto; `camera.x/y` precisam ser números; `Tiles` precisa ter `tamanho/colunas/linhas/dados/paleta` bem formados; ponto não numérico em `caminho_achar` (o JS coagiria `null` para 0) vira `null`. A validação de `Animacao` (`quadros` inteiro >= 1, `fps` > 0) está no `create`.
+Comportamentos preservados: `Tiles.definir` fora do mapa devolve `false` ANTES de validar o tile; pintar refaz colisores marcando os antigos para remoção (só saem no `flush`); `caminho_ir` mantém a `Velocity` existente e só cria `{0,0}` se faltar; o desempate do heap do A* é idêntico ao JS (mesma rota).
+
 ## Vetores
 Cada arquivo: `{ nome, descricao, passos: [{ op, ...args, espera: { ok | erro, estado } }] }`.
-Ops: `create get find find_all query destroy flush clonar clear jogar estado serializar carregar hierarquia var_*` (declarar ler definir somar remover todas tipo existe) e `lista_*` (garantir nomes tamanho item todos contem adicionar definir remover limpar).
+Ops: `create get find find_all query destroy flush clonar clear jogar estado serializar carregar hierarquia var_*` (declarar ler definir somar remover todas tipo existe) `animacao camera tiles tile_em tile_definir tile_mascara caminho_achar caminho_ir caminho_parar caminho pos ler_estado` e `lista_*` (garantir nomes tamanho item todos contem adicionar definir remover limpar).
 Passos que emitem eventos trazem `espera.eventos: [[nome, dados]]`; sem a chave, o esperado é nenhum evento.
 `estado` (observável) = `{ proximo_id, ids (ordem de criação), remover (crescente), jogando }`. `1` e `1.0` são o mesmo número; números têm tolerância de 1e-9 (seno/cosseno da hierarquia).
 

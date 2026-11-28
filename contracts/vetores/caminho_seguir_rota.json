@@ -1,0 +1,685 @@
+{
+ "nome": "caminho_seguir_rota",
+ "descricao": "ir calcula e põe Rota+Velocity; o sistema move em direção ao ponto, avança pontos, ao chegar emite \"chegou\" e zera a velocidade; parar cancela.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "mapa",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Tiles": {
+     "tamanho": 10,
+     "colunas": 5,
+     "linhas": 4,
+     "paleta": [
+      {
+       "cor": "g",
+       "solido": true
+      },
+      {
+       "cor": "a"
+      }
+     ],
+     "dados": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "npc",
+    "Transform": {
+     "x": 5,
+     "y": 15
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 5,
+      "y": 15
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "sem_pos"
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "sem_pos"
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_ir",
+   "id": 2,
+   "x": 45,
+   "y": 15,
+   "vel": 20,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 5,
+      "y": 15
+     },
+     "Rota": {
+      "pontos": [
+       {
+        "x": 5,
+        "y": 5
+       },
+       {
+        "x": 45,
+        "y": 5
+       },
+       {
+        "x": 45,
+        "y": 15
+       }
+      ],
+      "i": 0,
+      "vel": 20
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 5,
+      "y": 15
+     },
+     "Rota": {
+      "pontos": [
+       {
+        "x": 5,
+        "y": 5
+       },
+       {
+        "x": 45,
+        "y": 5
+       },
+       {
+        "x": 45,
+        "y": 15
+       }
+      ],
+      "i": 1,
+      "vel": 20
+     },
+     "Velocity": {
+      "vx": 19.40285000290664,
+      "vy": -4.85071250072666
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_ir",
+   "id": 3,
+   "x": 45,
+   "y": 15,
+   "vel": 20,
+   "espera": {
+    "ok": false,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "pos",
+   "id": 2,
+   "x": 5,
+   "y": 5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 5,
+      "y": 5
+     },
+     "Rota": {
+      "pontos": [
+       {
+        "x": 5,
+        "y": 5
+       },
+       {
+        "x": 45,
+        "y": 5
+       },
+       {
+        "x": 45,
+        "y": 15
+       }
+      ],
+      "i": 1,
+      "vel": 20
+     },
+     "Velocity": {
+      "vx": 20,
+      "vy": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "pos",
+   "id": 2,
+   "x": 45,
+   "y": 5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "chegou",
+      {
+       "para": 2
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 45,
+      "y": 5
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "pos",
+   "id": 2,
+   "x": 45,
+   "y": 15,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 45,
+      "y": 15
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho",
+   "dt": 0.5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_ir",
+   "id": 2,
+   "x": 25,
+   "y": 5,
+   "vel": 20,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_parar",
+   "id": 2,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 45,
+      "y": 15
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_ir",
+   "id": 2,
+   "x": 5,
+   "y": 5,
+   "vel": -3,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "npc",
+     "Transform": {
+      "x": 45,
+      "y": 15
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Rota": {
+      "pontos": [
+       {
+        "x": 35,
+        "y": 5
+       },
+       {
+        "x": 5,
+        "y": 5
+       }
+      ],
+      "i": 0,
+      "vel": 100
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "caminho_parar",
+   "id": 3,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

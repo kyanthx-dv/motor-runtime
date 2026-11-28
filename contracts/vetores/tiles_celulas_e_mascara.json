@@ -1,0 +1,424 @@
+{
+ "nome": "tiles_celulas_e_mascara",
+ "descricao": "Tiles.em lê a célula do mundo (fora do mapa = 0); mascara conta vizinhos iguais N=1 L=2 S=4 O=8; definir valida a paleta.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "mapa",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    },
+    "Tiles": {
+     "tamanho": 10,
+     "colunas": 5,
+     "linhas": 4,
+     "paleta": [
+      {
+       "cor": "g",
+       "solido": true
+      },
+      {
+       "cor": "a"
+      }
+     ],
+     "dados": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      2,
+      1
+     ]
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       2,
+       1
+      ]
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_em",
+   "id": 1,
+   "x": 15,
+   "y": 15,
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_em",
+   "id": 1,
+   "x": 0,
+   "y": 0,
+   "espera": {
+    "ok": 0,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_em",
+   "id": 1,
+   "x": -1,
+   "y": 5,
+   "espera": {
+    "ok": 0,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_em",
+   "id": 1,
+   "x": 49.9,
+   "y": 39.9,
+   "espera": {
+    "ok": 1,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_em",
+   "id": 1,
+   "x": 50,
+   "y": 5,
+   "espera": {
+    "ok": 0,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_mascara",
+   "id": 1,
+   "c": 1,
+   "r": 1,
+   "espera": {
+    "ok": 2,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_mascara",
+   "id": 1,
+   "c": 2,
+   "r": 1,
+   "espera": {
+    "ok": 8,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_mascara",
+   "id": 1,
+   "c": 0,
+   "r": 3,
+   "espera": {
+    "ok": 2,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_mascara",
+   "id": 1,
+   "c": 3,
+   "r": 0,
+   "espera": {
+    "ok": 14,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 5,
+   "y": 5,
+   "k": 2,
+   "espera": {
+    "ok": true,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_em",
+   "id": 1,
+   "x": 5,
+   "y": 5,
+   "espera": {
+    "ok": 2,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 500,
+   "y": 5,
+   "k": 1,
+   "espera": {
+    "ok": false,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 5,
+   "y": 5,
+   "k": 3,
+   "espera": {
+    "erro": "tile_fora_da_paleta",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 5,
+   "y": 5,
+   "k": -1,
+   "espera": {
+    "erro": "tile_fora_da_paleta",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "tile_definir",
+   "id": 1,
+   "x": 5,
+   "y": 5,
+   "k": 0.5,
+   "espera": {
+    "erro": "tile_fora_da_paleta",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "mapa",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     },
+     "Tiles": {
+      "tamanho": 10,
+      "colunas": 5,
+      "linhas": 4,
+      "paleta": [
+       {
+        "cor": "g",
+        "solido": true
+       },
+       {
+        "cor": "a"
+       }
+      ],
+      "dados": [
+       2,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       0,
+       2,
+       1
+      ]
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

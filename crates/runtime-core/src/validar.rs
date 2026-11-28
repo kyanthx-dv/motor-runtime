@@ -92,6 +92,33 @@ pub(crate) fn validar(
         }
     }
 
+    if let Some(Value::Object(anim)) = comp
+        .get("Animacao")
+        .filter(|v| verdadeiro(v))
+        .and_then(|a| campo(a, "animacoes"))
+    {
+        for (nome_anim, d) in anim {
+            let quadros_ok = campo(d, "quadros")
+                .and_then(inteiro)
+                .is_some_and(|q| q >= 1.0);
+            if !quadros_ok {
+                return Err(e(
+                    Codigo::AnimacaoQuadrosInvalido,
+                    &format!("Animacao \"{nome_anim}\": quadros precisa ser inteiro >= 1"),
+                ));
+            }
+            if let Some(f) = campo(d, "fps") {
+                let fps_ok = f.as_f64().is_some_and(|x| x.is_finite() && x > 0.0);
+                if !fps_ok {
+                    return Err(e(
+                        Codigo::AnimacaoFpsInvalido,
+                        &format!("Animacao \"{nome_anim}\": fps precisa ser maior que 0"),
+                    ));
+                }
+            }
+        }
+    }
+
     if let Some(a) = comp.get("Attr") {
         let Value::Object(m) = a else {
             return Err(e(Codigo::AttrInvalido, "Attr precisa ser um objeto"));

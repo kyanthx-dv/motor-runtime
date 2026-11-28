@@ -419,6 +419,54 @@ impl Cena {
         Some(b)
     }
 
+    /// Componente genérico (`Value`) para edição no lugar. Não serve para os campos tipados `Transform.x/y`/`Velocity.vx/vy`.
+    pub(crate) fn comp_mut(&mut self, id: u64, nome: &str) -> Option<&mut Value> {
+        self.entidades.get_mut(&id)?.componentes.get_mut(nome)
+    }
+
+    /// `e[nome] = valor`: troca no lugar (mantém a posição) ou acrescenta ao fim, e mantém o índice de componentes.
+    pub(crate) fn por_componente(&mut self, id: u64, nome: &str, valor: Value) {
+        let bit = self.bit(nome);
+        if bit.is_none() {
+            self.sem_indice = true;
+        }
+        if let Some(e) = self.entidades.get_mut(&id) {
+            e.componentes.insert(nome.to_string(), valor);
+            if let Some(b) = bit {
+                e.mascara |= 1u128 << b;
+            }
+        }
+    }
+
+    /// `delete e[nome]`.
+    pub(crate) fn tirar_componente(&mut self, id: u64, nome: &str) {
+        let bit = self.nomes.get(nome).copied();
+        if let Some(e) = self.entidades.get_mut(&id) {
+            e.componentes.shift_remove(nome);
+            if let Some(b) = bit {
+                e.mascara &= !(1u128 << b);
+            }
+        }
+    }
+
+    /// `e.Velocity ||= { vx: 0, vy: 0 }`.
+    pub(crate) fn garantir_velocity(&mut self, id: u64) {
+        let falta = self
+            .entidades
+            .get(&id)
+            .is_some_and(|e| e.velocity.is_none());
+        if falta {
+            self.por_componente(id, "Velocity", Value::Object(Map::new()));
+            if let Some(e) = self.entidades.get_mut(&id) {
+                e.velocity = Some((0.0, 0.0));
+            }
+        }
+    }
+
+    pub(crate) fn velocity_mut(&mut self, id: u64) -> Option<&mut (f64, f64)> {
+        self.entidades.get_mut(&id)?.velocity.as_mut()
+    }
+
     /// Entidades (ids, em ordem de criação) que têm TODOS os componentes pedidos.
     /// Durante o jogo (`jogando`), entidades com `Modelo` ficam de fora.
     pub fn query(&self, comp: &[&str]) -> Vec<u64> {

@@ -1,0 +1,480 @@
+{
+ "nome": "camera_modos_e_alvos",
+ "descricao": "fixo/arrastar não andam; seguir ignora limites; @ator usa estado.atorPrincipal; alvo inexistente não anda; mundo menor que a tela centraliza.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "heroi",
+    "Transform": {
+     "x": 100,
+     "y": 100
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "heroi",
+     "Transform": {
+      "x": 100,
+      "y": 100
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "camera": {
+     "x": 5,
+     "y": 6,
+     "modo": "fixo",
+     "seguir": "heroi"
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "camera": {
+      "x": 5,
+      "y": 6,
+      "modo": "fixo",
+      "seguir": "heroi",
+      "px": 5,
+      "py": 6
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "camera": {
+     "x": 5,
+     "y": 6,
+     "modo": "arrastar",
+     "seguir": "heroi"
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "camera": {
+      "x": 5,
+      "y": 6,
+      "modo": "arrastar",
+      "seguir": "heroi",
+      "px": 5,
+      "py": 6
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "atorPrincipal": "heroi",
+    "camera": {
+     "x": 0,
+     "y": 0,
+     "modo": "seguir",
+     "seguir": "@ator",
+     "suavizar": 100,
+     "limites": {
+      "x0": 0,
+      "y0": 0,
+      "x1": 10,
+      "y1": 10
+     }
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "atorPrincipal": "heroi",
+     "camera": {
+      "x": 100,
+      "y": 100,
+      "modo": "seguir",
+      "seguir": "@ator",
+      "suavizar": 100,
+      "limites": {
+       "x0": 0,
+       "y0": 0,
+       "x1": 10,
+       "y1": 10
+      },
+      "px": 0,
+      "py": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "camera": {
+     "x": 0,
+     "y": 0,
+     "seguir": "ninguem"
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "camera": {
+      "x": 0,
+      "y": 0,
+      "seguir": "ninguem",
+      "px": 0,
+      "py": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "camera": {
+     "x": 0,
+     "y": 0,
+     "seguir": "heroi",
+     "suavizar": 100,
+     "limites": {
+      "x0": 0,
+      "y0": 0,
+      "x1": 300,
+      "y1": 200
+     }
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "camera": {
+      "x": 150,
+      "y": 100,
+      "seguir": "heroi",
+      "suavizar": 100,
+      "limites": {
+       "x0": 0,
+       "y0": 0,
+       "x1": 300,
+       "y1": 200
+      },
+      "px": 0,
+      "py": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "camera": {
+     "x": 7,
+     "y": 7,
+     "seguir": "heroi",
+     "suavizar": 100,
+     "limites": {
+      "x0": 10,
+      "y0": 10,
+      "x1": 10,
+      "y1": 50
+     }
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "tela": {
+    "largura": 20,
+    "altura": 20
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "camera": {
+      "x": 100,
+      "y": 100,
+      "seguir": "heroi",
+      "suavizar": 100,
+      "limites": {
+       "x0": 10,
+       "y0": 10,
+       "x1": 10,
+       "y1": 50
+      },
+      "px": 7,
+      "py": 7
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {},
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "camera",
+   "dt": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {},
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}

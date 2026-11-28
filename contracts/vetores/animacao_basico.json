@@ -1,0 +1,472 @@
+{
+ "nome": "animacao_basico",
+ "descricao": "Avança tempo/quadro/linha; troca de animação reinicia; repetir:false trava no último quadro e marca terminou; sem definição é ignorada.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Animacao": {
+     "atual": "andar",
+     "animacoes": {
+      "andar": {
+       "linha": 2,
+       "quadros": 4,
+       "fps": 10
+      },
+      "pulo": {
+       "quadros": 3,
+       "repetir": false
+      }
+     }
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Animacao": {
+      "atual": "andar",
+      "animacoes": {
+       "andar": {
+        "linha": 2,
+        "quadros": 4,
+        "fps": 10
+       },
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      }
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "b",
+    "Animacao": {
+     "atual": "nada",
+     "animacoes": {
+      "andar": {
+       "quadros": 2
+      }
+     }
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "b",
+     "Animacao": {
+      "atual": "nada",
+      "animacoes": {
+       "andar": {
+        "quadros": 2
+       }
+      }
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.05,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Animacao": {
+      "atual": "andar",
+      "animacoes": {
+       "andar": {
+        "linha": 2,
+        "quadros": 4,
+        "fps": 10
+       },
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      },
+      "_ult": "andar",
+      "tempo": 0.05,
+      "linha": 2,
+      "quadro": 0,
+      "terminou": false
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Animacao": {
+      "atual": "andar",
+      "animacoes": {
+       "andar": {
+        "linha": 2,
+        "quadros": 4,
+        "fps": 10
+       },
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      },
+      "_ult": "andar",
+      "tempo": 0.25,
+      "linha": 2,
+      "quadro": 2,
+      "terminou": false
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.25,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 1,
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Animacao": {
+      "atual": "andar",
+      "animacoes": {
+       "andar": {
+        "linha": 2,
+        "quadros": 4,
+        "fps": 10
+       },
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      },
+      "_ult": "andar",
+      "tempo": 0.5,
+      "linha": 2,
+      "quadro": 1,
+      "terminou": false
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 2,
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "b",
+     "Animacao": {
+      "atual": "nada",
+      "animacoes": {
+       "andar": {
+        "quadros": 2
+       }
+      }
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "c",
+    "Animacao": {
+     "atual": "pulo",
+     "animacoes": {
+      "pulo": {
+       "quadros": 3,
+       "repetir": false
+      }
+     }
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "c",
+     "Animacao": {
+      "atual": "pulo",
+      "animacoes": {
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      }
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "c",
+     "Animacao": {
+      "atual": "pulo",
+      "animacoes": {
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      },
+      "_ult": "pulo",
+      "tempo": 0.1,
+      "linha": 0,
+      "quadro": 0,
+      "terminou": false
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "animacao",
+   "dt": 0.1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 3,
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "c",
+     "Animacao": {
+      "atual": "pulo",
+      "animacoes": {
+       "pulo": {
+        "quadros": 3,
+        "repetir": false
+       }
+      },
+      "_ult": "pulo",
+      "tempo": 0.4,
+      "linha": 0,
+      "quadro": 2,
+      "terminou": true
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  }
+ ]
+}
