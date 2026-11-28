@@ -76,3 +76,26 @@ Antes de tipar (acessores sobre `Value`), `mover_60_quadros` levava ≈892 ms no
 - `mover_60_quadros`: ≈45× mais rápido que o JS. Cuidado ao ler: o laço Rust percorre dados contíguos e tipados com uma closure, e o JS faz `query` + acesso a objetos; é o caso de uso real de cada um, mas não é o mesmo código.
 - O que ainda perde: só `parse_json` (≈0,7×), porque o `JSON.parse` é nativo. Próxima ideia: ler o save direto para estruturas tipadas, sem passar por `Value`.
 - Critério 3 continua aberto: nada disto foi medido no Android real. Para isso é preciso levar o runtime para o celular (wasm no WebView), o que é uma decisão de escopo.
+
+### Medição no aparelho real (WebAssembly, 20000 entidades, mediana de 7, 2026-11-28)
+Página de teste privada (fora do repositório) rodando o motor JS e o Rust compilado para wasm no mesmo aparelho. Razão = JS ÷ Rust (acima de 1, o Rust ganha).
+
+| operação | Redmi 13C (WebView) JS / Rust ms | razão | PC (Windows) JS / Rust ms | razão |
+|---|---|---:|---|---:|
+| criar | 109 / 157 | 0,7× | 42,5 / 53,0 | 0,8× |
+| query (todas) | 31,0 / 6,9 | 4,5× | 16,8 / 1,9 | 8,8× |
+| query (rara) | 19,6 / 8,4 | 2,3× | 8,9 / 1,8 | 4,9× |
+| buscar (não existe) | 7,1 / 9,0 | 0,8× | 2,7 / 0,8 | 3,4× |
+| buscar (existe) | 4,0 / 2,4 | 1,7× | 5,1 / 0,8 | 6,4× |
+| apagar 20 árvores | 92,1 / 4,9 | 18,8× | 26,9 / 1,5 | 17,9× |
+| mover (60 quadros) | 181 / 33,9 | 5,3× | 81,0 / 5,7 | 14,2× |
+| serializar | 110 / 116 | 0,95× | 30,4 / 39,2 | 0,8× |
+| gerar texto JSON | 26,5 / 68,0 | 0,4× | 8,2 / 18,2 | 0,45× |
+| ler texto JSON | 66,9 / 139 | 0,5× | 16,7 / 53,5 | 0,3× |
+| carregar save | 236 / 159 | 1,5× | 70,7 / 52,4 | 1,35× |
+
+Leitura:
+- Critério 3 **parcialmente atendido**: no celular o Rust continua ganhando nas operações quentes (`query` 2–4×, `mover` ≈5×, `destroy`+`flush` ≈19×), mas bem menos que no CI (`mover` 45×). O wasm no WebView é mais lento que o Rust nativo e que o PC.
+- Perde em criar entidades, em texto JSON (`parse`/`stringify`) e, no celular, em `find` de nome inexistente. Carregar um save inteiro ainda ganha (1,5×).
+- **Esta medição roda tudo dentro do wasm.** Se o JS do jogo chamar o Rust entidade por entidade, o custo de cruzar a fronteira JS↔wasm pode apagar o ganho. O ganho só existe se o Rust for dono do laço inteiro (cena + sistemas), não só da `Cena`.
+- Em cenas pequenas (centenas de entidades) o JS já é rápido; o gargalo medido antes no celular era o desenho (pixels), não a lógica.
