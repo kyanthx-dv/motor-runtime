@@ -139,3 +139,53 @@ fn numero_e_definir_numero() {
         "entidade inexistente"
     );
 }
+
+#[test]
+fn campos_tipados_voltam_ao_json_e_sobrevivem_ao_clonar() {
+    let mut c = Cena::nova();
+    let id = c
+        .create(&json(
+            r#"{"Transform":{"x":1,"y":2,"escala":2,"px":9},"Velocity":{"vx":3,"vy":4}}"#,
+        ))
+        .unwrap();
+    c.para_cada_movel(|_, p, v| {
+        p.0 += v.0;
+        p.1 += v.1;
+    });
+    let e = c.get(id).unwrap().para_json();
+    assert_eq!(e["Transform"]["x"].as_f64(), Some(4.0));
+    assert_eq!(e["Transform"]["y"].as_f64(), Some(6.0));
+    assert_eq!(e["Transform"]["escala"].as_f64(), Some(2.0));
+    assert_eq!(e["Transform"]["px"].as_f64(), Some(9.0));
+    assert_eq!(e["Velocity"]["vx"].as_f64(), Some(3.0));
+    let copia = c.clonar(id, &json(r#"{"x":50}"#)).unwrap();
+    assert_eq!(c.numero(copia, "Transform", "x"), Some(50.0));
+    assert_eq!(c.numero(copia, "Transform", "y"), Some(6.0));
+    assert_eq!(c.numero(copia, "Velocity", "vy"), Some(4.0));
+    assert!(c.definir_numero(copia, "Velocity", "vy", 7.0));
+    assert_eq!(
+        c.get(copia).unwrap().componente("Velocity").unwrap()["vy"].as_f64(),
+        Some(7.0)
+    );
+}
+
+#[test]
+fn laco_movel_ignora_modelo_quando_jogando_e_quem_nao_tem_os_dois() {
+    let mut c = Cena::nova();
+    c.create(&json(
+        r#"{"Transform":{"x":0,"y":0},"Velocity":{"vx":1,"vy":1}}"#,
+    ))
+    .unwrap();
+    c.create(&json(r#"{"Transform":{"x":0,"y":0}}"#)).unwrap();
+    c.create(&json(
+        r#"{"Modelo":{},"Transform":{"x":0,"y":0},"Velocity":{"vx":1,"vy":1}}"#,
+    ))
+    .unwrap();
+    let mut vistos = Vec::new();
+    c.para_cada_movel(|id, _, _| vistos.push(id));
+    assert_eq!(vistos, vec![1, 3]);
+    c.jogando = true;
+    vistos.clear();
+    c.para_cada_movel(|id, _, _| vistos.push(id));
+    assert_eq!(vistos, vec![1]);
+}
