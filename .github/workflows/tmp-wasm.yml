@@ -1,0 +1,19 @@
+name: tmp-wasm
+on:
+  push:
+    branches: [tmp-wasm-jogo]
+jobs:
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: RUSTFLAGS="-C link-arg=--allow-undefined" cargo build --release --target wasm32-unknown-unknown -p wasm-demo
+      - run: |
+          F=target/wasm32-unknown-unknown/release/wasm_demo.wasm
+          ls -l $F
+          echo WASM-INICIO
+          base64 -w 200 $F
+          echo WASM-FIM
