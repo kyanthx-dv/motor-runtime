@@ -270,6 +270,22 @@ fn passo(c: &mut Cena, p: &Value) -> Result<Value, Erro> {
             c.fisica(num(p, "dt", 0.0));
             Ok(Value::Null)
         }
+        "depois" => {
+            c.depois(num(p, "seg", f64::NAN), numero_de(p, "token"))?;
+            Ok(Value::Null)
+        }
+        "tween" => {
+            c.tween(
+                numero_de(p, "id"),
+                texto_de(p, "comp"),
+                texto_de(p, "campo"),
+                num(p, "valor", f64::NAN),
+                num(p, "dur", f64::NAN),
+                p.get("curva").and_then(Value::as_str).unwrap_or(""),
+                p.get("fim").and_then(Value::as_u64),
+            )?;
+            Ok(Value::Null)
+        }
         "eixos" => {
             c.entrada = (num(p, "x", 0.0), num(p, "y", 0.0));
             Ok(Value::Null)
@@ -304,8 +320,8 @@ fn vetores_dourados() {
         .collect();
     arquivos.sort();
     assert!(
-        arquivos.len() >= 69,
-        "esperava ao menos 69 vetores, achei {}",
+        arquivos.len() >= 71,
+        "esperava ao menos 71 vetores, achei {}",
         arquivos.len()
     );
 

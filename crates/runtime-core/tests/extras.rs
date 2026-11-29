@@ -335,3 +335,22 @@ fn grade_da_fisica_e_identica_a_varredura_completa() {
         }
     }
 }
+
+#[test]
+fn tempo_respeita_limites_e_limpeza() {
+    use runtime_core::Cena;
+    let mut c = Cena::nova();
+    for i in 0..5000 {
+        c.depois(1.0, i).unwrap();
+    }
+    assert_eq!(
+        c.depois(1.0, 5000).unwrap_err().codigo.como_str(),
+        "tempo_limite"
+    );
+    c.limpar_tempo();
+    c.depois(0.0, 1).unwrap();
+    c.passo(1.0 / 60.0, (800.0, 450.0)).unwrap();
+    let ev = c.eventos_pendentes();
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].0, "tempo");
+}

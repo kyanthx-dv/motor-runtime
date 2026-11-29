@@ -1,6 +1,6 @@
 //! O passo do jogo (`Engine.passo` do JS): liga `jogando`, guarda a posição anterior (`Transform.px/py`), roda os sistemas
 //! já portados na mesma ordem do motor (controles, tiles, caminho, hierarquia, física, hierarquia, animação, câmera) e aplica o `flush`.
-//! Ficam de fora (ainda sem porte): ui, scripts, tempo, efeitos e matter. Os eventos emitidos ficam em
+//! Ficam de fora (ainda sem porte): ui, scripts, efeitos e matter. Os eventos emitidos ficam em
 //! `eventos_pendentes()` para quem hospeda o loop.
 
 use crate::cena::Cena;
@@ -27,6 +27,7 @@ impl Cena {
             }
         }
         self.controles(dt);
+        self.tempo(dt);
         self.tiles();
         self.caminho(dt);
         self.hierarquia();
