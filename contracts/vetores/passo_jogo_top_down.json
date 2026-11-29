@@ -1,0 +1,10014 @@
+{
+ "nome": "passo_jogo_top_down",
+ "descricao": "Jogo de cima: jogador com Controller anda pelos eixos entre paredes fixas, a física o segura, sensores (moedas) emitem gatilho e a câmera segue.",
+ "passos": [
+  {
+   "op": "estado",
+   "valor": {
+    "gravidade": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 1,
+     "ids": [],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "parede_n",
+    "Transform": {
+     "x": 200,
+     "y": -10
+    },
+    "Body": {
+     "w": 400,
+     "h": 20,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "parede_n",
+     "Transform": {
+      "x": 200,
+      "y": -10
+     },
+     "Body": {
+      "w": 400,
+      "h": 20,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "parede_s",
+    "Transform": {
+     "x": 200,
+     "y": 310
+    },
+    "Body": {
+     "w": 400,
+     "h": 20,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 2,
+     "nome": "parede_s",
+     "Transform": {
+      "x": 200,
+      "y": 310
+     },
+     "Body": {
+      "w": 400,
+      "h": 20,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 3,
+     "ids": [
+      1,
+      2
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "parede_o",
+    "Transform": {
+     "x": -10,
+     "y": 150
+    },
+    "Body": {
+     "w": 20,
+     "h": 320,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 3,
+     "nome": "parede_o",
+     "Transform": {
+      "x": -10,
+      "y": 150
+     },
+     "Body": {
+      "w": 20,
+      "h": 320,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 4,
+     "ids": [
+      1,
+      2,
+      3
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "parede_l",
+    "Transform": {
+     "x": 410,
+     "y": 150
+    },
+    "Body": {
+     "w": 20,
+     "h": 320,
+     "massa": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 4,
+     "nome": "parede_l",
+     "Transform": {
+      "x": 410,
+      "y": 150
+     },
+     "Body": {
+      "w": 20,
+      "h": 320,
+      "massa": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 5,
+     "ids": [
+      1,
+      2,
+      3,
+      4
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "jogador",
+    "Transform": {
+     "x": 50,
+     "y": 50
+    },
+    "Velocity": {
+     "vx": 0,
+     "vy": 0
+    },
+    "Body": {
+     "raio": 8,
+     "massa": 1,
+     "amortecimento": 6
+    },
+    "Controller": {
+     "aceleracao": 1200,
+     "velMax": 140
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "jogador",
+     "Transform": {
+      "x": 50,
+      "y": 50
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 8,
+      "massa": 1,
+      "amortecimento": 6
+     },
+     "Controller": {
+      "aceleracao": 1200,
+      "velMax": 140
+     }
+    },
+    "estado": {
+     "proximo_id": 6,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "moeda1",
+    "Transform": {
+     "x": 150,
+     "y": 50
+    },
+    "Body": {
+     "raio": 6,
+     "massa": 0,
+     "sensor": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 6,
+     "nome": "moeda1",
+     "Transform": {
+      "x": 150,
+      "y": 50
+     },
+     "Body": {
+      "raio": 6,
+      "massa": 0,
+      "sensor": true
+     }
+    },
+    "estado": {
+     "proximo_id": 7,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "create",
+   "dados": {
+    "nome": "moeda2",
+    "Transform": {
+     "x": 150,
+     "y": 150
+    },
+    "Body": {
+     "raio": 6,
+     "massa": 0,
+     "sensor": true
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 7,
+     "nome": "moeda2",
+     "Transform": {
+      "x": 150,
+      "y": 150
+     },
+     "Body": {
+      "raio": 6,
+      "massa": 0,
+      "sensor": true
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "estado",
+   "valor": {
+    "camera": {
+     "x": 200,
+     "y": 150,
+     "zoom": 1,
+     "seguir": "jogador",
+     "suavizar": 6
+    }
+   },
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "eixos",
+   "x": 1,
+   "y": 0,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "gatilho",
+      {
+       "para": 6,
+       "outro": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 5,
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "jogador",
+     "Transform": {
+      "x": 168.91204904159062,
+      "y": 50,
+      "px": 166.7908369203785,
+      "py": 50
+     },
+     "Velocity": {
+      "vx": 127.27272727272727,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 8,
+      "massa": 1,
+      "amortecimento": 6
+     },
+     "Controller": {
+      "aceleracao": 1200,
+      "velMax": 140
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "eixos",
+   "x": 0,
+   "y": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 5,
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "jogador",
+     "Transform": {
+      "x": 187.04188964787156,
+      "y": 232.01608952993644,
+      "px": 187.04188273901465,
+      "py": 229.89487740873557
+     },
+     "Velocity": {
+      "vx": 0.000414531413490058,
+      "vy": 127.27272727205221
+     },
+     "Body": {
+      "raio": 8,
+      "massa": 1,
+      "amortecimento": 6
+     },
+     "Controller": {
+      "aceleracao": 1200,
+      "velMax": 140
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "eixos",
+   "x": -1,
+   "y": -1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "colisao",
+      {
+       "para": 1,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 1
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 3,
+       "outro": 5
+      }
+     ],
+     [
+      "colisao",
+      {
+       "para": 5,
+       "outro": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "get",
+   "id": 5,
+   "espera": {
+    "ok": {
+     "id": 5,
+     "nome": "jogador",
+     "Transform": {
+      "x": 7.987556207233626,
+      "y": 7.987556207233626,
+      "px": 7.987556207233626,
+      "py": 7.987556207233626
+     },
+     "Velocity": {
+      "vx": 0,
+      "vy": 0
+     },
+     "Body": {
+      "raio": 8,
+      "massa": 1,
+      "amortecimento": 6
+     },
+     "Controller": {
+      "aceleracao": 1200,
+      "velMax": 140
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "ler_estado",
+   "espera": {
+    "ok": {
+     "camera": {
+      "x": 7.992325928121414,
+      "y": 8.113902336761532,
+      "zoom": 1,
+      "seguir": "jogador",
+      "suavizar": 6,
+      "px": 7.992827564046147,
+      "py": 8.127190275199286
+     }
+    },
+    "estado": {
+     "proximo_id": 8,
+     "ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  }
+ ]
+}

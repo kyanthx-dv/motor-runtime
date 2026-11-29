@@ -86,3 +86,7 @@ Regenerar (a partir do repositório `motor`, que é o oráculo):
     node tests/gerar-vetores.js --verificar ../motor-runtime/contracts/vetores
 
 Mudou uma regra? Altere o JS e o gerador primeiro, regenere, e só então ajuste o Rust.
+
+## Lote 5: controles
+
+`Cena::entrada` (eixos x,y em [-1,1], definidos por quem hospeda o loop) alimenta `controles`, o primeiro sistema do `passo`: `Controller`+`Velocity` aceleram (`aceleracao` padrão 1500, `velMax` padrão 300; 0/ausente usa o padrão) e a velocidade é limitada sem mudar a direção. No gerador, o op `eixos` injeta o input do `Engine` real. Vetores: `passo_controles`, `passo_jogo_top_down`.

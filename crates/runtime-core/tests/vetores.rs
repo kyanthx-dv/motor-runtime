@@ -270,6 +270,10 @@ fn passo(c: &mut Cena, p: &Value) -> Result<Value, Erro> {
             c.fisica(num(p, "dt", 0.0));
             Ok(Value::Null)
         }
+        "eixos" => {
+            c.entrada = (num(p, "x", 0.0), num(p, "y", 0.0));
+            Ok(Value::Null)
+        }
         "passo" => {
             c.passo(num(p, "dt", f64::NAN), (800.0, 450.0))?;
             Ok(Value::Null)
@@ -300,8 +304,8 @@ fn vetores_dourados() {
         .collect();
     arquivos.sort();
     assert!(
-        arquivos.len() >= 67,
-        "esperava ao menos 67 vetores, achei {}",
+        arquivos.len() >= 69,
+        "esperava ao menos 69 vetores, achei {}",
         arquivos.len()
     );
 

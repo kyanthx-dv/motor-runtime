@@ -1,6 +1,6 @@
 //! O passo do jogo (`Engine.passo` do JS): liga `jogando`, guarda a posição anterior (`Transform.px/py`), roda os sistemas
-//! já portados na mesma ordem do motor (tiles, caminho, hierarquia, física, hierarquia, animação, câmera) e aplica o `flush`.
-//! Ficam de fora (ainda sem porte): controles, ui, scripts, tempo, efeitos e matter. Os eventos emitidos ficam em
+//! já portados na mesma ordem do motor (controles, tiles, caminho, hierarquia, física, hierarquia, animação, câmera) e aplica o `flush`.
+//! Ficam de fora (ainda sem porte): ui, scripts, tempo, efeitos e matter. Os eventos emitidos ficam em
 //! `eventos_pendentes()` para quem hospeda o loop.
 
 use crate::cena::Cena;
@@ -26,6 +26,7 @@ impl Cena {
                 t.insert("py".to_string(), Value::from(y));
             }
         }
+        self.controles(dt);
         self.tiles();
         self.caminho(dt);
         self.hierarquia();
@@ -37,5 +38,30 @@ impl Cena {
         self.tempo += dt;
         self.passos += 1;
         Ok(())
+    }
+}
+
+impl Cena {
+    /// `Systems.controles`: `Controller` + `Velocity` aceleram pelos eixos de `entrada` e a velocidade é limitada a
+    /// `velMax` sem mudar a direção. `aceleracao`/`velMax` ausentes ou 0 usam 1500 / 300 (como o `||` do JS).
+    pub(crate) fn controles(&mut self, dt: f64) {
+        let (ax, ay) = self.entrada;
+        for id in self.query(&["Controller", "Velocity"]) {
+            let ou = |s: &Self, campo: &str, padrao: f64| match s.numero(id, "Controller", campo) {
+                Some(v) if v != 0.0 && !v.is_nan() => v,
+                _ => padrao,
+            };
+            let acc = ou(self, "aceleracao", 1500.0);
+            let vm = ou(self, "velMax", 300.0);
+            if let Some(v) = self.velocity_mut(id) {
+                v.0 += ax * acc * dt;
+                v.1 += ay * acc * dt;
+                let s = v.0.hypot(v.1);
+                if s > vm {
+                    v.0 *= vm / s;
+                    v.1 *= vm / s;
+                }
+            }
+        }
     }
 }

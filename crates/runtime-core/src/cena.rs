@@ -129,6 +129,8 @@ pub struct Cena {
     pub passos: u64,
     /// Poda de pares da física por grade espacial. O resultado é idêntico em qualquer modo; só muda o caminho de cálculo.
     pub fisica_grade: ModoGrade,
+    /// Eixos de entrada (x, y) em [-1, 1] para o `controles`; quem hospeda o loop atualiza antes de cada passo.
+    pub entrada: (f64, f64),
     /// Decisão do modo `Auto`, válida por alguns passos: (passos até reavaliar, usar a grade?).
     pub(crate) grade_cache: (u32, bool),
     /// Eventos emitidos pelas operações (ex.: `variavel-mudou`), na ordem; `eventos_pendentes` esvazia a fila.
@@ -155,6 +157,7 @@ impl Cena {
             tempo: 0.0,
             passos: 0,
             fisica_grade: ModoGrade::Auto,
+            entrada: (0.0, 0.0),
             grade_cache: (0, false),
             eventos: Vec::new(),
         }
