@@ -96,3 +96,7 @@ Mudou uma regra? Altere o JS e o gerador primeiro, regenere, e só então ajuste
 Rust não guarda funções: `Cena::depois(seg, token)` e `Cena::tween(id, comp, campo, valor, dur, curva, fim_token)` recebem um **token** do hospedeiro. Quando o tempo chega, o passo emite o evento `tempo` com `{ "token": n }`, na ordem do JS (esperas primeiro, depois o `fim` dos tweens) e o hospedeiro executa o que estiver ligado ao token. Posição na ordem do passo: depois de `controles`, antes de `tiles`. No gerador, `depois`/`tween` usam o `ctx` do `Engine` real com callbacks que emitem `tempo { token }`.
 
 Divergência assumida: tween só age em campo numérico de entidade; `Transform.escala` e `Pai.id` são recusados (`tween_campo_invalido`). Tween de objetos que não são entidades continua no JS. Limite de 5000 temporizadores/animações (testado em `extras.rs`). `limpar_tempo()` equivale ao `_limparTempo` do motor (reiniciar, trocar de cena, carregar partida). Vetores: `passo_tempo_depois`, `passo_tempo_tween`.
+
+## Lote 7: saída plana para o desenho
+
+`Cena::quadro_posicoes(&mut Vec<f64>)` escreve `[id, x, y]` por entidade com `Transform` (ordem de criação; durante o jogo `Modelo` fica de fora, como no `query`), reaproveitando a capacidade. O wasm entrega o ponteiro do vetor e a página lê como `Float64Array`, sem texto. Eventos continuam pequenos e vão separados. Só leitura: não altera a cena.
