@@ -40,10 +40,10 @@ o Rust só substitui um módulo depois de passar nestes vetores, nos benchmarks,
    - Migrações precisam avançar exatamente +1 (ainda não existem).
 
 ## Fora do escopo v1 (o Rust ainda aceita sem validar)
-Componentes `Tiles`, `Corpo`, `Body`, `Junta`, `Campo`, `Lista`, `Barra`, `Alternar`, `Controller`, `Animacao`; e as validações de `estado`
+Validação dos componentes `Tiles`, `Corpo`, `Body`, `Junta`, `Campo`, `Lista`, `Barra`, `Alternar`, `Controller` (os sistemas `tiles`, `fisica`, `controles` e `animacao` já estão portados e nos vetores; só a validação de entrada fora do uso normal fica de fora); e as validações de `estado`
 (scripts, matter, exportar, camadas, scriptsCena, tamanho, imagens, sons, joystick, camera.zoom; `vars` e `listas` já são validados). Os vetores **não** os exercitam.
 Também fora: `filhos`, `animar`, `adotar`, `soltar`, `efeitos`.
-Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`. Lote 2: sistemas `animacao`, `camera`, `tiles` e `caminho` (A*). Lote 3: sistema `fisica` (círculo, retângulo, polígono SAT, sensores, camadas, gravidade, subpassos). Lote 4: `Cena::passo` (loop do jogo, mesma ordem do `Engine.passo`: px/py, tiles, caminho, hierarquia, física, hierarquia, animação, câmera, flush). Ainda fora: `tempo` (depende de callbacks), `matter` (adaptador do Matter.js), scripts, efeitos, controles, UI.
+Portados no lote 1: `Variaveis`, `Listas` e o sistema `hierarquia`. Lote 2: sistemas `animacao`, `camera`, `tiles` e `caminho` (A*). Lote 3: sistema `fisica` (círculo, retângulo, polígono SAT, sensores, camadas, gravidade, subpassos). Lote 4: `Cena::passo` (loop do jogo, mesma ordem do `Engine.passo`: px/py, controles, tempo, tiles, caminho, hierarquia, física, hierarquia, animação, câmera, flush). Lote 5: `controles`. Lote 6: `tempo` (por token). Lote 7: `quadro_posicoes`. Ainda fora: `matter` (adaptador do Matter.js), scripts, efeitos, UI.
 
 ## Divergências assumidas (Rust mais estrito que o JS; cobertas por `tests/extras.rs`)
 - Id acima de 2^53 − 1 → `id_invalido`. `nome` truthy e não textual → `nome_invalido`. `dados` do `create` em forma de lista → `create_dados_invalidos`.
