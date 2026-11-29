@@ -354,3 +354,33 @@ fn tempo_respeita_limites_e_limpeza() {
     assert_eq!(ev.len(), 1);
     assert_eq!(ev[0].0, "tempo");
 }
+
+#[test]
+fn quadro_posicoes_plano_e_ordenado() {
+    use runtime_core::quadro::CAMPOS_POSICAO;
+    use runtime_core::Cena;
+    use serde_json::{Map, Value};
+    let mut c = Cena::nova();
+    let mk = |nome: &str, x: f64, y: f64| {
+        let mut t = Map::new();
+        t.insert("x".into(), Value::from(x));
+        t.insert("y".into(), Value::from(y));
+        let mut m = Map::new();
+        m.insert("nome".into(), Value::from(nome));
+        m.insert("Transform".into(), Value::Object(t));
+        Value::Object(m)
+    };
+    c.create(&mk("a", 1.0, 2.0)).unwrap();
+    c.create(&mk("b", 3.0, 4.5)).unwrap();
+    let mut sem = Map::new();
+    sem.insert("nome".into(), Value::from("sem_transform"));
+    c.create(&Value::Object(sem)).unwrap();
+    let mut buf = Vec::new();
+    c.quadro_posicoes(&mut buf);
+    assert_eq!(CAMPOS_POSICAO, 3);
+    assert_eq!(buf, vec![1.0, 1.0, 2.0, 2.0, 3.0, 4.5]);
+    c.destroy(1);
+    c.flush();
+    c.quadro_posicoes(&mut buf);
+    assert_eq!(buf, vec![2.0, 3.0, 4.5]);
+}

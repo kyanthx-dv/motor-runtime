@@ -14,6 +14,7 @@ mod hash;
 mod hierarquia;
 mod listas;
 mod passo;
+pub mod quadro;
 pub mod serializador;
 mod tempo;
 mod tiles;

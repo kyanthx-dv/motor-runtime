@@ -24,7 +24,7 @@ pub struct Entidade {
     /// `Pai.id` já extraído na criação (evita buscar em `Value` nas operações quentes).
     pai: Option<u64>,
     /// Bit de cada componente presente (ver `Cena::nomes`); só vale enquanto `Cena::sem_indice` for falso.
-    mascara: u128,
+    pub(crate) mascara: u128,
 }
 
 /// `{ a, b, ...resto }`: devolve os campos tipados ao objeto do componente.
