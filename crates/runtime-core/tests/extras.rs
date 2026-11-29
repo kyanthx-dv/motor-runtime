@@ -1,7 +1,7 @@
 //! Casos que o JS não consegue expressar em vetores (ele não distingue `5` de `5.0`) ou que são
 //! estreitamentos deliberados do contrato (veja "Divergências assumidas" em contracts/CONTRATO.md).
 
-use runtime_core::{Cena, Codigo};
+use runtime_core::{Cena, Codigo, ModoGrade};
 use serde_json::Value;
 
 fn json(s: &str) -> Value {
@@ -210,4 +210,128 @@ fn lista_respeita_limite_de_50_listas() {
     let e = c.lista_garantir("outra").unwrap_err();
     assert_eq!(e.codigo.como_str(), "lista_limite");
     assert_eq!(c.lista_nomes().len(), 50);
+}
+
+// ---- Grade espacial da física: tem que dar EXATAMENTE o mesmo que a varredura de todos os pares ----
+
+fn lcg(estado: &mut u64) -> f64 {
+    *estado = estado
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    ((*estado >> 11) as f64) / ((1u64 << 53) as f64)
+}
+
+/// Cena pseudoaleatória: paredes/chão grandes e fixos, rampa e sensor, mais `n` corpos de tamanhos e camadas variados.
+fn cena_aleatoria(semente: u64, n: usize, grade: ModoGrade) -> Cena {
+    let mut r = semente;
+    let mut c = Cena::nova();
+    c.fisica_grade = grade;
+    c.estado = serde_json::from_str(r#"{"gravidade":{"x":0,"y":500}}"#).unwrap();
+    let fixos = [
+        r#"{"nome":"chao","Transform":{"x":300,"y":590},"Body":{"w":600,"h":20,"massa":0}}"#,
+        r#"{"nome":"pe","Transform":{"x":-10,"y":300},"Body":{"w":20,"h":700,"massa":0}}"#,
+        r#"{"nome":"pd","Transform":{"x":610,"y":300},"Body":{"w":20,"h":700,"massa":0}}"#,
+        r#"{"nome":"rampa","Transform":{"x":400,"y":560},"Body":{"forma":"poligono","pontos":[[-90,25],[90,25],[90,-30]],"massa":0}}"#,
+        r#"{"nome":"zona","Transform":{"x":120,"y":540},"Body":{"w":90,"h":50,"massa":0,"sensor":true}}"#,
+        r#"{"nome":"gigante","Transform":{"x":300,"y":300},"Body":{"raio":250,"massa":0,"sensor":true}}"#,
+    ];
+    for t in fixos {
+        c.create(&serde_json::from_str(t).unwrap()).unwrap();
+    }
+    for i in 0..n {
+        let k = (lcg(&mut r) * 3.0).floor();
+        let x = 20.0 + lcg(&mut r) * 560.0;
+        let y = -300.0 + lcg(&mut r) * 500.0;
+        let vx = lcg(&mut r) * 200.0 - 100.0;
+        let vy = lcg(&mut r) * 100.0;
+        let camada = ["a", "b", "padrao"][i % 3];
+        let extra = if i % 7 == 0 {
+            r#","colide":["a","padrao"]"#
+        } else {
+            ""
+        };
+        let corpo = match i % 4 {
+            0 => format!(
+                r#"{{"raio":{},"massa":{},"camada":"{camada}"{extra},"elasticidade":0.5}}"#,
+                3.0 + k * 3.0,
+                1.0 + k
+            ),
+            1 => format!(
+                r#"{{"w":{},"h":{},"massa":{},"camada":"{camada}"{extra}}}"#,
+                6.0 + k * 6.0,
+                8.0 + k * 4.0,
+                1.0 + k
+            ),
+            2 => format!(
+                r#"{{"forma":"poligono","pontos":[[-5,-5],[7,-4],[0,8]],"massa":{},"camada":"{camada}"{extra}}}"#,
+                1.0 + k
+            ),
+            _ => format!(
+                r#"{{"raio":{},"massa":{},"sensor":{}}}"#,
+                4.0 + k,
+                1.0 + k,
+                i % 8 == 3
+            ),
+        };
+        let t = format!(
+            r#"{{"nome":"c{i}","Transform":{{"x":{x},"y":{y}}},"Velocity":{{"vx":{vx},"vy":{vy}}},"Body":{corpo}}}"#
+        );
+        c.create(&serde_json::from_str(&t).unwrap()).unwrap();
+    }
+    c
+}
+
+fn instantaneo(c: &mut Cena) -> (String, Vec<String>) {
+    let mut s = String::new();
+    for id in c.query(&["Transform"]) {
+        s.push_str(&format!(
+            "{id}:{:?},{:?},{:?},{:?};",
+            c.numero(id, "Transform", "x"),
+            c.numero(id, "Transform", "y"),
+            c.numero(id, "Velocity", "vx"),
+            c.numero(id, "Velocity", "vy")
+        ));
+    }
+    let ev = c
+        .eventos_pendentes()
+        .into_iter()
+        .map(|(n, d)| format!("{n}{d:?}"))
+        .collect();
+    (s, ev)
+}
+
+#[test]
+fn grade_da_fisica_e_identica_a_varredura_completa() {
+    for (semente, n) in [
+        (1u64, 60usize),
+        (2, 120),
+        (3, 250),
+        (4, 400),
+        (5, 90),
+        (6, 700),
+    ] {
+        let mut a = cena_aleatoria(semente, n, ModoGrade::Sempre);
+        let mut b = cena_aleatoria(semente, n, ModoGrade::Nunca);
+        let mut auto = cena_aleatoria(semente, n, ModoGrade::Auto);
+        for passo in 0..80 {
+            a.passo(1.0 / 60.0, (800.0, 450.0)).unwrap();
+            b.passo(1.0 / 60.0, (800.0, 450.0)).unwrap();
+            auto.passo(1.0 / 60.0, (800.0, 450.0)).unwrap();
+            let (sa, ea) = instantaneo(&mut a);
+            let (sb, eb) = instantaneo(&mut b);
+            let (sc, ec) = instantaneo(&mut auto);
+            assert!(
+                sc == sb && ec == eb,
+                "semente {semente}, n {n}: modo Auto difere da varredura completa no passo {passo}"
+            );
+            assert!(
+                sa == sb,
+                "semente {semente}, n {n}: posições/velocidades diferem no passo {passo}"
+            );
+            assert!(
+                ea == eb,
+                "semente {semente}, n {n}: eventos diferem no passo {passo}"
+            );
+        }
+    }
 }

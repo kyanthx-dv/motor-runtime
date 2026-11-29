@@ -72,6 +72,8 @@ Física: `Body.raio`/`w`/`h`/`pontos` ausentes ou malformados não são suportad
 
 Passo: os vetores `passo_*` comparam com o `Engine` real do JS (sem scripts, tempo, efeitos nem matter). `dt` precisa ser finito e > 0 (`passo_dt_invalido`, nada muda). Os eventos do passo ficam em `eventos_pendentes()`; quem hospeda o loop os entrega. A câmera usa a tela passada ao passo (o JS usa 800x450 sem renderizador).
 
+Grade espacial na física (`Cena::fisica_grade`: `Auto` padrão, `Sempre`, `Nunca`): só poda pares; o resultado é BIT A BIT o da varredura de todos os pares do JS (mesma ordem de pares, margem de segurança e corpos "sujos" que andaram além da margem voltam a ser candidatos de todos). Garantido pelo teste `grade_da_fisica_e_identica_a_varredura_completa` (cenas aleatórias com corpos grandes, sensores, polígonos e camadas). `Auto` só usa a grade com 48 corpos ou mais e vizinhança média abaixo de 5% (reavaliado a cada 20 passos).
+
 ## Vetores
 Cada arquivo: `{ nome, descricao, passos: [{ op, ...args, espera: { ok | erro, estado } }] }`.
 Ops: `create get find find_all query destroy flush clonar clear jogar estado serializar carregar hierarquia var_*` (declarar ler definir somar remover todas tipo existe) `animacao camera tiles tile_em tile_definir tile_mascara caminho_achar caminho_ir caminho_parar caminho pos ler_estado` e `lista_*` (garantir nomes tamanho item todos contem adicionar definir remover limpar).

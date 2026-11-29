@@ -99,6 +99,18 @@ fn pai_de(componentes: &IndexMap<String, Value, Construtor>) -> Option<u64> {
     Some(f as u64)
 }
 
+/// Quando a física usa a grade espacial para podar pares.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ModoGrade {
+    /// Só quando a cena é esparsa o bastante para a grade compensar (padrão).
+    #[default]
+    Auto,
+    /// Sempre (com cena pequena, não: abaixo de 48 corpos varre todos os pares). Serve para teste.
+    Sempre,
+    /// Nunca: varre todos os pares, como o JS.
+    Nunca,
+}
+
 #[derive(Debug, Clone)]
 pub struct Cena {
     pub(crate) entidades: IndexMap<u64, Entidade, Construtor>,
@@ -115,6 +127,10 @@ pub struct Cena {
     /// Tempo simulado (soma dos `dt` dos passos) e número de passos, como `Engine.tempo`/`Engine.passos`.
     pub tempo: f64,
     pub passos: u64,
+    /// Poda de pares da física por grade espacial. O resultado é idêntico em qualquer modo; só muda o caminho de cálculo.
+    pub fisica_grade: ModoGrade,
+    /// Decisão do modo `Auto`, válida por alguns passos: (passos até reavaliar, usar a grade?).
+    pub(crate) grade_cache: (u32, bool),
     /// Eventos emitidos pelas operações (ex.: `variavel-mudou`), na ordem; `eventos_pendentes` esvazia a fila.
     pub(crate) eventos: Vec<(String, Value)>,
 }
@@ -138,6 +154,8 @@ impl Cena {
             jogando: false,
             tempo: 0.0,
             passos: 0,
+            fisica_grade: ModoGrade::Auto,
+            grade_cache: (0, false),
             eventos: Vec::new(),
         }
     }

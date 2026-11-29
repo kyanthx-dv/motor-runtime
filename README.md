@@ -112,3 +112,7 @@ Mesma cena nos dois lados (paredes, rampa poligonal, zona sensor e N bolas/caixa
 | 600 | 2157,2 | 542,0 | 4,0× |
 
 Com 300 corpos e 600 passos as posições divergem (23,9 px nesta rodada): colisões em cadeia amplificam diferenças de arredondamento (`hypot`) entre as linguagens. É informativo, não critério. Runner compartilhado é ruidoso: vale a ordem de grandeza (cerca de 4×). WebAssembly e aparelho real não estão nesta tabela. O custo é quadrático nos dois lados (todos os pares); a grade espacial é o próximo passo e será comparada com esta linha de base.
+
+### Grade espacial na física (CI, só Rust: modo automático × varredura de todos os pares)
+
+A grade só poda pares; o resultado é idêntico ao da varredura completa (teste bit a bit em cenas aleatórias). Medido em desenvolvimento antes do CI: ela **não ajuda** num monte denso de corpos (a cena do benchmark acima), onde quase todo corpo tem muitos vizinhos, e **ajuda muito** com corpos espalhados (2,8× a 4,8×, e o ganho cresce com o número de corpos). Por isso o modo `Auto` só liga a grade quando a vizinhança média é pequena (menos de 5% dos corpos); a tabela do resumo do job `benchmark` traz os números do CI. Mundo grande e esparso é o caso típico de jogo com muitos objetos; pilha densa continua usando a varredura simples.
