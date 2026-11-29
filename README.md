@@ -99,3 +99,16 @@ Leitura:
 - Perde em criar entidades, em texto JSON (`parse`/`stringify`) e, no celular, em `find` de nome inexistente. Carregar um save inteiro ainda ganha (1,5×).
 - **Esta medição roda tudo dentro do wasm.** Se o JS do jogo chamar o Rust entidade por entidade, o custo de cruzar a fronteira JS↔wasm pode apagar o ganho. O ganho só existe se o Rust for dono do laço inteiro (cena + sistemas), não só da `Cena`.
 - Em cenas pequenas (centenas de entidades) o JS já é rápido; o gargalo medido antes no celular era o desenho (pixels), não a lógica.
+
+### Física/passo (CI, ubuntu-latest, Node × Rust nativo, 120 passos completos, mediana de 5)
+
+Mesma cena nos dois lados (paredes, rampa poligonal, zona sensor e N bolas/caixas determinísticas), `Engine.passo` do JS contra `Cena::passo` do Rust. Antes de comparar tempo, o CI exige que as posições finais de 60 corpos após 300 passos batam em 1e-9 (deu 0 px); isso falha o CI. Velocidade nunca falha o CI.
+
+| corpos | JS (ms) | Rust (ms) | JS ÷ Rust |
+|---:|---:|---:|---:|
+| 60 | 35,8 | 10,2 | 3,5× |
+| 150 | 177,2 | 44,3 | 4,0× |
+| 300 | 546,1 | 131,7 | 4,1× |
+| 600 | 2157,2 | 542,0 | 4,0× |
+
+Com 300 corpos e 600 passos as posições divergem (23,9 px nesta rodada): colisões em cadeia amplificam diferenças de arredondamento (`hypot`) entre as linguagens. É informativo, não critério. Runner compartilhado é ruidoso: vale a ordem de grandeza (cerca de 4×). WebAssembly e aparelho real não estão nesta tabela. O custo é quadrático nos dois lados (todos os pares); a grade espacial é o próximo passo e será comparada com esta linha de base.

@@ -65,3 +65,10 @@ jobs:
       - name: Resumo
         run: |
           { echo "### Benchmark Scene/Serializer (N=20000, mediana de 7)"; python3 benches/comparar.py js.jsonl rust.jsonl; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Física JS (Node)
+        run: node motor-js/tests/bench-fisica.js 5 | tee fisica-js.jsonl
+      - name: Física Rust (nativo)
+        run: cargo run --locked --release -p runtime-core --example bench_fisica -- 5 | tee fisica-rust.jsonl
+      - name: Resumo da física (falha só se as posições não forem equivalentes)
+        run: |
+          { echo "### Benchmark de física/passo"; python3 benches/comparar_fisica.py fisica-js.jsonl fisica-rust.jsonl; } | tee -a "$GITHUB_STEP_SUMMARY"
