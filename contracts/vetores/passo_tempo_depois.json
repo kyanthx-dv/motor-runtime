@@ -1,0 +1,455 @@
+{
+ "nome": "passo_tempo_depois",
+ "descricao": "depois(seg, fn): dispara no passo em que o tempo acumulado chega a seg (tolerância 1e-9), na ordem de criação; seg 0 dispara no próximo passo; erros de argumento não agendam nada.",
+ "passos": [
+  {
+   "op": "create",
+   "dados": {
+    "nome": "a",
+    "Transform": {
+     "x": 0,
+     "y": 0
+    }
+   },
+   "espera": {
+    "ok": {
+     "id": 1,
+     "nome": "a",
+     "Transform": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": 0.1,
+   "token": 1,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": 0,
+   "token": 2,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": 0.1,
+   "token": 3,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": 0.016666666666666666,
+   "token": 4,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": -1,
+   "token": 9,
+   "espera": {
+    "erro": "tempo_segundos_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": null,
+   "token": 9,
+   "espera": {
+    "erro": "tempo_segundos_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": null,
+   "token": 9,
+   "espera": {
+    "erro": "tempo_segundos_invalido",
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": false
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "tempo",
+      {
+       "token": 2
+      }
+     ],
+     [
+      "tempo",
+      {
+       "token": 4
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "tempo",
+      {
+       "token": 1
+      }
+     ],
+     [
+      "tempo",
+      {
+       "token": 3
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "depois",
+   "seg": 0.05,
+   "token": 5,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "eventos": [
+     [
+      "tempo",
+      {
+       "token": 5
+      }
+     ]
+    ],
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passo",
+   "dt": 0.016666666666666666,
+   "espera": {
+    "ok": null,
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  },
+  {
+   "op": "passos_tempo",
+   "espera": {
+    "ok": {
+     "passos": 16,
+     "tempo": 0.26666666666666666
+    },
+    "estado": {
+     "proximo_id": 2,
+     "ids": [
+      1
+     ],
+     "remover": [],
+     "jogando": true
+    }
+   }
+  }
+ ]
+}

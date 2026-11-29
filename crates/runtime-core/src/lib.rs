@@ -15,6 +15,7 @@ mod hierarquia;
 mod listas;
 mod passo;
 pub mod serializador;
+mod tempo;
 mod tiles;
 mod validar;
 mod variaveis;

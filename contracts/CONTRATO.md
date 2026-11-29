@@ -90,3 +90,9 @@ Mudou uma regra? Altere o JS e o gerador primeiro, regenere, e só então ajuste
 ## Lote 5: controles
 
 `Cena::entrada` (eixos x,y em [-1,1], definidos por quem hospeda o loop) alimenta `controles`, o primeiro sistema do `passo`: `Controller`+`Velocity` aceleram (`aceleracao` padrão 1500, `velMax` padrão 300; 0/ausente usa o padrão) e a velocidade é limitada sem mudar a direção. No gerador, o op `eixos` injeta o input do `Engine` real. Vetores: `passo_controles`, `passo_jogo_top_down`.
+
+## Lote 6: tempo (`depois` e `tween`)
+
+Rust não guarda funções: `Cena::depois(seg, token)` e `Cena::tween(id, comp, campo, valor, dur, curva, fim_token)` recebem um **token** do hospedeiro. Quando o tempo chega, o passo emite o evento `tempo` com `{ "token": n }`, na ordem do JS (esperas primeiro, depois o `fim` dos tweens) e o hospedeiro executa o que estiver ligado ao token. Posição na ordem do passo: depois de `controles`, antes de `tiles`. No gerador, `depois`/`tween` usam o `ctx` do `Engine` real com callbacks que emitem `tempo { token }`.
+
+Divergência assumida: tween só age em campo numérico de entidade; `Transform.escala` e `Pai.id` são recusados (`tween_campo_invalido`). Tween de objetos que não são entidades continua no JS. Limite de 5000 temporizadores/animações (testado em `extras.rs`). `limpar_tempo()` equivale ao `_limparTempo` do motor (reiniciar, trocar de cena, carregar partida). Vetores: `passo_tempo_depois`, `passo_tempo_tween`.

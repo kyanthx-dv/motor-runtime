@@ -135,6 +135,7 @@ pub struct Cena {
     pub(crate) grade_cache: (u32, bool),
     /// Eventos emitidos pelas operações (ex.: `variavel-mudou`), na ordem; `eventos_pendentes` esvazia a fila.
     pub(crate) eventos: Vec<(String, Value)>,
+    pub(crate) tempo_estado: crate::tempo::Tempo,
 }
 
 impl Default for Cena {
@@ -160,6 +161,7 @@ impl Cena {
             entrada: (0.0, 0.0),
             grade_cache: (0, false),
             eventos: Vec::new(),
+            tempo_estado: Default::default(),
         }
     }
 

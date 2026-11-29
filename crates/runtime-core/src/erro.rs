@@ -39,6 +39,13 @@ pub enum Codigo {
     AnimacaoQuadrosInvalido,
     AnimacaoFpsInvalido,
     PassoDtInvalido,
+    TempoSegundosInvalido,
+    TempoLimite,
+    TweenCampoInvalido,
+    TweenValorInvalido,
+    TweenDuracaoInvalida,
+    TweenCurvaInvalida,
+    TweenLimite,
 }
 
 impl Codigo {
@@ -80,6 +87,13 @@ impl Codigo {
             Codigo::AnimacaoQuadrosInvalido => "animacao_quadros_invalido",
             Codigo::AnimacaoFpsInvalido => "animacao_fps_invalido",
             Codigo::PassoDtInvalido => "passo_dt_invalido",
+            Codigo::TempoSegundosInvalido => "tempo_segundos_invalido",
+            Codigo::TempoLimite => "tempo_limite",
+            Codigo::TweenCampoInvalido => "tween_campo_invalido",
+            Codigo::TweenValorInvalido => "tween_valor_invalido",
+            Codigo::TweenDuracaoInvalida => "tween_duracao_invalida",
+            Codigo::TweenCurvaInvalida => "tween_curva_invalida",
+            Codigo::TweenLimite => "tween_limite",
         }
     }
 }
