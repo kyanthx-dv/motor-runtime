@@ -1,9 +1,11 @@
 //! Par de `motor/tests/bench-fisica.js`: mesma cena, mesmos passos, mesmo formato de saída (uma linha JSON por medida).
 //!   cargo run --release -p runtime-core --example bench_fisica -- [repeticoes=5]
+//! Só Rust (sem par em JS): `densa_<N>_<auto|bruta>` e `esparsa_<N>_<auto|bruta>` comparam a poda por grade espacial com a
+//! varredura de todos os pares (resultados idênticos; o teste `grade_da_fisica_e_identica_a_varredura_completa` garante).
 //! `equivalencia`/`divergencia` imprimem as posições finais para comparar com o JS; `fisica_<N>` mede 120 passos completos
 //! de `Cena::passo` (a cena é montada fora da medição; a primeira rodada é aquecimento e é descartada).
 
-use runtime_core::Cena;
+use runtime_core::{Cena, ModoGrade};
 use serde_json::Value;
 use std::time::Instant;
 
@@ -55,8 +57,9 @@ fn dados_cena(n: usize) -> Vec<Value> {
     v
 }
 
-fn montar(dados: &[Value]) -> Cena {
+fn montar(dados: &[Value], grade: ModoGrade) -> Cena {
     let mut c = Cena::nova();
+    c.fisica_grade = grade;
     c.estado = serde_json::from_str(r#"{"gravidade":{"x":0,"y":600}}"#).expect("estado");
     for d in dados {
         c.create(d).expect("create");
@@ -89,7 +92,7 @@ fn main() {
         ("equivalencia", 60usize, 300usize),
         ("divergencia", 300, 600),
     ] {
-        let mut c = montar(&dados_cena(n));
+        let mut c = montar(&dados_cena(n), ModoGrade::Auto);
         for _ in 0..passos {
             c.passo(DT, (800.0, 450.0)).expect("passo");
         }
@@ -103,7 +106,7 @@ fn main() {
         let dados = dados_cena(n);
         let mut t = Vec::new();
         for r in 0..=rep {
-            let mut c = montar(&dados);
+            let mut c = montar(&dados, ModoGrade::Auto);
             let a = Instant::now();
             for _ in 0..PASSOS {
                 c.passo(DT, (800.0, 450.0)).expect("passo");
@@ -121,4 +124,74 @@ fn main() {
             t[t.len() / 2]
         );
     }
+
+    // Grade espacial x varredura completa. Densa = a cena acima (monte no chão); esparsa = corpos espalhados num mundo grande.
+    let mediana = |mut t: Vec<f64>| {
+        t.sort_by(|a, b| a.total_cmp(b));
+        t[t.len() / 2]
+    };
+    for n in [300usize, 600] {
+        let dados = dados_cena(n);
+        for (nome, grade) in [("auto", ModoGrade::Auto), ("bruta", ModoGrade::Nunca)] {
+            let mut t = Vec::new();
+            for r in 0..=rep {
+                let mut c = montar(&dados, grade);
+                let a = Instant::now();
+                for _ in 0..PASSOS {
+                    c.passo(DT, (800.0, 450.0)).expect("passo");
+                }
+                if r > 0 {
+                    t.push(a.elapsed().as_secs_f64() * 1e3);
+                }
+                std::hint::black_box(&c);
+            }
+            println!(
+                r#"{{"motor":"rust","op":"densa_{n}_{nome}","n":{n},"passos":{PASSOS},"mediana_ms":{:.3}}}"#,
+                mediana(t)
+            );
+        }
+    }
+    for (n, lado) in [(600usize, 2000.0f64), (2000, 4000.0)] {
+        let dados = dados_esparsa(n, lado);
+        for (nome, grade) in [("auto", ModoGrade::Auto), ("bruta", ModoGrade::Nunca)] {
+            let mut t = Vec::new();
+            for r in 0..=rep {
+                let mut c = montar(&dados, grade);
+                c.estado = Value::Null;
+                let a = Instant::now();
+                for _ in 0..60 {
+                    c.passo(DT, (800.0, 450.0)).expect("passo");
+                }
+                if r > 0 {
+                    t.push(a.elapsed().as_secs_f64() * 1e3);
+                }
+                std::hint::black_box(&c);
+            }
+            println!(
+                r#"{{"motor":"rust","op":"esparsa_{n}_{nome}","n":{n},"passos":60,"mediana_ms":{:.3}}}"#,
+                mediana(t)
+            );
+        }
+    }
+}
+
+/// `n` corpos espalhados por um quadrado de `lado` x `lado`, sem gravidade, velocidades pequenas e determinísticas.
+fn dados_esparsa(n: usize, lado: f64) -> Vec<Value> {
+    (0..n)
+        .map(|i| {
+            let x = ((i * 7919) % 100003) as f64 / 100003.0 * lado;
+            let y = ((i * 104729) % 100019) as f64 / 100019.0 * lado;
+            let corpo = if i % 2 == 0 {
+                r#"{"raio":6,"massa":1}"#
+            } else {
+                r#"{"w":10,"h":12,"massa":2}"#
+            };
+            let t = format!(
+                r#"{{"nome":"c{i}","Transform":{{"x":{x},"y":{y}}},"Velocity":{{"vx":{},"vy":{}}},"Body":{corpo}}}"#,
+                (i % 7) as f64 * 3.0 - 9.0,
+                (i % 5) as f64 * 3.0 - 6.0
+            );
+            serde_json::from_str(&t).expect("corpo esparso")
+        })
+        .collect()
 }

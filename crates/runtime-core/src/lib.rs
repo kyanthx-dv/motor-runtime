@@ -19,5 +19,5 @@ mod tiles;
 mod validar;
 mod variaveis;
 
-pub use cena::{Cena, Entidade};
+pub use cena::{Cena, Entidade, ModoGrade};
 pub use erro::{Codigo, Erro};

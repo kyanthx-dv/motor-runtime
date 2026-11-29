@@ -3,14 +3,20 @@
 //! Roda sobre cópias locais dos corpos e devolve posição/velocidade no fim (mesma ordem de operações do JS).
 //! Não suportado (o JS daria NaN/erro): `raio`/`w`/`h`/`pontos` ausentes ou malformados.
 
-use crate::cena::Cena;
+use crate::cena::{Cena, ModoGrade};
+use crate::hash::FxHasher;
 use serde_json::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::BuildHasherDefault;
 
 const VEL_MAX: f64 = 1600.0;
 const REPOUSO: f64 = 25.0;
 const ITERACOES: usize = 3;
 const MAX_SUB: f64 = 32.0;
+/// Abaixo disso a varredura de todos os pares é mais barata que montar a grade.
+const MIN_GRADE: usize = 48;
+/// O modo `Auto` reavalia se a grade compensa a cada tantos passos de física.
+const REAVALIAR: u32 = 20;
 
 #[derive(Clone)]
 enum Forma {
@@ -19,21 +25,23 @@ enum Forma {
     Poli(Vec<(f64, f64)>),
 }
 
+/// Campos quentes (lidos em todo candidato) primeiro e juntos; os frios (texto, listas) por último.
+#[repr(C)]
 struct Corpo {
-    id: u64,
     x: f64,
     y: f64,
-    v: Option<(f64, f64)>,
-    tem_body: bool,
-    forma: Forma,
+    alc: f64,
     inv: f64,
-    elast: f64,
+    id: u64,
     sensor: bool,
+    tem_body: bool,
+    sem_grav: bool,
+    v: Option<(f64, f64)>,
+    elast: f64,
+    amort: f64,
+    forma: Forma,
     camada: String,
     colide: Option<Vec<String>>,
-    sem_grav: bool,
-    amort: f64,
-    alc: f64,
 }
 
 struct Mat {
@@ -396,13 +404,16 @@ fn dois_mut(v: &mut [Corpo], i: usize, k: usize) -> (&mut Corpo, &mut Corpo) {
     }
 }
 
-type Visto = HashSet<(&'static str, u64, u64)>;
+type Visto = HashSet<(&'static str, u64, u64), BuildHasherDefault<FxHasher>>;
 
 struct Mundo {
     corpos: Vec<Corpo>,
     moveis: Vec<usize>,
     solidos: Vec<usize>,
     g: (f64, f64),
+    modo: ModoGrade,
+    /// Decisão do modo `Auto` (None = ainda não decidida neste passo).
+    auto: Option<bool>,
 }
 
 impl Mundo {
@@ -441,10 +452,36 @@ impl Mundo {
         };
         let n = self.solidos.len();
         for _ in 0..ITERACOES {
+            let quer = match self.modo {
+                ModoGrade::Nunca => false,
+                ModoGrade::Sempre => n >= MIN_GRADE,
+                ModoGrade::Auto => n >= MIN_GRADE && self.auto != Some(false),
+            };
+            let mut grade = if quer {
+                Grade::nova(&self.corpos, &self.solidos, self.modo == ModoGrade::Auto)
+            } else {
+                None
+            };
+            if self.modo == ModoGrade::Auto && self.auto.is_none() && n >= MIN_GRADE {
+                self.auto = Some(grade.is_some());
+            }
             for i in 0..n {
-                for k in (i + 1)..n {
+                let mut cand: Vec<usize> = match &grade {
+                    Some(g) => g.candidatos(i, n),
+                    None => ((i + 1)..n).collect(),
+                };
+                let mut pos = 0;
+                while pos < cand.len() {
+                    let k = cand[pos];
+                    pos += 1;
                     let (ia, ib) = (self.solidos[i], self.solidos[k]);
                     let (a, b) = (&self.corpos[ia], &self.corpos[ib]);
+                    // Todos os filtros são puros (sem efeito colateral): a distância vem primeiro por ser a que mais poda
+                    // e a que lê menos memória.
+                    let lim = a.alc + b.alc;
+                    if (a.x - b.x).abs() > lim || (a.y - b.y).abs() > lim {
+                        continue;
+                    }
                     if a.inv == 0.0 && b.inv == 0.0 {
                         continue;
                     }
@@ -452,10 +489,6 @@ impl Mundo {
                         continue;
                     }
                     if !colidem(a, b) {
-                        continue;
-                    }
-                    let lim = a.alc + b.alc;
-                    if (a.x - b.x).abs() > lim || (a.y - b.y).abs() > lim {
                         continue;
                     }
                     let Some(m) = testar(a, b) else { continue };
@@ -473,9 +506,154 @@ impl Mundo {
                     resolver(a, b, &m);
                     avisar("colisao", ida, idb);
                     avisar("colisao", idb, ida);
+                    if let Some(g) = grade.as_mut() {
+                        let i_ficou_sujo = g.mover(i, &self.corpos[ia]);
+                        g.mover(k, &self.corpos[ib]);
+                        if i_ficou_sujo {
+                            // `i` andou além da margem: os pares que faltam dele precisam olhar todos os corpos seguintes.
+                            cand = ((k + 1)..n).collect();
+                            pos = 0;
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/// Grade uniforme só para podar pares (broadphase). Dá EXATAMENTE os mesmos resultados da varredura de todos os pares,
+/// porque os candidatos saem na mesma ordem (i, k crescentes) e nenhum par que passaria no teste de alcance é perdido:
+/// - corpos grandes (alcance > 3x a mediana) não entram na grade e são candidatos de todos;
+/// - os demais entram na célula de onde estavam no começo da iteração; a célula tem 2.5x o maior alcance pequeno, o que
+///   cobre alcance + 2 margens, onde a margem é 0.25x o maior alcance pequeno;
+/// - corpo que se mexeu mais que a margem desde que a grade foi montada vira "sujo" e é candidato de todos.
+struct Grade {
+    cs: f64,
+    margem: f64,
+    x0: Vec<f64>,
+    y0: Vec<f64>,
+    celulas: HashMap<(i64, i64), Vec<usize>, BuildHasherDefault<FxHasher>>,
+    grande: Vec<bool>,
+    grandes: Vec<usize>,
+    sujo: Vec<bool>,
+    sujos: BTreeSet<usize>,
+}
+
+fn celula_de(cs: f64, x: f64, y: f64) -> (i64, i64) {
+    ((x / cs).floor() as i64, (y / cs).floor() as i64)
+}
+
+impl Grade {
+    /// `so_se_vale`: devolve `None` (varredura completa) quando a cena é densa demais para a grade compensar.
+    fn nova(corpos: &[Corpo], solidos: &[usize], so_se_vale: bool) -> Option<Grade> {
+        let mut alc: Vec<f64> = solidos.iter().map(|&i| corpos[i].alc).collect();
+        if alc.iter().any(|a| a.is_nan()) {
+            // alcance inválido: o teste de alcance do JS não poda nada, então não podamos também
+            return None;
+        }
+        alc.sort_by(|a, b| a.total_cmp(b));
+        let limite = alc[alc.len() / 2] * 3.0;
+        let grande: Vec<bool> = solidos.iter().map(|&i| corpos[i].alc > limite).collect();
+        let max_pequeno = solidos
+            .iter()
+            .zip(&grande)
+            .filter(|(_, g)| !**g)
+            .map(|(&i, _)| corpos[i].alc)
+            .fold(0.0f64, f64::max);
+        let margem = max_pequeno * 0.25;
+        let cs = max_pequeno * 2.0 + margem * 2.0;
+        if !(cs.is_finite() && cs > 0.0) {
+            return None;
+        }
+        let n = solidos.len();
+        let mut g = Grade {
+            cs,
+            margem,
+            x0: Vec::with_capacity(n),
+            y0: Vec::with_capacity(n),
+            celulas: HashMap::default(),
+            grande,
+            grandes: Vec::new(),
+            sujo: vec![false; n],
+            sujos: BTreeSet::new(),
+        };
+        for (j, &i) in solidos.iter().enumerate() {
+            let c = &corpos[i];
+            g.x0.push(c.x);
+            g.y0.push(c.y);
+            if g.grande[j] {
+                g.grandes.push(j);
+            } else if c.x.is_finite() && c.y.is_finite() {
+                g.celulas
+                    .entry(celula_de(cs, c.x, c.y))
+                    .or_default()
+                    .push(j);
+            } else {
+                g.sujo[j] = true;
+                g.sujos.insert(j);
+            }
+        }
+        if so_se_vale && !g.compensa(n) {
+            return None;
+        }
+        Some(g)
+    }
+
+    /// A grade só paga a montagem se cada corpo tiver poucos vizinhos: em média menos de 5% dos corpos
+    /// (medido: monte denso perde para a varredura simples mesmo com 15% de vizinhos; corpos espalhados ganham 2x a 5x ou mais).
+    fn compensa(&self, n: usize) -> bool {
+        let mut soma = 0usize;
+        let mut pequenos = 0usize;
+        for (&(cx, cy), lista) in &self.celulas {
+            let mut vizinhos = 0;
+            for dy in -1..=1 {
+                for dx in -1..=1 {
+                    vizinhos += self.celulas.get(&(cx + dx, cy + dy)).map_or(0, Vec::len);
+                }
+            }
+            soma += vizinhos * lista.len();
+            pequenos += lista.len();
+        }
+        if pequenos == 0 {
+            return false;
+        }
+        let media = soma as f64 / pequenos as f64 + self.grandes.len() as f64;
+        media < n as f64 * 0.05
+    }
+
+    /// Índices `k > i` que podem passar no teste de alcance com `i`, em ordem crescente.
+    fn candidatos(&self, i: usize, n: usize) -> Vec<usize> {
+        if self.grande[i] || self.sujo[i] {
+            return ((i + 1)..n).collect();
+        }
+        let (cx, cy) = celula_de(self.cs, self.x0[i], self.y0[i]);
+        let mut v: Vec<usize> = Vec::new();
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                if let Some(l) = self.celulas.get(&(cx + dx, cy + dy)) {
+                    v.extend(l.iter().copied().filter(|&k| k > i));
+                }
+            }
+        }
+        v.extend(self.grandes.iter().copied().filter(|&k| k > i));
+        v.extend(self.sujos.range((i + 1)..).copied());
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// Avisa que o corpo `j` foi movido. Devolve `true` se ele acabou de ficar "sujo".
+    fn mover(&mut self, j: usize, c: &Corpo) -> bool {
+        if self.sujo[j] {
+            return false;
+        }
+        let d = (c.x - self.x0[j]).abs().max((c.y - self.y0[j]).abs());
+        if d > self.margem || d.is_nan() {
+            self.sujo[j] = true;
+            self.sujos.insert(j);
+            return true;
+        }
+        false
     }
 }
 
@@ -529,8 +707,15 @@ impl Cena {
             moveis,
             solidos,
             g: gv,
+            modo: self.fisica_grade,
+            // A decisão do modo Auto vale por REAVALIAR passos; antes disso reaproveita a anterior.
+            auto: if self.grade_cache.0 > 0 {
+                Some(self.grade_cache.1)
+            } else {
+                None
+            },
         };
-        let mut visto = Visto::new();
+        let mut visto = Visto::default();
         let mut eventos = Vec::new();
         for _ in 0..(n as usize) {
             mundo.subpasso(dt / n, &mut visto, &mut eventos);
@@ -544,6 +729,13 @@ impl Cena {
             }
         }
         self.eventos.extend(eventos);
+        if let Some(decisao) = mundo.auto {
+            self.grade_cache = if self.grade_cache.0 > 0 {
+                (self.grade_cache.0 - 1, decisao)
+            } else {
+                (REAVALIAR, decisao)
+            };
+        }
     }
 
     fn corpo_de(&self, id: u64) -> Option<Corpo> {

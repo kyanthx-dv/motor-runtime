@@ -112,3 +112,16 @@ Mesma cena nos dois lados (paredes, rampa poligonal, zona sensor e N bolas/caixa
 | 600 | 2157,2 | 542,0 | 4,0× |
 
 Com 300 corpos e 600 passos as posições divergem (23,9 px nesta rodada): colisões em cadeia amplificam diferenças de arredondamento (`hypot`) entre as linguagens. É informativo, não critério. Runner compartilhado é ruidoso: vale a ordem de grandeza (cerca de 4×). WebAssembly e aparelho real não estão nesta tabela. O custo é quadrático nos dois lados (todos os pares); a grade espacial é o próximo passo e será comparada com esta linha de base.
+
+### Grade espacial na física (CI, só Rust: modo automático × varredura de todos os pares)
+
+A grade só poda pares; o resultado é idêntico ao da varredura completa (teste bit a bit em cenas aleatórias). Medido no CI (mediana de 5):
+
+| cena | corpos | varredura completa (ms) | automático (ms) | ganho |
+|---|---:|---:|---:|---:|
+| densa (120 passos) | 300 | 157,9 | 156,9 | 1,0× |
+| densa (120 passos) | 600 | 640,6 | 650,6 | 1,0× |
+| esparsa (60 passos) | 600 | 100,0 | 29,3 | 3,4× |
+| esparsa (60 passos) | 2000 | 959,5 | 102,5 | 9,4× |
+
+A grade **não ajuda** num monte denso de corpos (a cena do benchmark acima), onde quase todo corpo tem muitos vizinhos; numa primeira versão ela até deixava essa cena cerca de 20% mais lenta, por isso o modo `Auto` só a liga quando a vizinhança média é pequena (menos de 5% dos corpos) e reavalia a cada 20 passos. Com corpos espalhados o ganho é grande e cresce com o número de corpos. "Esparsa" = corpos num quadrado grande sem gravidade; "densa" = a cena do monte no chão. Números de runner compartilhado variam entre execuções (em desenvolvimento local deu 2,8× e 4,2× nas cenas esparsas).

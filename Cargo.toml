@@ -6,3 +6,7 @@ members = ["crates/runtime-core"]
 version = "0.0.1"
 edition = "2021"
 publish = false
+
+# Testes comparam simulações longas (grade x varredura completa): sem otimização ficariam lentos no CI.
+[profile.test]
+opt-level = 2
