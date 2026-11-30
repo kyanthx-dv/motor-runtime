@@ -27,6 +27,8 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Testes (inclui os vetores dourados)
         run: cargo test --locked --workspace
+      - name: Convidado (limite rígido, protótipo)
+        run: node examples/convidado/teste.mjs
       - name: Build WebAssembly
         run: cargo build --locked -p runtime-core --target wasm32-unknown-unknown --release
 
