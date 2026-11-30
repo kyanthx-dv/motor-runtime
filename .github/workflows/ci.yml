@@ -30,7 +30,9 @@ jobs:
       - name: Convidado (limite rígido, protótipo)
         run: node examples/convidado/teste.mjs
       - name: Build WebAssembly
-        run: cargo build --locked -p runtime-core --target wasm32-unknown-unknown --release
+        run: cargo build --locked -p runtime-core -p runtime-wasm --target wasm32-unknown-unknown --release
+      - name: Ponte WebAssembly (módulo real, isolamento por cópias e lote atômico)
+        run: node crates/runtime-wasm/tests/ponte.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm
 
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.

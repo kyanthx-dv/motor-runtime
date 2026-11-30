@@ -1,0 +1,13 @@
+[package]
+name = "runtime-wasm"
+description = "Ponte WebAssembly do runtime: a página fala com o núcleo só por cópias em memória linear."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+runtime-core = { path = "../runtime-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
