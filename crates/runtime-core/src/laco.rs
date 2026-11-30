@@ -14,6 +14,7 @@ pub(crate) struct Laco {
     pub(crate) max_delta: f64,
     pub(crate) max_passos: u32,
     pub(crate) perdido: f64,
+    pub(crate) pendentes: u32,
 }
 
 impl Default for Laco {
@@ -23,6 +24,7 @@ impl Default for Laco {
             max_delta: 0.25,
             max_passos: 5,
             perdido: 0.0,
+            pendentes: 0,
         }
     }
 }
@@ -55,8 +57,10 @@ impl Cena {
         self.laco.perdido
     }
 
-    /// Um quadro: acumula `delta` (limitado a `max_delta`) e roda os passos fixos que couberem.
-    pub fn avancar(&mut self, delta: f64, tela: (f64, f64)) -> Result<Avanco, Erro> {
+    /// Começa um quadro: acumula `delta` (cortado em `max_delta`), decide quantos passos fixos cabem (no máximo
+    /// `max_passos`; o excedente vira `tempo_perdido`) e devolve esse número. Os passos são executados depois,
+    /// um a um, com `passo_pendente` — o hospedeiro pode rodar os scripts entre eles (cadência por passo, como no JS).
+    pub fn preparar_quadro(&mut self, delta: f64) -> Result<u32, Erro> {
         if !(delta.is_finite() && delta >= 0.0) {
             return Err(Erro::novo(
                 Codigo::PassoDtInvalido,
@@ -73,7 +77,6 @@ impl Cena {
         self.laco.acum += delta;
         let mut n = 0;
         while self.laco.acum >= DT && n < self.laco.max_passos {
-            self.passo(DT, tela)?;
             self.laco.acum -= DT;
             n += 1;
         }
@@ -81,9 +84,32 @@ impl Cena {
             self.laco.perdido += self.laco.acum;
             self.laco.acum = 0.0;
         }
+        self.laco.pendentes = n;
+        Ok(n)
+    }
+
+    /// Roda um dos passos decididos por `preparar_quadro`. Devolve `false` quando não há mais nenhum.
+    pub fn passo_pendente(&mut self, tela: (f64, f64)) -> Result<bool, Erro> {
+        if self.laco.pendentes == 0 {
+            return Ok(false);
+        }
+        self.laco.pendentes -= 1;
+        self.passo(DT, tela)?;
+        Ok(true)
+    }
+
+    /// Fração do passo que sobrou no acumulador (0 a 1), para interpolar o desenho.
+    pub fn fracao(&self) -> f64 {
+        self.laco.acum / DT
+    }
+
+    /// Um quadro inteiro de uma vez (cadência por quadro, sem scripts entre os passos).
+    pub fn avancar(&mut self, delta: f64, tela: (f64, f64)) -> Result<Avanco, Erro> {
+        let passos = self.preparar_quadro(delta)?;
+        while self.passo_pendente(tela)? {}
         Ok(Avanco {
-            passos: n,
-            fracao: self.laco.acum / DT,
+            passos,
+            fracao: self.fracao(),
         })
     }
 }
