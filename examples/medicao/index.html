@@ -19,7 +19,7 @@ pre{background:var(--card);border:1px solid var(--line);border-radius:8px;paddin
 </style>
 <main>
 <h1>Medição de mensagens</h1>
-<p>Mede, neste aparelho e neste navegador, quanto custa mandar eventos a um convidado em um Worker e receber comandos de volta: nº de mensagens, bytes e latência. Cada teste faz 600 amostras (10 s de jogo a 60 quadros por segundo). Deixe a tela ligada e não troque de aba até terminar.</p>
+<p>Mede, neste aparelho e neste navegador, quanto custa mandar eventos a um convidado em um Worker e receber comandos de volta: nº de mensagens, bytes e latência. Os 6 primeiros testes rodam em sequência rápida (cerca de 1 s cada); os 2 últimos (60 Hz) rodam no ritmo real de 600 quadros (10 s cada) e medem também as quebras de fluidez. Deixe a tela ligada e não troque de aba até terminar.</p>
 <p><button id="go">Medir</button><button id="cp" disabled>Copiar resultado</button></p>
 <div class="t"><table id="tb"><thead><tr><th>Modo</th><th>Carga</th><th>Msgs</th><th>Bytes</th><th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>Máx ms</th><th>Total ms</th></tr></thead><tbody></tbody></table></div>
 <pre id="out">Aguardando.</pre>
@@ -54,17 +54,37 @@ async function medir(modo,qtdEventos){
   const total=performance.now()-t0;w.terminate();
   return {modo,qtdEventos,msgs,bytes,p50:pct(lat,.5),p95:pct(lat,.95),p99:pct(lat,.99),max:Math.max(...lat),total,maxAq};
 }
+// Teste no ritmo real: 600 quadros pelo requestAnimationFrame, cada um com 5 idas e voltas (um quadro de jogo).
+// Mede o trabalho do quadro e o intervalo entre quadros (quebras de fluidez). Dura cerca de 10 s por caso.
+async function ritmo(qtdEventos){
+  const w=new Worker(URL.createObjectURL(new Blob([codigoWorker],{type:'text/javascript'})));
+  await ida(w,[]);
+  const frame=()=>new Promise(r=>requestAnimationFrame(r));
+  for(let i=0;i<30;i++)await frame(); // aquecimento
+  const trab=[],delta=[];let msgs=0,bytes=0,prev=await frame();const t0=performance.now();
+  for(let i=0;i<N;i++){
+    const agora=await frame();delta.push(agora-prev);prev=agora;
+    const a=performance.now();
+    for(let k=0;k<PASSOS;k++){const m=lote(qtdEventos);bytes+=JSON.stringify(m).length+60;await ida(w,m);msgs+=2}
+    const ms=performance.now()-a;trab.push(ms);
+    if(ms>20||delta[delta.length-1]>25)picos.push({modo:'ritmo',qtdEventos,i,ms:Math.round(ms),seg:Math.round((a-t0)/100)/10,longtask:'intervalo '+Math.round(delta[delta.length-1])+' ms'});
+  }
+  w.terminate();
+  const acima=(v)=>delta.filter(d=>d>v).length;
+  return {modo:'ritmo',qtdEventos,msgs,bytes,p50:pct(trab,.5),p95:pct(trab,.95),p99:pct(trab,.99),max:Math.max(...trab),total:performance.now()-t0,maxAq:0,
+    d50:pct(delta,.5),d95:pct(delta,.95),dmax:Math.max(...delta),d20:acima(20),d25:acima(25),d33:acima(33)};
+}
 const f=(x,d=2)=>x.toFixed(d);
 let linhas=[];
 document.getElementById('go').onclick=async function(){
   this.disabled=true;linhas=[];const tb=document.querySelector('#tb tbody');tb.innerHTML='';
   const out=document.getElementById('out');
-  const casos=[['passo',2],['passo',20],['seq5',2],['seq5',20],['quadro',2],['quadro',20]];picos.length=0;
+  const casos=[['passo',2],['passo',20],['seq5',2],['seq5',20],['quadro',2],['quadro',20],['ritmo',2],['ritmo',20]];picos.length=0;
   for(const [modo,q] of casos){
     out.textContent='Medindo: '+modo+' com '+q+' eventos...';
-    const r=await medir(modo,q);linhas.push(r);
+    const r=modo==='ritmo'?await ritmo(q):await medir(modo,q);linhas.push(r);
     const por=modo==='quadro'?q*PASSOS:q;
-    tb.insertAdjacentHTML('beforeend',`<tr><td>${modo==='seq5'?'5 passos seguidos':modo}</td><td>${por} ev</td><td>${r.msgs}</td><td>${r.bytes}</td><td>${f(r.p50)}</td><td>${f(r.p95)}</td><td>${f(r.p99)}</td><td>${f(r.max)}</td><td>${f(r.total,0)}</td></tr>`);
+    tb.insertAdjacentHTML('beforeend',`<tr><td>${modo==='seq5'?'5 passos seguidos':modo==='ritmo'?'60 Hz (rAF)':modo}</td><td>${por} ev</td><td>${r.msgs}</td><td>${r.bytes}</td><td>${f(r.p50)}</td><td>${f(r.p95)}</td><td>${f(r.p99)}</td><td>${f(r.max)}</td><td>${f(r.total,0)}</td></tr>`);
   }
   out.textContent=resumo();
   document.getElementById('cp').disabled=false;this.disabled=false;
@@ -72,10 +92,10 @@ document.getElementById('go').onclick=async function(){
 function resumo(){
   const ua=navigator.userAgent,hc=navigator.hardwareConcurrency;
   let s='Medição de mensagens ('+N+' amostras por teste)\nAparelho: '+ua+' | núcleos: '+hc+'\n';
-  const nome={passo:'por passo (1 ida e volta)',seq5:'quadro de 5 passos (5 idas e voltas seguidas, medido junto)',quadro:'por quadro (1 mensagem com os 5 passos)'};
-  for(const l of linhas){s+=nome[l.modo]+', '+l.qtdEventos+' ev por passo: msgs '+l.msgs+', bytes '+l.bytes+', p50 '+f(l.p50)+' p95 '+f(l.p95)+' p99 '+f(l.p99)+' max '+f(l.max)+' ms (aquecimento max '+f(l.maxAq)+' ms)\n'}
+  const nome={ritmo:'quadro de 5 passos no ritmo de 60 Hz (requestAnimationFrame)',passo:'por passo (1 ida e volta)',seq5:'quadro de 5 passos (5 idas e voltas seguidas, medido junto)',quadro:'por quadro (1 mensagem com os 5 passos)'};
+  for(const l of linhas){s+=nome[l.modo]+', '+l.qtdEventos+' ev por passo: msgs '+l.msgs+', bytes '+l.bytes+', p50 '+f(l.p50)+' p95 '+f(l.p95)+' p99 '+f(l.p99)+' max '+f(l.max)+(l.modo==='ritmo'?' ms\n    intervalo entre quadros: p50 '+f(l.d50)+' p95 '+f(l.d95)+' max '+f(l.dmax)+' ms; quadros >20 ms: '+l.d20+', >25 ms: '+l.d25+', >33 ms (quadro perdido): '+l.d33+' de '+N:' ms (aquecimento max '+f(l.maxAq)+' ms)')+'\n'}
   s+='Picos acima de 20 ms: '+(picos.length?'\n'+picos.map(p=>'  '+p.modo+' '+p.qtdEventos+'ev amostra '+p.i+' (a '+p.seg+' s do início do teste) '+p.ms+' ms; tarefa longa na página: '+p.longtask).join('\n'):'nenhum')+'\n';
-  s+='Tarefas longas (>50 ms) vistas pela página: '+longtasks.length+(longtasks.length?' (maior '+Math.round(Math.max(...longtasks.map(l=>l[1])))+' ms)':'')+'\n';
+  s+='Tarefas longas (>=50 ms; pausas menores NÃO aparecem aqui) vistas pela página: '+longtasks.length+(longtasks.length?' (maior '+Math.round(Math.max(...longtasks.map(l=>l[1])))+' ms)':'')+'\n';
   s+='Referência: quadro a 60 fps = 16,7 ms';
   return s;
 }
