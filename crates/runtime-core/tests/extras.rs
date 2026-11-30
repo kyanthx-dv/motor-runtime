@@ -420,3 +420,25 @@ fn laco_fixo_segue_a_politica_do_engine_js() {
     assert!(c.avancar(-1.0, tela).is_err());
     assert!(c.definir_laco(0.0, 5).is_err());
 }
+
+#[test]
+fn laco_por_passo_equivale_ao_quadro_inteiro() {
+    use runtime_core::laco::DT;
+    use runtime_core::Cena;
+    let tela = (800.0, 450.0);
+    let (mut a, mut b) = (Cena::nova(), Cena::nova());
+    for delta in [0.004, 0.02, 0.05, 0.3, 0.0, 0.017, 0.2] {
+        let r = a.avancar(delta, tela).unwrap();
+        let n = b.preparar_quadro(delta).unwrap();
+        let mut rodou = 0;
+        while b.passo_pendente(tela).unwrap() {
+            rodou += 1;
+        }
+        assert_eq!((r.passos, rodou), (n, n));
+        assert_eq!(a.passos, b.passos);
+        assert!((r.fracao - b.fracao()).abs() < 1e-15);
+        assert!((a.tempo_perdido() - b.tempo_perdido()).abs() < 1e-15);
+    }
+    assert!(!b.passo_pendente(tela).unwrap());
+    assert!(a.passos > 0 && DT > 0.0);
+}

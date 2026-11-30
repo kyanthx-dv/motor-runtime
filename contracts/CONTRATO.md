@@ -104,3 +104,5 @@ Divergência assumida: tween só age em campo numérico de entidade; `Transform.
 ## Lote 8: loop de passo fixo
 
 `Cena::avancar(delta, tela)` é o quadro do hospedeiro: soma `delta` (cortado em `max_delta`, padrão 0,25 s), roda até `max_passos` (padrão 5) passos de `DT = 1/60` e descarta o excedente em `tempo_perdido()`; devolve `{ passos, fracao }` (sobra do acumulador / DT, para interpolar o desenho). Mesma política do `Engine` JS (`acum`, `maxDelta`, `maxPassos`, `tempoPerdido`). `delta` inválido (NaN, infinito, negativo) devolve `passo_dt_invalido`. Testado em `extras.rs`; não entra nos vetores porque o relógio é do hospedeiro.
+
+Cadência por passo (padrão para scripts, igual ao JS): `preparar_quadro(delta)` decide quantos passos cabem e devolve o número; o hospedeiro chama `passo_pendente(tela)` uma vez por passo e roda os scripts (em lote) entre eles; `fracao()` dá a interpolação. `avancar` = `preparar_quadro` + todos os passos de uma vez (opção por quadro, semântica diferente: scripts só depois dos passos). Teste de equivalência entre os dois caminhos em `extras.rs`.
