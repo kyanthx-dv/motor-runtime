@@ -442,3 +442,151 @@ fn laco_por_passo_equivale_ao_quadro_inteiro() {
     assert!(!b.passo_pendente(tela).unwrap());
     assert!(a.passos > 0 && DT > 0.0);
 }
+
+mod comandos {
+    use runtime_core::comandos::MAX_COMANDOS;
+    use runtime_core::Cena;
+    use serde_json::Value;
+
+    fn j(s: &str) -> Value {
+        serde_json::from_str::<Value>(s).unwrap()
+    }
+
+    fn cena() -> Cena {
+        let mut c = Cena::nova();
+        c.create(&j(
+            r#"{"nome":"a","Transform":{"x":1.0,"y":2.0},"Velocity":{"vx":0.0,"vy":0.0}}"#,
+        ))
+        .unwrap();
+        c
+    }
+    fn codigo(c: &mut Cena, lote: Value) -> String {
+        c.aplicar_comandos(&lote)
+            .unwrap_err()
+            .codigo
+            .como_str()
+            .to_string()
+    }
+
+    #[test]
+    fn lote_valido_aplica_tudo_e_devolve_ids_criados() {
+        let mut c = cena();
+        let ids = c
+            .aplicar_comandos(&j(r#"[
+                {"op":"definir","id":1,"comp":"Transform","campo":"x","valor":10.5},
+                {"op":"criar","dados":{"nome":"b","Transform":{"x":0.0,"y":0.0}}},
+                {"op":"depois","seg":0.0,"token":7},
+                {"op":"tween","id":1,"comp":"Velocity","campo":"vx","valor":5.0,"dur":0.0,"fim":8},
+                {"op":"emitir","nome":"ola","dados":{"n":1}},
+                {"op":"destruir","id":1}
+            ]"#))
+            .unwrap();
+        assert_eq!(ids.len(), 1);
+        assert_eq!(c.numero(1, "Transform", "x"), Some(10.5));
+        assert_eq!(c.numero(1, "Velocity", "vx"), Some(5.0));
+        let ev = c.eventos_pendentes();
+        assert_eq!(ev.len(), 1);
+        assert_eq!(ev[0].0, "ola");
+    }
+
+    #[test]
+    fn um_comando_ruim_recusa_o_lote_inteiro() {
+        let mut c = cena();
+        let r = c.aplicar_comandos(&j(r#"[
+            {"op":"definir","id":1,"comp":"Transform","campo":"x","valor":99.0},
+            {"op":"criar","dados":{"nome":"b"}},
+            {"op":"definir","id":1,"comp":"Transform","campo":"nada","valor":1.0}
+        ]"#));
+        let e = r.unwrap_err();
+        assert_eq!(e.codigo.como_str(), "comando_invalido");
+        assert!(e.detalhe.starts_with("comando 2:"));
+        // nada mudou: x continua 1, nenhuma entidade nova
+        assert_eq!(c.numero(1, "Transform", "x"), Some(1.0));
+        assert!(c.find_all("b").is_empty());
+        assert!(c.eventos_pendentes().is_empty());
+    }
+
+    #[test]
+    fn validacoes_e_codigos_estaveis() {
+        let mut c = cena();
+        assert_eq!(codigo(&mut c, j(r#"{"op":"definir"}"#)), "lote_invalido");
+        assert_eq!(codigo(&mut c, j(r#"[1]"#)), "comando_invalido");
+        assert_eq!(
+            codigo(&mut c, j(r#"[{"op":"voar"}]"#)),
+            "comando_desconhecido"
+        );
+        assert_eq!(
+            codigo(
+                &mut c,
+                j(r#"[{"op":"definir","id":1,"comp":"Transform","campo":"x","valor":null}]"#)
+            ),
+            "comando_invalido"
+        );
+        assert_eq!(
+            codigo(
+                &mut c,
+                j(r#"[{"op":"definir","id":1,"comp":"Transform","campo":"escala","valor":2.0}]"#)
+            ),
+            "comando_invalido"
+        );
+        assert_eq!(
+            codigo(&mut c, j(r#"[{"op":"destruir","id":42}]"#)),
+            "comando_invalido"
+        );
+        assert_eq!(
+            codigo(
+                &mut c,
+                j(r#"[{"op":"criar","dados":{"Transform":{"x":"a"}}}]"#)
+            ),
+            "transform_invalido"
+        );
+        assert_eq!(
+            codigo(&mut c, j(r#"[{"op":"criar","dados":{"id":1}}]"#)),
+            "id_duplicado"
+        );
+        assert_eq!(
+            codigo(
+                &mut c,
+                j(r#"[{"op":"criar","dados":{"id":9}},{"op":"criar","dados":{"id":9}}]"#)
+            ),
+            "id_duplicado"
+        );
+        assert_eq!(
+            codigo(&mut c, j(r#"[{"op":"depois","seg":-1.0,"token":1}]"#)),
+            "tempo_segundos_invalido"
+        );
+        assert_eq!(
+            codigo(
+                &mut c,
+                j(
+                    r#"[{"op":"tween","id":1,"comp":"Transform","campo":"x","valor":1.0,"dur":1.0,"curva":"zzz"}]"#
+                )
+            ),
+            "tween_curva_invalida"
+        );
+        assert_eq!(
+            codigo(&mut c, j(r#"[{"op":"emitir","nome":""}]"#)),
+            "comando_invalido"
+        );
+        let grande: Vec<Value> = (0..=MAX_COMANDOS)
+            .map(|_| j(r#"{"op":"emitir","nome":"x"}"#))
+            .collect();
+        assert_eq!(codigo(&mut c, Value::Array(grande)), "lote_invalido");
+    }
+
+    #[test]
+    fn limite_de_temporizadores_conta_o_lote_inteiro() {
+        let mut c = cena();
+        for i in 0..4999 {
+            c.depois(1.0, i).unwrap();
+        }
+        let r = c.aplicar_comandos(&j(r#"[
+            {"op":"depois","seg":1.0,"token":1},
+            {"op":"depois","seg":1.0,"token":2}
+        ]"#));
+        assert_eq!(r.unwrap_err().codigo.como_str(), "tempo_limite");
+        // o primeiro do lote não ficou aplicado
+        c.depois(1.0, 3).unwrap();
+        assert!(c.depois(1.0, 4).is_err());
+    }
+}

@@ -46,6 +46,9 @@ pub enum Codigo {
     TweenDuracaoInvalida,
     TweenCurvaInvalida,
     TweenLimite,
+    LoteInvalido,
+    ComandoInvalido,
+    ComandoDesconhecido,
 }
 
 impl Codigo {
@@ -94,6 +97,9 @@ impl Codigo {
             Codigo::TweenDuracaoInvalida => "tween_duracao_invalida",
             Codigo::TweenCurvaInvalida => "tween_curva_invalida",
             Codigo::TweenLimite => "tween_limite",
+            Codigo::LoteInvalido => "lote_invalido",
+            Codigo::ComandoInvalido => "comando_invalido",
+            Codigo::ComandoDesconhecido => "comando_desconhecido",
         }
     }
 }

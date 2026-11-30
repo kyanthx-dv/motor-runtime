@@ -8,6 +8,7 @@ mod animacao;
 mod camera;
 mod caminho;
 pub mod cena;
+pub mod comandos;
 pub mod erro;
 mod fisica;
 mod hash;

@@ -30,7 +30,7 @@ pub(crate) struct Tween {
 }
 
 #[derive(Debug, Clone, Copy)]
-enum Curva {
+pub(crate) enum Curva {
     Linear,
     Entrada,
     Saida,
@@ -76,12 +76,7 @@ impl Cena {
 
     /// `ctx.depois(seg, fn)`: daqui a `seg` segundos de jogo emite `tempo { token }`.
     pub fn depois(&mut self, seg: f64, token: u64) -> Result<(), Erro> {
-        if !(seg.is_finite() && seg >= 0.0) {
-            return Err(erro(
-                Codigo::TempoSegundosInvalido,
-                "depois(segundos, fn): segundos precisa ser um número finito >= 0".into(),
-            ));
-        }
+        Self::validar_depois(seg)?;
         if self.tempo_estado.agenda.len() >= MAX {
             return Err(erro(
                 Codigo::TempoLimite,
@@ -92,19 +87,16 @@ impl Cena {
         Ok(())
     }
 
-    /// `ctx.tween(alvo, campo, valor, dur, curva, fim)` com alvo = campo numérico de uma entidade.
-    /// Um tween novo no mesmo campo substitui o antigo (o `fim` antigo nunca dispara).
-    #[allow(clippy::too_many_arguments)]
-    pub fn tween(
-        &mut self,
+    /// Valida os argumentos de um tween sem alterar nada. Devolve o valor atual e a curva.
+    pub(crate) fn validar_tween(
+        &self,
         id: u64,
         comp: &str,
         campo: &str,
         valor: f64,
         dur: f64,
         curva: &str,
-        fim: Option<u64>,
-    ) -> Result<(), Erro> {
+    ) -> Result<(f64, Curva), Erro> {
         let Some(de) = self.numero(id, comp, campo) else {
             return Err(erro(
                 Codigo::TweenCampoInvalido,
@@ -135,6 +127,41 @@ impl Cena {
                 format!("tween: curva desconhecida \"{curva}\""),
             ));
         };
+        Ok((de, curva))
+    }
+
+    pub(crate) fn validar_depois(seg: f64) -> Result<(), Erro> {
+        if !(seg.is_finite() && seg >= 0.0) {
+            return Err(erro(
+                Codigo::TempoSegundosInvalido,
+                "depois(segundos, fn): segundos precisa ser um número finito >= 0".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Quantos temporizadores e animações ainda cabem.
+    pub(crate) fn folga_tempo(&self) -> (usize, usize) {
+        (
+            MAX.saturating_sub(self.tempo_estado.agenda.len()),
+            MAX.saturating_sub(self.tempo_estado.tweens.len()),
+        )
+    }
+
+    /// `ctx.tween(alvo, campo, valor, dur, curva, fim)` com alvo = campo numérico de uma entidade.
+    /// Um tween novo no mesmo campo substitui o antigo (o `fim` antigo nunca dispara).
+    #[allow(clippy::too_many_arguments)]
+    pub fn tween(
+        &mut self,
+        id: u64,
+        comp: &str,
+        campo: &str,
+        valor: f64,
+        dur: f64,
+        curva: &str,
+        fim: Option<u64>,
+    ) -> Result<(), Erro> {
+        let (de, curva) = self.validar_tween(id, comp, campo, valor, dur, curva)?;
         self.tempo_estado
             .tweens
             .retain(|t| !(t.id == id && t.comp == comp && t.campo == campo));
