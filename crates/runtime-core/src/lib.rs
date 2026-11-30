@@ -13,6 +13,7 @@ mod fisica;
 mod hash;
 mod hierarquia;
 mod listas;
+pub mod laco;
 mod passo;
 pub mod quadro;
 pub mod serializador;

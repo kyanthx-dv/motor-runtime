@@ -384,3 +384,39 @@ fn quadro_posicoes_plano_e_ordenado() {
     c.quadro_posicoes(&mut buf);
     assert_eq!(buf, vec![2.0, 3.0, 4.5]);
 }
+
+#[test]
+fn laco_fixo_segue_a_politica_do_engine_js() {
+    use runtime_core::laco::{Avanco, DT};
+    use runtime_core::Cena;
+    let tela = (800.0, 450.0);
+    let mut c = Cena::nova();
+    // 1/120 s: nenhum passo; o seguinte completa um.
+    let a = c.avancar(DT / 2.0, tela).unwrap();
+    assert_eq!(a.passos, 0);
+    assert!((a.fracao - 0.5).abs() < 1e-12);
+    let a = c.avancar(DT / 2.0, tela).unwrap();
+    assert_eq!(a.passos, 1);
+    // 3 passos de uma vez.
+    let a = c.avancar(DT * 3.0 + 1e-6, tela).unwrap();
+    assert_eq!(a.passos, 3);
+    assert_eq!(c.passos, 4);
+    // 10 passos de atraso (0,1667 s): roda 5 e descarta o resto.
+    let a = c.avancar(DT * 10.0, tela).unwrap();
+    assert_eq!(
+        a,
+        Avanco {
+            passos: 5,
+            fracao: 0.0
+        }
+    );
+    assert!((c.tempo_perdido() - DT * 5.0).abs() < 1e-5);
+    // delta acima de maxDelta (0,25) é cortado e contado.
+    let antes = c.tempo_perdido();
+    let a = c.avancar(2.0, tela).unwrap();
+    assert_eq!(a.passos, 5);
+    assert!((c.tempo_perdido() - antes - (1.75 + 0.25 - 5.0 * DT)).abs() < 1e-5);
+    assert!(c.avancar(f64::NAN, tela).is_err());
+    assert!(c.avancar(-1.0, tela).is_err());
+    assert!(c.definir_laco(0.0, 5).is_err());
+}
