@@ -100,3 +100,7 @@ Divergência assumida: tween só age em campo numérico de entidade; `Transform.
 ## Lote 7: saída plana para o desenho
 
 `Cena::quadro_posicoes(&mut Vec<f64>)` escreve `[id, x, y]` por entidade com `Transform` (ordem de criação; durante o jogo `Modelo` fica de fora, como no `query`), reaproveitando a capacidade. O wasm entrega o ponteiro do vetor e a página lê como `Float64Array`, sem texto. Eventos continuam pequenos e vão separados. Só leitura: não altera a cena.
+
+## Lote 8: loop de passo fixo
+
+`Cena::avancar(delta, tela)` é o quadro do hospedeiro: soma `delta` (cortado em `max_delta`, padrão 0,25 s), roda até `max_passos` (padrão 5) passos de `DT = 1/60` e descarta o excedente em `tempo_perdido()`; devolve `{ passos, fracao }` (sobra do acumulador / DT, para interpolar o desenho). Mesma política do `Engine` JS (`acum`, `maxDelta`, `maxPassos`, `tempoPerdido`). `delta` inválido (NaN, infinito, negativo) devolve `passo_dt_invalido`. Testado em `extras.rs`; não entra nos vetores porque o relógio é do hospedeiro.

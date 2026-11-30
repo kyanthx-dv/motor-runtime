@@ -12,6 +12,7 @@ pub mod erro;
 mod fisica;
 mod hash;
 mod hierarquia;
+pub mod laco;
 mod listas;
 mod passo;
 pub mod quadro;
