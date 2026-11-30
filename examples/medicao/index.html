@@ -1,0 +1,73 @@
+<title>Medição de Mensagens</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#f4f1ea;--fg:#1c2220;--mut:#5d6762;--card:#fffdf8;--line:#d8d1c1;--accent:#1f7a5c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14181a;--fg:#e8ece9;--mut:#93a09a;--card:#1c2225;--line:#2f393d;--accent:#4cc9a0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14181a;--fg:#e8ece9;--mut:#93a09a;--card:#1c2225;--line:#2f393d;--accent:#4cc9a0;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 Inter,system-ui,sans-serif;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:720px;margin:0 auto}
+h1{font:600 20px/1.2 "Space Grotesk",Inter,sans-serif;margin:0 0 6px}
+p{margin:0 0 10px;color:var(--mut)}
+button{font:600 15px Inter,sans-serif;padding:10px 16px;border-radius:8px;border:0;background:var(--accent);color:#06130e;margin-right:8px}
+button:disabled{opacity:.5}
+.t{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:600}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-word;min-height:3em}
+</style>
+<main>
+<h1>Medição de mensagens</h1>
+<p>Mede, neste aparelho e neste navegador, quanto custa mandar eventos a um convidado em um Worker e receber comandos de volta: nº de mensagens, bytes e latência. Cada teste faz 600 idas e voltas (10 s de jogo a 60 passos por segundo). Deixe a tela ligada e não troque de aba até terminar.</p>
+<p><button id="go">Medir</button><button id="cp" disabled>Copiar resultado</button></p>
+<div class="t"><table id="tb"><thead><tr><th>Modo</th><th>Carga</th><th>Msgs</th><th>Bytes</th><th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>Máx ms</th><th>Total ms</th></tr></thead><tbody></tbody></table></div>
+<pre id="out">Aguardando.</pre>
+<p>Como ler: "por passo" manda 1 mensagem a cada passo (até 5 por quadro). "por quadro" junta os 5 passos em 1 mensagem. Um quadro a 60 fps tem 16,7 ms: some o custo de 5 mensagens (p95 × 5) para ver se cabe.</p>
+</main>
+<script>
+const N=600,PASSOS=5;
+const codigoWorker=`onmessage=e=>{const ev=e.data;postMessage([{op:'emitir',nome:'ok',dados:{n:ev.length}}])}`;
+function evento(i){return {nome:'colisao',a:i,b:i+1,x:Math.random()*800,y:Math.random()*450,dados:'xxxxxxxx'}}
+function lote(qtd){return Array.from({length:qtd},(_,i)=>evento(i))}
+function pct(a,p){const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]}
+function ida(w,msg){return new Promise(r=>{w.onmessage=()=>r();w.postMessage(msg)})}
+async function medir(modo,qtdEventos){
+  const w=new Worker(URL.createObjectURL(new Blob([codigoWorker],{type:'text/javascript'})));
+  await ida(w,[]);
+  for(let i=0;i<30;i++)await ida(w,lote(qtdEventos)); // aquecimento
+  const lat=[],t0=performance.now();let msgs=0,bytes=0;
+  for(let i=0;i<N;i++){
+    const q=modo==='passo'?qtdEventos:qtdEventos*PASSOS;
+    const m=lote(q),b=JSON.stringify(m).length;
+    const a=performance.now();await ida(w,m);lat.push(performance.now()-a);
+    msgs+=2;bytes+=b+60;
+  }
+  const total=performance.now()-t0;w.terminate();
+  return {modo,qtdEventos,msgs,bytes,p50:pct(lat,.5),p95:pct(lat,.95),p99:pct(lat,.99),max:Math.max(...lat),total};
+}
+const f=(x,d=2)=>x.toFixed(d);
+let linhas=[];
+document.getElementById('go').onclick=async function(){
+  this.disabled=true;linhas=[];const tb=document.querySelector('#tb tbody');tb.innerHTML='';
+  const out=document.getElementById('out');
+  const casos=[['passo',2],['passo',20],['quadro',2],['quadro',20]];
+  for(const [modo,q] of casos){
+    out.textContent='Medindo: '+modo+' com '+q+' eventos...';
+    const r=await medir(modo,q);linhas.push(r);
+    const por=modo==='passo'?q:q*PASSOS;
+    tb.insertAdjacentHTML('beforeend',`<tr><td>${modo}</td><td>${por} ev</td><td>${r.msgs}</td><td>${r.bytes}</td><td>${f(r.p50)}</td><td>${f(r.p95)}</td><td>${f(r.p99)}</td><td>${f(r.max)}</td><td>${f(r.total,0)}</td></tr>`);
+  }
+  const p=linhas.find(l=>l.modo==='passo'&&l.qtdEventos===2),q=linhas.find(l=>l.modo==='quadro'&&l.qtdEventos===2);
+  out.textContent=resumo(p,q);
+  document.getElementById('cp').disabled=false;this.disabled=false;
+};
+function resumo(p,q){
+  const ua=navigator.userAgent,hc=navigator.hardwareConcurrency;
+  let s='Medição de mensagens ('+N+' idas e voltas por teste)\nAparelho: '+ua+' | núcleos: '+hc+'\n';
+  for(const l of linhas){s+=l.modo+' '+(l.modo==='passo'?l.qtdEventos:l.qtdEventos*PASSOS)+' ev: msgs '+l.msgs+', bytes '+l.bytes+', p50 '+f(l.p50)+' p95 '+f(l.p95)+' p99 '+f(l.p99)+' max '+f(l.max)+' ms\n'}
+  if(p&&q)s+='Quadro com 5 passos (p95): por passo ≈ '+f(p.p95*5)+' ms; por quadro ≈ '+f(q.p95)+' ms (limite do quadro a 60 fps: 16,7 ms)';
+  return s;
+}
+document.getElementById('cp').onclick=async()=>{const t=document.getElementById('out').textContent;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById('out'));const s=getSelection();s.removeAllRanges();s.addRange(r)}};
+</script>
