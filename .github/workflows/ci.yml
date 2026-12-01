@@ -151,3 +151,13 @@ jobs:
           name: spike-wasmi-aarch64-android
           path: spikes/wasmi/target/aarch64-linux-android/release/spike-wasmi
           retention-days: 14
+
+  lockgen:
+    # TEMPORÁRIO: gera e imprime os Cargo.lock novos (raiz e spike) para commitar. Removido logo em seguida.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          cargo fetch
+          echo "=====LOCK-RAIZ-INICIO====="; cat Cargo.lock; echo "=====LOCK-RAIZ-FIM====="
