@@ -1,8 +1,10 @@
 //! Spike: o wasmi (interpretador WebAssembly em Rust puro) como hospedeiro de convidados com limite rígido por *fuel*.
 //! Pergunta única: no alvo (computador e `aarch64-linux-android`), o fuel interrompe um laço infinito de forma
 //! determinística, os comandos da execução interrompida são descartados por inteiro, e quanto custa executar?
-//! NÃO decide o runtime definitivo e não integra scripts. Limites: fuel conta instruções, não tempo de parede
-//! (uma função do hospedeiro lenta não gasta fuel) e a memória do convidado não é limitada neste spike.
+//! NÃO decide o runtime definitivo e não integra scripts. Limites implementados e testados aqui: fuel por execução,
+//! memória linear (`StoreLimits`: 16 páginas = 1 MiB), chamadas ao hospedeiro (teto + custo de fuel por chamada),
+//! comandos por execução e prazo de tempo de parede (verificado DEPOIS da execução: o fuel é a barreira que interrompe;
+//! o prazo só descarta e conta como falha uma execução que demorou demais).
 //!
 //!   spike-wasmi [--amostras N]
 //!
@@ -12,11 +14,20 @@
 use runtime_core::Cena;
 use serde_json::Value;
 use std::time::{Duration, Instant};
-use wasmi::{Caller, Config, Engine, Instance, Linker, Module, Store};
+use wasmi::{
+    Caller, Config, Engine, Error, Instance, Linker, Module, Store, StoreLimits, StoreLimitsBuilder,
+};
+
+const MAX_CMDS: usize = 1000; // igual a MAX_COMANDOS do núcleo
+const MAX_CHAMADAS: usize = 2000; // chamadas ao hospedeiro por execução (comandos incluídos)
+const CUSTO_CHAMADA: u64 = 50; // fuel extra cobrado por chamada ao hospedeiro
+const PAGINAS_MAX: usize = 16; // 1 MiB de memória linear por convidado
 
 const WAT: &str = r#"
 (module
   (import "env" "cmd" (func $cmd (param i32 i32 i32)))
+  (import "env" "ler" (func $ler (param i32) (result i32)))
+  (memory (export "mem") 1)
   (global $sink (mut i32) (i32.const 0))
   (func (export "vazio") (param i32))
   (func (export "soma") (param $n i32)
@@ -36,13 +47,21 @@ const WAT: &str = r#"
   ;; emite 1 comando (id 1 := 99) e depois nunca termina
   (func (export "laco_infinito") (param i32)
     (call $cmd (i32.const 1) (i32.const 1) (i32.const 99))
-    (loop $l (br $l))))
+    (loop $l (br $l)))
+  ;; tenta crescer a memória sem parar (ignora o resultado)
+  (func (export "grow_laco") (param i32)
+    (loop $l (drop (memory.grow (i32.const 1))) (br $l)))
+  ;; chama o hospedeiro sem parar
+  (func (export "chamadas_laco") (param i32)
+    (loop $l (drop (call $ler (i32.const 1))) (br $l))))
 "#;
 
 type Cmd = (i32, i32, i32);
 
 struct Estado {
     cmds: Vec<Cmd>,
+    chamadas: usize,
+    limites: StoreLimits,
 }
 
 struct Hospedeiro {
@@ -53,8 +72,22 @@ struct Hospedeiro {
 
 #[derive(Debug, PartialEq)]
 enum Resultado {
-    Ok { cmds: Vec<Cmd>, fuel: u64 },
-    SemFuel { descartados: usize, fuel: u64 },
+    Ok {
+        cmds: Vec<Cmd>,
+        fuel: u64,
+    },
+    SemFuel {
+        descartados: usize,
+        fuel: u64,
+    },
+    Limite {
+        que: &'static str,
+        descartados: usize,
+        fuel: u64,
+    },
+    Prazo {
+        descartados: usize,
+    },
     Falha(String),
 }
 
@@ -70,11 +103,26 @@ impl Hospedeiro {
             .func_wrap(
                 "env",
                 "cmd",
-                |mut c: Caller<'_, Estado>, op: i32, a: i32, b: i32| {
+                |mut c: Caller<'_, Estado>, op: i32, a: i32, b: i32| -> Result<(), Error> {
+                    entrar_no_hospedeiro(&mut c)?;
+                    if c.data().cmds.len() >= MAX_CMDS {
+                        return Err(Error::new("limite:comandos"));
+                    }
                     c.data_mut().cmds.push((op, a, b));
+                    Ok(())
                 },
             )
-            .expect("import");
+            .expect("import cmd");
+        linker
+            .func_wrap(
+                "env",
+                "ler",
+                |mut c: Caller<'_, Estado>, x: i32| -> Result<i32, Error> {
+                    entrar_no_hospedeiro(&mut c)?;
+                    Ok(x.wrapping_mul(2))
+                },
+            )
+            .expect("import ler");
         Hospedeiro {
             engine,
             modulo,
@@ -84,13 +132,46 @@ impl Hospedeiro {
 
     /// Instância nova = reinício do zero (nenhum estado do convidado sobrevive).
     fn instanciar(&self) -> (Store<Estado>, Instance) {
-        let mut store = Store::new(&self.engine, Estado { cmds: Vec::new() });
+        self.instanciar_com(false)
+    }
+
+    /// `trap_grow`: se verdadeiro, negar um `memory.grow` vira erro (trap) em vez de devolver -1.
+    fn instanciar_com(&self, trap_grow: bool) -> (Store<Estado>, Instance) {
+        let limites = StoreLimitsBuilder::new()
+            .memory_size(PAGINAS_MAX * 65536)
+            .table_elements(1000)
+            .instances(1)
+            .tables(1)
+            .memories(1)
+            .trap_on_grow_failure(trap_grow)
+            .build();
+        let mut store = Store::new(
+            &self.engine,
+            Estado {
+                cmds: Vec::new(),
+                chamadas: 0,
+                limites,
+            },
+        );
+        store.limiter(|e| &mut e.limites);
         let inst = self
             .linker
             .instantiate_and_start(&mut store, &self.modulo)
             .expect("instanciar");
         (store, inst)
     }
+}
+
+/// Toda chamada do convidado ao hospedeiro passa por aqui: conta, aplica o teto e cobra fuel.
+fn entrar_no_hospedeiro(c: &mut Caller<'_, Estado>) -> Result<(), Error> {
+    c.data_mut().chamadas += 1;
+    if c.data().chamadas > MAX_CHAMADAS {
+        return Err(Error::new("limite:chamadas"));
+    }
+    if c.consume_fuel(CUSTO_CHAMADA).is_err() {
+        return Err(Error::new("limite:fuel-no-hospedeiro"));
+    }
+    Ok(())
 }
 
 fn chamar(
@@ -100,24 +181,58 @@ fn chamar(
     arg: i32,
     orcamento: u64,
 ) -> Resultado {
+    chamar_prazo(store, inst, nome, arg, orcamento, None)
+}
+
+fn chamar_prazo(
+    store: &mut Store<Estado>,
+    inst: &Instance,
+    nome: &str,
+    arg: i32,
+    orcamento: u64,
+    prazo: Option<Duration>,
+) -> Resultado {
     store.data_mut().cmds.clear();
+    store.data_mut().chamadas = 0;
     store.set_fuel(orcamento).expect("fuel");
     let f = inst
         .get_typed_func::<i32, ()>(&*store, nome)
         .expect("export");
+    let inicio = Instant::now();
     let r = f.call(&mut *store, arg);
     let restante = store.get_fuel().expect("fuel");
     let consumido = orcamento - restante;
     match r {
-        Ok(()) => Resultado::Ok {
-            cmds: std::mem::take(&mut store.data_mut().cmds),
-            fuel: consumido,
-        },
+        Ok(()) => {
+            let cmds = std::mem::take(&mut store.data_mut().cmds);
+            if prazo.is_some_and(|p| inicio.elapsed() > p) {
+                return Resultado::Prazo {
+                    descartados: cmds.len(),
+                };
+            }
+            Resultado::Ok {
+                cmds,
+                fuel: consumido,
+            }
+        }
         Err(e) => {
             let n = store.data().cmds.len();
             store.data_mut().cmds.clear(); // descarte: nada desta execução chega ao núcleo
             let msg = e.to_string();
-            if msg.to_lowercase().contains("fuel") {
+            if let Some(que) = [
+                "limite:comandos",
+                "limite:chamadas",
+                "limite:fuel-no-hospedeiro",
+            ]
+            .into_iter()
+            .find(|t| msg.contains(t))
+            {
+                Resultado::Limite {
+                    que,
+                    descartados: n,
+                    fuel: consumido,
+                }
+            } else if msg.to_lowercase().contains("fuel") {
                 Resultado::SemFuel {
                     descartados: n,
                     fuel: consumido,
@@ -154,6 +269,10 @@ fn cena() -> Cena {
 fn aplicar(c: &mut Cena, cmds: &[Cmd]) {
     let lote: Value = serde_json::from_str(&lote_json(cmds)).expect("lote");
     c.aplicar_comandos(&lote).expect("aplicar");
+}
+
+fn s_paginas(store: &Store<Estado>, inst: &Instance) -> usize {
+    inst.get_memory(store, "mem").expect("mem").data_size(store) / 65536
 }
 
 fn vx(c: &Cena, id: u64) -> f64 {
@@ -247,7 +366,7 @@ fn main() {
     for _ in 0..50 {
         let hh = Hospedeiro::novo(); // motor novo a cada execução
         let (mut s, i) = hh.instanciar();
-        vistos.push(chamar(&mut s, &i, "comandos", 1_000_000, 10_000));
+        vistos.push(chamar(&mut s, &i, "comandos", 1_000_000, 4_000));
     }
     let Resultado::SemFuel { descartados, fuel } = &vistos[0] else {
         panic!("esperava SemFuel, veio {:?}", vistos[0]);
@@ -272,6 +391,93 @@ fn main() {
     p.falhou(t0 + Duration::from_secs(9));
     assert!(p.desativado);
     out += "[ok] política: 3 falhas em 10 s desativam; 2 não\n";
+
+    // 4b) limites: comandos, chamadas ao hospedeiro, memória (memory.grow em laço), prazo
+    let uma = |nome: &str, arg: i32, orc: u64, trap: bool| {
+        let (mut s, i) = h.instanciar_com(trap);
+        let r = chamar(&mut s, &i, nome, arg, orc);
+        let pags = s_paginas(&s, &i);
+        (r, pags)
+    };
+    // comandos: o 1001º é recusado; nada da execução chega ao núcleo
+    let (r, _) = uma("comandos", 5000, 10_000_000, false);
+    let Resultado::Limite {
+        que, descartados, ..
+    } = &r
+    else {
+        panic!("esperava limite de comandos, veio {r:?}");
+    };
+    assert_eq!((*que, *descartados), ("limite:comandos", MAX_CMDS));
+    out += &format!(
+        "[ok] limite de comandos: {que}, {descartados} comandos descartados (teto {MAX_CMDS})\n"
+    );
+    // chamadas ao hospedeiro em laço: o teto interrompe muito antes do fuel acabar
+    let (r, _) = uma("chamadas_laco", 0, 10_000_000, false);
+    let Resultado::Limite { que, fuel, .. } = &r else {
+        panic!("esperava limite de chamadas, veio {r:?}");
+    };
+    assert_eq!(*que, "limite:chamadas");
+    assert!(
+        *fuel < 1_000_000,
+        "teto de chamadas deveria parar bem antes do fuel: {fuel}"
+    );
+    out += &format!("[ok] chamadas ao hospedeiro em laço: {que} após {MAX_CHAMADAS} chamadas, fuel consumido {fuel} de 10000000 (custo {CUSTO_CHAMADA} por chamada)\n");
+    for nome in ["comandos", "chamadas_laco"] {
+        let ref0 = uma(nome, 5000, 10_000_000, false).0;
+        for _ in 0..20 {
+            assert_eq!(
+                uma(nome, 5000, 10_000_000, false).0,
+                ref0,
+                "{nome} não determinístico"
+            );
+        }
+    }
+    out += "[ok] determinismo dos dois tetos: 20 repetições iguais cada\n";
+    // memory.grow em laço: o limite nega o crescimento (devolve -1); o fuel encerra o laço; tamanho nunca passa do teto
+    let (r, pags) = uma("grow_laco", 0, 100_000, false);
+    assert!(matches!(r, Resultado::SemFuel { .. }), "grow_laco: {r:?}");
+    assert_eq!(
+        pags, PAGINAS_MAX,
+        "memória passou do teto ou não chegou nele"
+    );
+    for _ in 0..20 {
+        let (r2, p2) = uma("grow_laco", 0, 100_000, false);
+        assert_eq!(
+            (r2, p2),
+            (
+                Resultado::SemFuel {
+                    descartados: 0,
+                    fuel: match &r {
+                        Resultado::SemFuel { fuel, .. } => *fuel,
+                        _ => 0,
+                    }
+                },
+                PAGINAS_MAX
+            )
+        );
+    }
+    out += &format!("[ok] memory.grow em laço: crescimento negado em {PAGINAS_MAX} páginas ({} KiB), laço encerrado por fuel, 20 repetições iguais\n", PAGINAS_MAX * 64);
+    // variante: negar o crescimento vira erro (trap) e a execução é descartada como falha
+    let (r, pags) = uma("grow_laco", 0, 100_000, true);
+    let Resultado::Falha(msg) = &r else {
+        panic!("esperava falha por memória, veio {r:?}");
+    };
+    assert_eq!(pags, PAGINAS_MAX);
+    out += &format!(
+        "[ok] memory.grow negado com trap: falha descartada ({msg}), memória em {pags} páginas\n"
+    );
+    // prazo de tempo de parede: execução que termina mas demora demais é descartada (checagem posterior)
+    let (mut s, i) = h.instanciar();
+    let r = chamar_prazo(
+        &mut s,
+        &i,
+        "soma",
+        5_000_000,
+        1_000_000_000,
+        Some(Duration::from_millis(1)),
+    );
+    assert!(matches!(r, Resultado::Prazo { .. }), "prazo: {r:?}");
+    out += "[ok] prazo de 1 ms: execução longa (soma de 5 milhões) descartada depois de terminar, contada como falha\n";
 
     // 5) custo básico
     let (mut s, i) = h.instanciar();
