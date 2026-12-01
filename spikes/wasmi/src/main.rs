@@ -168,8 +168,13 @@ fn entrar_no_hospedeiro(c: &mut Caller<'_, Estado>) -> Result<(), Error> {
     if c.data().chamadas > MAX_CHAMADAS {
         return Err(Error::new("limite:chamadas"));
     }
-    if c.consume_fuel(CUSTO_CHAMADA).is_err() {
-        return Err(Error::new("limite:fuel-no-hospedeiro"));
+    match c.get_fuel() {
+        Ok(f) if f >= CUSTO_CHAMADA => {
+            if c.set_fuel(f - CUSTO_CHAMADA).is_err() {
+                return Err(Error::new("limite:fuel-no-hospedeiro"));
+            }
+        }
+        _ => return Err(Error::new("limite:fuel-no-hospedeiro")),
     }
     Ok(())
 }
