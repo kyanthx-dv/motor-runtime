@@ -94,9 +94,9 @@ impl Instantaneo {
 pub enum Resultado {
     /// Terminou bem: os comandos podem ser aplicados (atomicamente) pelo chamador.
     Ok { cmds: Vec<Cmd>, fuel: u64 },
-    /// O fuel acabou: execução interrompida, comandos descartados.
+    /// O fuel acabou (nas instruções ou ao pagar uma chamada ao hospedeiro): execução interrompida, comandos descartados.
     SemFuel { descartados: usize, fuel: u64 },
-    /// Um teto do hospedeiro (`limite:comandos`, `limite:chamadas`, `limite:fuel-no-hospedeiro`) foi atingido.
+    /// Um teto do hospedeiro (`limite:comandos` ou `limite:chamadas`) foi atingido.
     Limite {
         que: &'static str,
         descartados: usize,
@@ -303,7 +303,7 @@ impl Convidado {
                 let n = store.data().cmds.len();
                 store.data_mut().cmds.clear(); // descarte: nada desta execução chega ao núcleo
                 let msg = e.to_string();
-                if let Some(que) = [LIMITE_CMDS, LIMITE_CHAMADAS, LIMITE_FUEL_HOSPEDEIRO]
+                if let Some(que) = [LIMITE_CMDS, LIMITE_CHAMADAS]
                     .into_iter()
                     .find(|t| msg.contains(t))
                 {
