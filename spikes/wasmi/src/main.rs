@@ -1,3 +1,6 @@
+//! CONGELADO: a implementação do hospedeiro agora vive em `crates/runtime-scripts` (P2). Este spike só preserva as
+//! medições de custo já feitas no Redmi e será removido quando o `medir --script` (P3) as substituir.
+//!
 //! Spike: o wasmi (interpretador WebAssembly em Rust puro) como hospedeiro de convidados com limite rígido por *fuel*.
 //! Pergunta única: no alvo (computador e `aarch64-linux-android`), o fuel interrompe um laço infinito de forma
 //! determinística, os comandos da execução interrompida são descartados por inteiro, e quanto custa executar?

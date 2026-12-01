@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/runtime-core", "crates/runtime-wasm", "crates/runtime-ffi"]
+members = ["crates/runtime-core", "crates/runtime-wasm", "crates/runtime-ffi", "crates/runtime-scripts"]
 
 [workspace.package]
 version = "0.0.1"
