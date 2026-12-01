@@ -1,6 +1,6 @@
 # Scripts WASM no nativo — hospedeiro, prazo e primeiro script (rascunho)
 
-Status: **candidato, não decidido.** O wasmi (1.1.0, fixado em `spikes/wasmi/Cargo.lock`) passou nas verificações do spike
+Status: **candidato, não decidido.** O hospedeiro vive em `crates/runtime-scripts` (P2, mesclado); `spikes/wasmi` está congelado. O wasmi (1.1.0, fixado em `spikes/wasmi/Cargo.lock`) passou nas verificações do spike
 na CI x86 e no Redmi 13C (ver `ABI-NATIVA.md`). Nenhum script está integrado ao runtime. Nenhum 60 Hz é garantido.
 
 ## 1. Funções do hospedeiro que um script pode chamar (v0)
@@ -13,7 +13,7 @@ barreira é esta regra mais o teto de chamadas e o custo fixo de fuel por chamad
 | Função | O que faz | Limites |
 |---|---|---|
 | `cmd(op, id, valor)` | empilha um comando (v0: só `op=1`, definir `Velocity.vx`; no spike) | 1 chamada; no máx. 1000 comandos por execução (o 1001º é erro e descarta tudo); conta como chamada; custa 50 de fuel; O(1); o lote só chega ao núcleo se a execução terminar bem, e o núcleo o valida inteiro antes de aplicar (atômico) |
-| `ler_numero(id, campo)` (no spike, `ler(x)` é um substituto sem estado) | lê um número de um **instantâneo imutável** tirado no início do passo | O(1); `campo` de uma lista fechada de índices; `id` inexistente devolve NaN (não é erro); conta como chamada; custa 50 de fuel |
+| `ler_numero(id, campo) -> f64` (implementada em `runtime-scripts`; substituiu o `ler(x)` do spike) | lê um número de um **instantâneo imutável** tirado no início do passo | O(1); `campo` de uma lista fechada de índices; `id` inexistente devolve NaN (não é erro); `campo` fora da lista é erro (a execução falha e é descartada); conta como chamada; custa 50 de fuel |
 
 Tetos por execução (valem para todas as funções somadas): **2000 chamadas** ao hospedeiro (a 2001ª é erro), **1000
 comandos**, fuel total do orçamento, **16 páginas (1 MiB)** de memória linear, 1 instância, 1 memória, 1 tabela.
@@ -69,3 +69,13 @@ afirmação de 60 Hz. Saída: manter o wasmi como candidato só se o custo por s
 
 Fora de escopo: JS ou outras linguagens, interpretador no núcleo, UI/efeitos/matter, vários scripts por entidade, editor,
 Flutter/Dart, scripts em disco, recarga a quente, qualquer integração com o motor-app.
+
+## 4. Achado do P2: compilação antecipada é necessária para o fuel ser determinístico
+
+Com a compilação preguiçosa (padrão do wasmi), o fuel da **primeira** chamada de uma função inclui o custo de traduzi-la.
+O mesmo script gastou 106004 de fuel na primeira instância de um motor e 106102 nas seguintes, ou seja, o consumo dependia do
+histórico do motor. O hospedeiro agora usa `CompilationMode::Eager`, e há um teste (`fuel_independe_do_historico_do_motor`).
+Consequência: os valores de fuel medidos no spike (1367, 3999, 106088) são do modo preguiçoso e **não** são comparáveis com
+os do crate (CI x86 com compilação antecipada: 20 comandos = 1122; interrupção em 71 comandos com 3984; chamadas em laço
+= 106004). A comparação x86 contra Android desses valores novos ainda **não foi feita** (precisa do P3/P4).
+Também: fuel esgotado dentro de uma chamada ao hospedeiro (pagando o custo da chamada) conta como `SemFuel`.
