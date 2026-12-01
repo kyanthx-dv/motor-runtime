@@ -1,0 +1,18 @@
+[package]
+name = "spike-wasmi"
+description = "Spike descartável: wasmi (interpretador wasm em Rust puro) com limite por fuel, no alvo Android. Não faz parte do workspace."
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Fora do workspace principal: não mexe nas dependências do núcleo. Versões diretas fixadas; dependências indiretas sem Cargo.lock (spike descartável).
+[workspace]
+
+[dependencies]
+runtime-core = { path = "../../crates/runtime-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+wasmi = "=1.1.0"
+wat = "=1.263.0"
+
+[profile.release]
+opt-level = 3
