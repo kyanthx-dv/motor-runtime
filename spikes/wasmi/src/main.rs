@@ -245,11 +245,7 @@ fn main() {
     // 3) determinismo: mesmas entradas => mesmo ponto de interrupção, em instâncias e motores novos
     let mut vistos = Vec::new();
     for _ in 0..50 {
-        let hh = if k % 10 == 0 {
-            Hospedeiro::novo()
-        } else {
-            Hospedeiro::novo()
-        };
+        let hh = Hospedeiro::novo(); // motor novo a cada execução
         let (mut s, i) = hh.instanciar();
         vistos.push(chamar(&mut s, &i, "comandos", 1_000_000, 10_000));
     }
