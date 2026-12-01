@@ -27,6 +27,8 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Testes (inclui os vetores dourados)
         run: cargo test --locked --workspace
+      - name: Fuel observado nos testes dos scripts (para comparar com o Android)
+        run: cargo test --locked -p runtime-scripts -- --nocapture --test-threads=1 | grep FUEL
       - name: Convidado (limite rígido, protótipo)
         run: node examples/convidado/teste.mjs
       - name: Build WebAssembly

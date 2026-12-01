@@ -165,6 +165,9 @@ impl Hospedeiro {
     pub fn novo(wasm: &[u8], limites: Limites) -> Result<Hospedeiro, ErroScript> {
         let mut cfg = Config::default();
         cfg.consume_fuel(true);
+        // Compilação antecipada: com a preguiçosa, o fuel da primeira chamada de cada função inclui o custo de
+        // traduzi-la, e o consumo passaria a depender do histórico do motor (quebra o determinismo).
+        cfg.compilation_mode(wasmi::CompilationMode::Eager);
         let engine = Engine::new(&cfg);
         let modulo = Module::new(&engine, wasm).map_err(|e| ErroScript::Modulo(e.to_string()))?;
         let mut linker = <Linker<Estado>>::new(&engine);
