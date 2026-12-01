@@ -143,8 +143,11 @@ jobs:
           "$BIN/llvm-readelf" -h "$T" | grep -q "AArch64"
           "$BIN/llvm-readelf" -d "$T" | grep NEEDED
           ls -l "$T"
-      - name: Cargo.lock gerado (para travar as versões no repositório)
-        run: grep -E '^(name|version|checksum)' spikes/wasmi/Cargo.lock | paste -sd' ' | sed 's/ name/\nname/g' | head -400
+      - name: Cargo.lock usado (impresso inteiro; com o arquivo commitado, a compilação usa --locked)
+        run: |
+          echo "=====LOCK-INICIO====="
+          cat spikes/wasmi/Cargo.lock
+          echo "=====LOCK-FIM====="
       - uses: actions/upload-artifact@v4
         with:
           name: spike-wasmi-aarch64-android
