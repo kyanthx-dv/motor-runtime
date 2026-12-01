@@ -1,0 +1,13 @@
+[package]
+name = "runtime-ffi"
+description = "ABI nativa (C) do runtime: handle opaco, tudo por cópias de bytes. Para Flutter/FFI, Android e editores nativos."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+runtime-core = { path = "../runtime-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
