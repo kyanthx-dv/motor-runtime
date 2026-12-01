@@ -210,3 +210,36 @@ Implementados em `spikes/wasmi` (os testes abortam o programa se falharem); resu
 
 Pendente: lockfile (precisa de rede), execução desta versão no Redmi e nenhuma integração de scripts. O wasmi continua
 **candidato**, não escolhido.
+
+## Spike do wasmi com limites — execução no Redmi 13C (1 de dezembro de 2026, 19:57)
+
+**Medição do aparelho (Android), não da CI.** Condições: tela ligada, `termux-wake-lock` ativo, bateria 37 %, sem
+carregar, economia desligada; temperatura não medida. Versão do PR #26, 1000 amostras (100 de aquecimento descartadas),
+uma rodada com a versão correta (uma rodada anterior rodou o binário antigo por engano e foi descartada para os limites).
+
+Verificações (todas passaram no aparelho): convidado normal aplica 20 comandos (fuel 1367); laço infinito interrompido
+por fuel e comando descartado (vx(1) continua 10); 50 execuções param no mesmo ponto (67 comandos, fuel 3999); política
+de 3 falhas em 10 s; teto de comandos (1000 descartados); chamadas ao hospedeiro em laço interrompidas na chamada 2001
+com 106088 de fuel de 10000000; `memory.grow` em laço negado em 16 páginas (1024 KiB), laço encerrado por fuel;
+`memory.grow` negado com trap descartado como falha; prazo de 1 ms descarta a execução longa depois de terminar.
+Os dois tetos e o `memory.grow` repetiram 20 vezes com resultado igual.
+
+Os números de fuel e de pontos de interrupção do Android (1367, 3999, 106088, 2000 chamadas, 16 páginas) são
+**idênticos aos da CI x86_64** nas mesmas verificações, ou seja, o comportamento do fuel e dos tetos não variou entre as
+duas arquiteturas nesses testes. Só os tempos mudam.
+
+| Medida Android (µs) | p50 | p95 | p99 | máx |
+|---|---|---|---|---|
+| instanciar (reinício do zero, agora com limites) | 9,5 | 9,8 | 10,1 | 39,7 |
+| chamada vazia | 0,5 | 0,6 | 0,6 | 16,5 |
+| `soma(1000)` (4003 de fuel) | 24,9 | 25,2 | 25,5 | 45,9 |
+| 20 comandos até o núcleo | 89,5 | 94,4 | 104,4 | 113,9 |
+| interromper laço infinito, fuel 100000 | 698,2 | 721,8 | 731,4 | 732,5 |
+| interromper laço infinito, fuel 1000000 | 6992,6 | 7109,9 | 7214,8 | 7216,0 |
+
+Taxa de execução do convidado: cerca de 143 milhões de fuel por segundo (p50). Com os limites instalados, o reinício
+subiu de ~3 para ~9,5 µs e a chamada vazia de 0,3 para 0,5 µs: custo do `StoreLimits`, irrelevante frente a um quadro.
+
+Limites desta prova: uma rodada no aparelho com a versão certa; o prazo de tempo de parede não interrompe e não é
+determinístico; fuel não cobre chamadas lentas ao hospedeiro (o teto de chamadas e o prazo são as barreiras); falta o
+lockfile; nenhum script foi integrado; o wasmi segue como **candidato**, não escolhido.
