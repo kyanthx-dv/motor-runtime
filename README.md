@@ -133,3 +133,9 @@ A grade **não ajuda** num monte denso de corpos (a cena do benchmark acima), on
   `cargo build --locked -p runtime-wasm --target wasm32-unknown-unknown --release && node crates/runtime-wasm/tests/ponte.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm` (módulo real no motor wasm do Node; não é prova do navegador do aparelho).
 - Protótipo do limite rígido (Worker com prazo): `node examples/convidado/teste.mjs`.
 - Medição de mensagens no aparelho: abrir `examples/medicao/index.html` num navegador (ou a versão publicada como página privada), tocar em **Medir** e copiar o resultado.
+
+## ABI nativa (Android/FFI) — protótipo
+
+`crates/runtime-ffi`: ABI C com handle opaco (documentada em `contracts/ABI-NATIVA.md`, separada da ponte wasm). A CI compila
+`aarch64-linux-android` e publica o harness `medir`. Medição no aparelho: `./medir` ou `./medir --ritmo` (Termux/adb). Par em
+WebAssembly: `node examples/ffi/medir.mjs <runtime_wasm.wasm> [--ritmo]`.

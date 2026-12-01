@@ -33,6 +33,44 @@ jobs:
         run: cargo build --locked -p runtime-core -p runtime-wasm --target wasm32-unknown-unknown --release
       - name: Ponte WebAssembly (módulo real, isolamento por cópias e lote atômico)
         run: node crates/runtime-wasm/tests/ponte.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm
+      - name: Harness FFI nativo e WebAssembly (só confere que rodam; números do runner não são resultado)
+        run: |
+          cargo run --locked --release -p runtime-ffi --example medir -- --amostras 100 | tail -n 8
+          node examples/ffi/medir.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm --amostras 50 | tail -n 8
+
+  android:
+    # Compila o alvo Android real (aarch64-linux-android) com o NDK do runner e confere o resultado.
+    # Não executa o binário: quem executa é o Redmi (Termux ou adb shell). Ver contracts/ABI-NATIVA.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar para aarch64-linux-android (NDK do runner, API 24)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "NDK: $NDK"; ls "$BIN" | grep -E "aarch64-linux-android24-clang$|llvm-readelf|llvm-nm"
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
+          cargo build --locked --release --target aarch64-linux-android -p runtime-ffi --lib --example medir
+      - name: Conferir binário e símbolos exportados
+        run: |
+          T=target/aarch64-linux-android/release
+          "$BIN/llvm-readelf" -h "$T/examples/medir" | grep -E "Class|Machine|Type"
+          "$BIN/llvm-readelf" -h "$T/examples/medir" | grep -q "AArch64"
+          "$BIN/llvm-readelf" -d "$T/examples/medir" | grep NEEDED
+          "$BIN/llvm-readelf" -h "$T/libruntime_ffi.so" | grep -q "AArch64"
+          "$BIN/llvm-nm" -D --defined-only "$T/libruntime_ffi.so" | grep " motor_" | tee simbolos.txt
+          test "$(wc -l < simbolos.txt)" -ge 11
+          ls -l "$T/examples/medir" "$T/libruntime_ffi.so"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medir-aarch64-android
+          path: target/aarch64-linux-android/release/examples/medir
+          retention-days: 14
 
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
