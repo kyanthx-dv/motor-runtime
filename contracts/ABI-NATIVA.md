@@ -107,3 +107,59 @@ Leitura, sem concluir além do que os números sustentam:
 - O aquecimento de 84 ms no primeiro caso de quadros apareceu nas duas rodadas com valor quase igual; não investigado.
 - **Sem comparação com WebAssembly no Redmi ainda** (o `medir.mjs` não rodou no aparelho): não há afirmação de que o
   nativo seja mais rápido que o wasm neste cenário.
+
+## Spike do wasmi (fuel) — resultados
+
+Spike descartável em `spikes/wasmi` (wasmi 1.1.0, wat 1.263.0 fixados; dependências indiretas **sem lockfile**).
+Os dois conjuntos abaixo são de máquinas diferentes e **não se misturam**: o do Android é a medida que vale; o da CI
+x86 só mostra que a lógica funciona e serve de referência de ordem de grandeza.
+
+Afirmações verificadas nos dois alvos (o programa aborta se alguma falhar): convidado normal aplica 20 comandos no
+núcleo (fuel 367); laço infinito é interrompido por fuel (orçamento 100000, consumido 100000) e o comando que ele
+emitiu antes é descartado (o núcleo não muda); 50 execuções com motores e instâncias novos param todas no mesmo ponto
+(1625 comandos, fuel 9997 de 10000: a interrupção ocorre na fronteira de bloco, sobram poucos fuel); política de 3
+falhas em 10 s desativa (relógio simulado).
+
+### Android — Redmi 13C (Termux, `aarch64-android`, 1000 amostras; 100 de aquecimento descartadas)
+
+Condições: tela ligada e `termux-wake-lock` **não informados** para esta rodada; bateria, carga e temperatura não registradas.
+
+| Medida (µs) | p50 | p95 | p99 | máx |
+|---|---|---|---|---|
+| instanciar (reinício do zero) | 3,2 | 5,8 | 5,8 | 7,3 |
+| chamada vazia (set_fuel + chamar + ler fuel) | 0,3 | 0,5 | 0,5 | 0,5 |
+| `soma(1000)` (4003 de fuel) | 23,1 | 24,9 | 25,5 | 268,3 |
+| 20 comandos (convidado + JSON + aplicar no núcleo) | 89,5 | 95,8 | 132,8 | 1265,0 |
+| interromper laço infinito, fuel 100000 (300 amostras) | 718,8 | 740,9 | 1072,8 | 1138,2 |
+| interromper laço infinito, fuel 1000000 (300 amostras) | 7180,8 | 7291,9 | 7299,5 | 7301,2 |
+
+Taxa de execução do convidado: cerca de 139 milhões de fuel por segundo (p50), nas duas medidas de interrupção.
+
+### CI x86_64 (runner compartilhado, 200 amostras) — referência, não resultado do aparelho
+
+instanciar 0,6 µs; chamada vazia 0,1 µs; `soma(1000)` 3,7 µs; 20 comandos 14,3 µs; interromper com fuel 100000 em
+111,7 µs (~895 milhões de fuel/s). O Redmi ficou cerca de 5 a 6 vezes mais lento que o runner nas medidas de execução.
+
+### Leitura (provisória)
+
+- Um orçamento de 100000 de fuel por execução equivale a cerca de 0,7 ms no Redmi; interromper custa o mesmo tempo
+  do orçamento gasto (a execução roda até acabar o fuel).
+- Cinco execuções por quadro nesse limite somariam cerca de 3,6 ms no pior caso, além da física (2,0 ms por passo).
+  Isso não prova que 60 Hz esteja garantido: falta a rodada repetida a 60 Hz e a medição de quadro completo com scripts.
+- O custo de reinício (3 a 7 µs) é irrelevante frente ao quadro.
+
+### Limites conhecidos e plano antes de recomendar o wasmi
+
+1. **Memória do convidado (não testada).** Usar `StoreLimits`/`ResourceLimiter` do wasmi: teto de memória linear
+   (por exemplo 16 páginas = 1 MiB), de tabelas e de instâncias; teste com um convidado que chama `memory.grow` em
+   laço e confere que o crescimento é negado de forma determinística e que a execução é descartada como falha.
+2. **Chamadas ao hospedeiro (fuel não as cobre).** Cobrar fuel por chamada de importação (`Caller::consume_fuel`) e
+   impor um teto de chamadas e de comandos por execução (já existe `MAX_COMANDOS`); teste com um convidado que só
+   chama o hospedeiro em laço e confere que o teto interrompe antes do fuel zerar.
+3. **Fuel não é tempo de parede.** Manter um teto de tempo por quadro medido pelo hospedeiro (descartar e contar
+   falha se estourar) como segunda barreira, e continuar medindo a taxa de fuel por segundo no aparelho.
+4. **Lockfile.** Gerar o `Cargo.lock` do spike com acesso à rede (CI ou máquina com rede), commitar e passar a
+   compilar com `--locked`; sem isso as dependências indiretas podem mudar entre execuções.
+5. **Medição.** Repetir no Redmi com tela ligada, `termux-wake-lock`, bateria e carga anotadas, mesmos cenários.
+
+Nada aqui escolhe o wasmi como runtime definitivo nem integra scripts.
