@@ -163,3 +163,50 @@ instanciar 0,6 µs; chamada vazia 0,1 µs; `soma(1000)` 3,7 µs; 20 comandos 14,
 5. **Medição.** Repetir no Redmi com tela ligada, `termux-wake-lock`, bateria e carga anotadas, mesmos cenários.
 
 Nada aqui escolhe o wasmi como runtime definitivo nem integra scripts.
+
+## Rodada repetida do `medir --ritmo` no Redmi 13C (1 de dezembro de 2026, 09:13) — provisório
+
+**Medição do aparelho (Android), não da CI.** Condições informadas: tela ligada, `termux-wake-lock` ativo (comando
+executado), bateria 89 %, sem carregar, economia de bateria desligada. Temperatura do aparelho **não medida**
+(aquecimento só observado indiretamente pelo aquecimento de software abaixo). Rodadas de `medir --ritmo` até agora:
+duas (a primeira sem condições registradas, com uma perturbação; esta segunda com as condições acima). 600 quadros por
+caso, 60 quadros de aquecimento descartados do resumo e reportados à parte.
+
+| Medida (60 Hz, quadro de 5 passos) | p50 | p95 | p99 | máx | aquecimento (máx) |
+|---|---|---|---|---|---|
+| 2 comandos por passo (ms) | 13,23 | 15,10 | 16,16 | 21,29 | 76,5 |
+| 20 comandos por passo (ms) | 11,69 | 13,09 | 14,06 | 14,43 | 11,4 |
+| um passo, 2000 amostras (ms) | 1,98 | 2,16 | 2,30 | 63,5 | 3,9 |
+| chamada FFI vazia (ns) | 4,0 | 4,2 | 4,2 | 96,6 | 44,3 |
+
+Quadros acima de 16,7 ms: **3 de 600** (2 acima de 20 ms, 0 acima de 33 ms) no caso de 2 comandos; 0 de 600 no de 20.
+Atraso para acordar: p95 1,0 ms e máx 4,9 ms (2 comandos); p95 1,1 ms e máx 1,2 ms (20 comandos). A perturbação de
+~0,5 s da primeira rodada **não se repetiu**, mas uma rodada contra uma não prova a causa.
+
+Leitura (provisória): o pior caso (5 passos por quadro) fica por volta de 12 a 16 ms, com o p99 a menos de 1 ms do
+orçamento de 16,7 ms; sobra quase nada para scripts e desenho nesse caso. O caso de 2 comandos ficou mais lento que o de
+20 (13,2 contra 11,7 ms no p50), o que não tem explicação por carga de comandos e não foi investigado (ordem dos casos,
+frequência da CPU?). **60 Hz não está garantido**: 3 quadros de 600 estouraram o orçamento no pior caso.
+
+## Spike do wasmi — limites implementados e testados
+
+Implementados em `spikes/wasmi` (os testes abortam o programa se falharem); resultados da **CI x86_64** abaixo, a
+**execução no Redmi ainda não foi feita** para esta versão:
+
+- **Memória:** `StoreLimits` com 16 páginas (1 MiB), 1 instância, 1 memória, 1 tabela. `memory.grow` em laço: o
+  crescimento é negado com -1, o laço é encerrado pelo fuel e a memória para em exatamente 16 páginas (20 repetições
+  iguais). Variante com `trap_on_grow_failure`: o crescimento negado vira erro ("growth operation limited"), a execução
+  é descartada como falha e a memória segue em 16 páginas.
+- **Chamadas ao hospedeiro:** toda chamada conta, aplica teto (2000 por execução) e cobra 50 de fuel. Convidado que só
+  chama o hospedeiro em laço: interrompido na chamada 2001, com 106088 de fuel gastos de 10000000, ou seja, o teto
+  parou a execução muito antes do fuel (20 repetições iguais).
+- **Comandos:** teto de 1000 por execução (igual ao do núcleo): o 1001º é recusado e os 1000 anteriores são descartados;
+  nada chega ao núcleo (20 repetições iguais).
+- **Prazo de tempo de parede:** checagem posterior à execução. Uma execução que termina mas passa do prazo é descartada
+  e contada como falha. **Não interrompe**: quem interrompe é o fuel. Uma chamada lenta ao hospedeiro não gasta fuel.
+- Convidado normal agora gasta 1367 de fuel para 20 comandos (antes 367): o custo extra é a cobrança por chamada.
+- Fuel e tetos são determinísticos; o prazo depende do relógio e portanto **não é determinístico** (em replay,
+  registrar os comandos, como já previsto).
+
+Pendente: lockfile (precisa de rede), execução desta versão no Redmi e nenhuma integração de scripts. O wasmi continua
+**candidato**, não escolhido.
