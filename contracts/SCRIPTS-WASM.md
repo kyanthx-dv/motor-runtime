@@ -79,3 +79,31 @@ Consequência: os valores de fuel medidos no spike (1367, 3999, 106088) são do 
 os do crate (CI x86 com compilação antecipada: 20 comandos = 1122; interrupção em 71 comandos com 3984; chamadas em laço
 = 106004). A comparação x86 contra Android desses valores novos ainda **não foi feita** (precisa do P3/P4).
 Também: fuel esgotado dentro de uma chamada ao hospedeiro (pagando o custo da chamada) conta como `SemFuel`.
+
+## 5. P3: `medir --script` — resultado da CI x86_64 (referência; o Android fica para o P4)
+
+**Plataforma:** runner de CI GitHub, `x86_64-linux`, 2 núcleos, compartilhado. **Não é resultado do aparelho** e não deve ser
+comparado com os números antigos do spike (compilação preguiçosa). Hospedeiro com compilação antecipada, sem camada FFI
+(núcleo direto + hospedeiro). Cena de 200 corpos, 5 passos por quadro, 100 amostras (60 quadros de aquecimento descartados),
+sem ritmo, orçamento de 100000 de fuel por passo. Script: `crates/runtime-scripts/scripts/zerar_vx.wat` (zera `vx` do corpo
+que colidiu, ignorando corpos sem velocidade; usa `ler_numero` e `cmd`).
+
+| Quadro de 5 passos (ms) | p50 | p95 | p99 | máx |
+|---|---|---|---|---|
+| SEM script | 1,267 | 1,564 | 1,688 | 1,688 |
+| COM script | 2,387 | 2,506 | 3,173 | 3,173 |
+| parte do script (instantâneo + eventos + chamar + aplicar) | 1,016 | 1,078 | 1,364 | 1,364 |
+
+Fuel por chamada: mín 26763, p50 26919, p95 27179, máx 27283; eventos entregues por passo 256,0 (o teto: a cena densa gera mais
+colisões que isso a cada passo, e os excedentes são ignorados sem erro); comandos por passo 228,3.
+Nos testes (cena de 2 bolas, 120 passos): fuel por chamada de 11 a 233, 204 eventos; execuções repetidas deram fuel e estado final
+**iguais**. As cenas COM e SEM script divergem (o script zera velocidades), então a diferença de tempo mistura o custo do script
+com a mudança de dinâmica.
+
+Lições do P3: (1) o núcleo envia colisões também para corpos sem `Velocity` (paredes); um script que comandasse `Velocity.vx`
+neles teria o lote inteiro recusado pelo núcleo, por isso o primeiro script consulta `ler_numero` antes; (2) a CI escondia a falha
+do harness por causa do `| tail` sem `pipefail`; os passos do harness agora usam `shell: bash` (com `pipefail`).
+
+Para o P4, no Redmi (Termux), com tela ligada e `termux-wake-lock`:
+`./medir --script --condicoes "tela ligada, bateria __%, carregando sim/nao, economia desligada" | tee script1.txt` e a mesma linha
+com `--ritmo`. Wasmi continua **candidato**; nenhuma garantia de 60 Hz.
