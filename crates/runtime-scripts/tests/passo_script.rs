@@ -32,6 +32,7 @@ fn rodar(passos: usize) -> (Vec<u64>, usize, [f64; 4]) {
         let a = cena.avancar(DT + 1e-9, (800.0, 450.0)).expect("avancar");
         assert_eq!(a.passos, 1);
         let ev = cena.eventos_pendentes();
+        g.definir_instantaneo(Instantaneo::de_cena(&cena));
         let n = g.entregar_eventos(&ev).expect("eventos");
         eventos += n;
         match g.chamar("por_passo", n as i32, ORC, None) {
@@ -106,4 +107,38 @@ fn eventos_alem_do_maximo_sao_ignorados() {
         serde_json::from_str::<Value>(r#"{"para":1,"outro":2}"#).expect("json"),
     )];
     assert_eq!(g.entregar_eventos(&outros).expect("eventos"), 0);
+}
+
+#[test]
+fn colisao_com_corpo_sem_velocidade_nao_derruba_o_lote() {
+    // parede estática (sem Velocity) em x = 120; a bola vai até ela
+    let mut cena = Cena::nova();
+    for e in [
+        r#"{"nome":"parede","Transform":{"x":120,"y":100},"Body":{"w":10,"h":60,"massa":0}}"#,
+        r#"{"nome":"bola","Transform":{"x":80,"y":100},"Velocity":{"vx":60,"vy":0},"Body":{"raio":8,"massa":1,"elasticidade":1.0}}"#,
+    ] {
+        let v: Value = serde_json::from_str(e).expect("entidade");
+        cena.create(&v).expect("create");
+    }
+    let wasm = wat::parse_str(WAT).expect("wat");
+    let h = Hospedeiro::novo(&wasm, Limites::default()).expect("módulo");
+    let mut g = h.instanciar(Instantaneo::novo()).expect("instanciar");
+    let mut eventos = 0;
+    for _ in 0..90 {
+        cena.avancar(DT + 1e-9, (800.0, 450.0)).expect("avancar");
+        let ev = cena.eventos_pendentes();
+        g.definir_instantaneo(Instantaneo::de_cena(&cena));
+        let n = g.entregar_eventos(&ev).expect("eventos");
+        eventos += n;
+        let Resultado::Ok { cmds, .. } = g.chamar("por_passo", n as i32, ORC, None) else {
+            panic!("o script falhou");
+        };
+        assert!(
+            cmds.iter().all(|c| c.1 == 2),
+            "só a bola (id 2) pode receber comando"
+        );
+        aplicar(&mut cena, &cmds).expect("aplicar não pode recusar");
+    }
+    assert!(eventos > 0, "a bola não bateu na parede");
+    assert_eq!(cena.numero(2, "Velocity", "vx"), Some(0.0));
 }

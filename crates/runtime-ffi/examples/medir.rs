@@ -186,6 +186,7 @@ fn medir_modo(cena_json: &str, n: usize, ritmo: bool, com_script: bool) -> Strin
             let ev = cena.eventos_pendentes();
             if com_script {
                 let t = Instant::now();
+                g.definir_instantaneo(Instantaneo::de_cena(&cena));
                 let n_ev = g.entregar_eventos(&ev).expect("eventos");
                 match g.chamar("por_passo", n_ev as i32, 100_000, None) {
                     Resultado::Ok { cmds, fuel } => {
@@ -238,7 +239,7 @@ fn medir_modo(cena_json: &str, n: usize, ritmo: bool, com_script: bool) -> Strin
     );
     if com_script {
         out += &linha(
-            "    parte do script por quadro (entregar eventos + chamar + aplicar)",
+            "    parte do script por quadro (instantâneo + eventos + chamar + aplicar)",
             &parte,
             "ms",
             0.0,
