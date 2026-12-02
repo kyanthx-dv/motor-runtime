@@ -145,3 +145,57 @@ Leitura (provisória):
 Próximo passo possível (decisão do Manus): medir por fase (instantâneo, eventos, chamar, aplicar), medir com carga típica (menos
 eventos e comandos, 1 passo por quadro) e reduzir o custo do hospedeiro (lote binário de comandos, instantâneo incremental).
 Wasmi continua **candidato**; **nenhuma garantia de 60 Hz**, e neste cenário extremo o quadro estoura.
+
+## 7. P4b: `medir --tudo` no Redmi 13C — por fase, carga típica x stress (2 de dezembro de 2026, ~22:00) — provisório
+
+Aparelho: Redmi 13C (aarch64-android, 8 núcleos), tela ligada, wake-lock, 600 amostras de quadro (+60 de aquecimento), **uma única
+rodada**. **Condições reais: bateria 21%, carregando SIM** (o texto impresso pelo harness dizia "bateria n/d, carregando nao":
+a bateria não foi lida e o "nao" estava fixo no script de execução; vale o que está aqui). Carregar com bateria baixa pode
+alterar frequência e temperatura. Resultado do aparelho; não comparar diretamente com a CI x86 nem com os números do P4.
+Com 1 passo por quadro a rodada é a 60 Hz (dorme entre quadros); com 5 passos é sem ritmo. Scripts/cenas descritos em
+`medir --tudo` (típica: 40 corpos + até 32 leituras e 4 comandos por passo; densa: 200 corpos; stress: `zerar_vx`).
+
+**Quadro (ms), p50 / p95 / p99 / máx; quadros acima de 16,7 ms**
+
+| Cenário | passos | SEM script | COM script |
+|---|---|---|---|
+| típica 40 corpos + script típico | 1 (60 Hz) | 1,62 / 1,90 / 1,99 / 2,15; 0 de 600 | 2,11 / 2,37 / 2,49 / 2,96; 0 de 600 |
+| densa 200 corpos + script típico | 1 (60 Hz) | 7,55 / 8,27 / 8,70 / 9,21; 0 | 7,62 / 8,36 / 9,08 / 9,79; 0 |
+| densa 200 corpos + script STRESS | 1 (60 Hz) | (mesma linha acima) | 8,14 / 8,63 / 8,90 / 10,21; 0 |
+| típica 40 corpos + script típico | 5 | 1,37 / 1,49 / 1,53 / 1,63; 0 | 1,74 / 1,93 / 2,04 / 2,60; 0 |
+| densa 200 corpos + script típico | 5 | 9,54 / 11,05 / 11,63 / 12,59; 0 | 10,63 / 11,96 / 13,42 / 14,20; 0 |
+| densa 200 corpos + script STRESS | 5 | (mesma linha acima) | 20,76 / 22,92 / 24,47 / 31,13; **600 de 600** |
+
+**Por fase, p50 (µs por passo) — COM script**
+
+| Fase | típica, 1 passo | densa+típico, 1 passo | densa+STRESS, 1 passo | densa+STRESS, 5 passos |
+|---|---|---|---|---|
+| física | 1569 | 6634 | 4158 | 2157 |
+| instantâneo (cópia) | 81 | 154 | 118 | 59 |
+| entregar eventos (cópia) | 48 | 232 | 156 | 78 |
+| convidado Wasm (puro) | 87 | 56 | 251 | 122 |
+| hospedeiro (cmd + ler_numero) | 26 | 15 | 153 | 76 |
+| JSON do lote | 128 | 77 | 1496 | 735 |
+| aplicar (atômico) | 47 | 29 | 980 | 483 |
+
+**Tamanhos por passo (p50)**: típica: 28 eventos entregues, 36 chamadas ao hospedeiro, 4 comandos, 263 bytes de JSON, 44
+entidades no instantâneo, fuel 1971. Densa+típico: 236 eventos (teto 256), 36 chamadas, 4 comandos, 262 bytes, 204 entidades.
+STRESS: 256 eventos, 475 a 484 chamadas, 219 a 229 comandos, 14,5 a 15,2 KB de JSON, fuel 26,5 a 27 mil.
+
+**Leitura (provisória)**
+- **Carga típica cabe com folga:** com 1 passo por quadro o script típico soma cerca de 0,5 ms por passo (1,62 para 2,11 ms na
+  cena de 40 corpos; ~0,1 ms na cena densa, onde a física domina). Nenhum quadro acima de 16,7 ms em nenhum cenário típico.
+- **O stress só estoura com 5 passos por quadro:** 20,8 ms, 600 de 600 acima de 16,7. Com 1 passo por quadro o mesmo script
+  fica em 8,1 ms.
+- **A hipótese do P4 se confirma neste cenário:** no stress, JSON do lote (735 µs) + aplicação (483 µs) são cerca de 2/3 do
+  custo do script por passo; o convidado Wasm puro (122 µs) e as funções do hospedeiro (76 µs) somam cerca de 1/6. O custo está
+  no formato do lote (JSON) e na validação/aplicação, não na execução do Wasm. Candidatos a reduzir (não implementados): lote
+  binário de comandos, instantâneo incremental.
+- **Achado a investigar:** a 60 Hz (com sono entre quadros) cada fase foi **4 a 7 vezes mais lenta** que sem ritmo (física
+  densa: 7059 contra 1772 µs; instantâneo 81 contra 12 µs; todas as fases na mesma proporção). Isso aponta para frequência/estado
+  de energia da CPU, não para o código, mas é **hipótese não testada** (a bateria carregando em 21% pode influir). Consequência:
+  os números sem ritmo são otimistas para o uso real; as proporções entre fases são mais confiáveis que os valores absolutos.
+- As cenas de 1 e de 5 passos por quadro simulam durações diferentes (600 contra 3000 passos), então não são comparáveis
+  entre si em número de colisões.
+- Ressalvas: uma rodada, sem repetição; cena e scripts sintéticos; os cronômetros por chamada inflam um pouco a fase
+  "hospedeiro". Wasmi continua **candidato**; **nenhuma garantia de 60 Hz**.
