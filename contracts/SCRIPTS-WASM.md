@@ -199,3 +199,24 @@ STRESS: 256 eventos, 475 a 484 chamadas, 219 a 229 comandos, 14,5 a 15,2 KB de J
   entre si em número de colisões.
 - Ressalvas: uma rodada, sem repetição; cena e scripts sintéticos; os cronômetros por chamada inflam um pouco a fase
   "hospedeiro". Wasmi continua **candidato**; **nenhuma garantia de 60 Hz**.
+
+### 7.1. Repetição da rodada (2 de dezembro de 2026, ~22:20): bateria 26%, carregando SIM
+
+Mesmo aparelho, mesmo binário, mesmas condições de energia (ainda carregando; só a bateria subiu de 21% para 26%). Os números
+**reproduzem a primeira rodada** (diferença de poucos por cento nos p50):
+
+| Medida (p50) | Rodada 1 | Rodada 2 |
+|---|---|---|
+| típica 1 passo, quadro SEM / COM script (ms) | 1,62 / 2,11 | 1,59 / 2,08 |
+| densa + script típico, 1 passo, COM (ms) | 7,62 | 7,62 |
+| densa + STRESS, 1 passo, COM (ms) | 8,14 | 8,12 |
+| densa + STRESS, 5 passos, COM (ms); quadros >16,7 ms | 20,76; 600 de 600 | 21,33; 600 de 600 |
+| STRESS, 5 passos: JSON do lote / aplicar (µs por passo) | 735 / 483 | 765 / 491 |
+| típica, 1 passo: física a 60 Hz contra sem ritmo (µs) | 1536 contra 237 | 1523 contra 243 |
+
+- Nenhum quadro acima de 16,7 ms em nenhum cenário típico nas duas rodadas. Único valor isolado fora da curva: típica COM 1 passo,
+  máx 5,07 ms (um passo com física 4,7 ms e JSON 1,0 ms); na rodada 1 o máximo foi 2,96 ms. Pico esporádico, causa desconhecida.
+- A lentidão a 60 Hz (4 a 7 vezes por fase) **se repetiu**, mesmo com carga de bateria diferente. Continua sendo hipótese
+  (frequência/estado de energia da CPU); ainda **não foi separada do efeito de carregar**, pois as duas rodadas foram carregando.
+- Duas rodadas, mesmas condições: reprodutível, mas não cobre bateria cheia, aparelho frio/quente nem sem carregar.
+  Wasmi continua **candidato**; **nenhuma garantia de 60 Hz**.
