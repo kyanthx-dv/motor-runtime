@@ -3,10 +3,16 @@
 //!
 //!   medir [--ritmo] [--amostras N] [--cena arquivo.json] [--condicoes "texto"]
 //!   medir --script [--ritmo] [--amostras N] [--condicoes "texto"]
+//!   medir --tudo [--amostras N] [--condicoes "texto"]
 //!
 //! `--script` (P3): mede o quadro de 5 passos COM o primeiro script de teste (`runtime-scripts/scripts/zerar_vx.wat`,
 //! hospedeiro wasmi com compilação antecipada) contra o MESMO quadro SEM script, no mesmo binário. Usa o núcleo direto
 //! (sem a camada FFI, cujo custo já foi medido) mais o hospedeiro. As cenas divergem porque o script zera velocidades.
+//!
+//! `--tudo` (P4b): matriz completa, num só comando, com tempo POR FASE de cada passo (física, leitura de eventos,
+//! instantâneo, entrega de eventos, convidado puro, funções do hospedeiro, JSON do lote, aplicação atômica), carga
+//! típica x stress, 1 x 5 passos por quadro, com x sem script. Com 1 passo por quadro roda a 60 Hz; com 5 (teto de
+//! recuperação, não é regime normal) roda sem ritmo.
 //!
 //! Mede: (1) custo de uma chamada FFI vazia, (2) consulta pequena (JSON de ida e volta), (3) um passo,
 //! (4) um quadro completo de 5 passos (cada passo: avançar + eventos + lote de comandos), com 2 e 20 comandos
@@ -16,7 +22,7 @@
 
 use runtime_core::Cena;
 use runtime_ffi::*;
-use runtime_scripts::{aplicar, Hospedeiro, Instantaneo, Limites, Resultado};
+use runtime_scripts::{aplicar, lote_json, Hospedeiro, Instantaneo, Limites, Resultado};
 use serde_json::Value;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
@@ -267,6 +273,262 @@ fn medir_modo(cena_json: &str, n: usize, ritmo: bool, com_script: bool) -> Strin
     out
 }
 
+const WAT_STRESS: &str = include_str!("../../runtime-scripts/scripts/zerar_vx.wat");
+const WAT_TIPICO: &str = include_str!("../../runtime-scripts/scripts/tipico.wat");
+
+/// Cena de carga típica: as 4 paredes da cena densa + `n` corpos bem espaçados (ids 5..), poucas colisões.
+fn cena_tipica(n: usize) -> String {
+    let mut v = vec![
+        r#"{"nome":"chao","Transform":{"x":200,"y":290},"Body":{"w":400,"h":20,"massa":0}}"#
+            .to_string(),
+        r#"{"nome":"parede_e","Transform":{"x":-10,"y":150},"Body":{"w":20,"h":400,"massa":0}}"#
+            .to_string(),
+        r#"{"nome":"parede_d","Transform":{"x":410,"y":150},"Body":{"w":20,"h":400,"massa":0}}"#
+            .to_string(),
+        r#"{"nome":"teto","Transform":{"x":200,"y":-10},"Body":{"w":400,"h":20,"massa":0}}"#
+            .to_string(),
+    ];
+    for i in 0..n {
+        let (x, y) = (30 + (i % 10) * 38, 20 + (i / 10) * 50);
+        let (vx, vy) = ((i * 7 % 41) as i32 - 20, (i * 5 % 31) as i32 - 15);
+        v.push(format!(
+            r#"{{"nome":"c{i}","Transform":{{"x":{x},"y":{y}}},"Velocity":{{"vx":{vx},"vy":{vy}}},"Body":{{"raio":4,"massa":1,"elasticidade":0.3}}}}"#
+        ));
+    }
+    format!("[{}]", v.join(","))
+}
+
+fn linha_fase(nome: &str, v: &[f64]) -> String {
+    let max = v.iter().cloned().fold(0.0, f64::max);
+    format!(
+        "  {nome:<26}{:>9.1}{:>9.1}{:>9.1}{:>9.1}\n",
+        pct(v, 0.5),
+        pct(v, 0.95),
+        pct(v, 0.99),
+        max
+    )
+}
+
+fn linha_tam(nome: &str, v: &[f64]) -> String {
+    let max = v.iter().cloned().fold(0.0, f64::max);
+    format!(
+        "  {nome:<26}{:>9.0}{:>9.0}{:>9.0}{:>9.0}\n",
+        pct(v, 0.5),
+        pct(v, 0.95),
+        pct(v, 0.99),
+        max
+    )
+}
+
+/// Uma rodada da matriz do P4b. `wat`: script (ou nenhum). Devolve o bloco de texto da rodada.
+fn rodada(titulo: &str, cena_json: &str, wat: Option<&str>, passos: usize, n: usize) -> String {
+    let ritmo = passos == 1;
+    let mut cena = cena_de(cena_json);
+    let mut g = wat.map(|w| {
+        let wasm = wat::parse_str(w).expect("wat");
+        let h = Hospedeiro::novo(&wasm, Limites::default()).expect("módulo");
+        let mut g = h.instanciar(Instantaneo::novo()).expect("instanciar");
+        g.cronometrar(true);
+        g
+    });
+    let aquec = 60usize;
+    let us = |d: Duration| d.as_secs_f64() * 1e6;
+    let (mut quadro, mut atraso) = (Vec::new(), Vec::new());
+    let (mut fis, mut ev, mut snap, mut ent, mut cv, mut host, mut json, mut apl, mut tot) = (
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let (mut n_ev, mut n_cmd, mut n_cham, mut b_json, mut n_ent, mut fuels) = (
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+    );
+    let t0 = Instant::now();
+    for i in 0..(aquec + n) {
+        if ritmo {
+            let alvo = t0 + QUADRO * i as u32;
+            let agora = Instant::now();
+            if alvo > agora {
+                std::thread::sleep(alvo - agora);
+            }
+        }
+        let ini = Instant::now();
+        for _ in 0..passos {
+            let ps = Instant::now();
+            let t = Instant::now();
+            let a = cena.avancar(DT + 1e-9, (800.0, 450.0)).expect("avancar");
+            assert_eq!(a.passos, 1, "esperava 1 passo");
+            let d_fis = us(t.elapsed());
+            let t = Instant::now();
+            let eventos = cena.eventos_pendentes();
+            let d_ev = us(t.elapsed());
+            let gravar = i >= aquec;
+            if gravar {
+                fis.push(d_fis);
+                ev.push(d_ev);
+            }
+            match g.as_mut() {
+                None => {
+                    black_box(&eventos);
+                }
+                Some(g) => {
+                    let t = Instant::now();
+                    let s = Instantaneo::de_cena(&cena);
+                    let ents = s.len();
+                    g.definir_instantaneo(s);
+                    let d_snap = us(t.elapsed());
+                    let t = Instant::now();
+                    let ne = g.entregar_eventos(&eventos).expect("eventos");
+                    let d_ent = us(t.elapsed());
+                    let t = Instant::now();
+                    let r = g.chamar("por_passo", ne as i32, 1_000_000, None);
+                    let d_cham = us(t.elapsed());
+                    let d_host = g.ns_hospedeiro() as f64 / 1000.0;
+                    let (cmds, fuel) = match r {
+                        Resultado::Ok { cmds, fuel } => (cmds, fuel),
+                        r => panic!("o script falhou: {r:?}"),
+                    };
+                    let t = Instant::now();
+                    let texto = lote_json(&cmds);
+                    let lote: Value = serde_json::from_str(&texto).expect("lote");
+                    let d_json = us(t.elapsed());
+                    let t = Instant::now();
+                    cena.aplicar_comandos(&lote).expect("aplicar");
+                    let d_apl = us(t.elapsed());
+                    if gravar {
+                        snap.push(d_snap);
+                        ent.push(d_ent);
+                        cv.push((d_cham - d_host).max(0.0));
+                        host.push(d_host);
+                        json.push(d_json);
+                        apl.push(d_apl);
+                        n_ev.push(ne as f64);
+                        n_cmd.push(cmds.len() as f64);
+                        n_cham.push(g.chamadas() as f64);
+                        b_json.push(texto.len() as f64);
+                        n_ent.push(ents as f64);
+                        fuels.push(fuel as f64);
+                    }
+                }
+            }
+            if gravar {
+                tot.push(us(ps.elapsed()));
+            }
+        }
+        let dur = ms(ini.elapsed());
+        if i >= aquec {
+            quadro.push(dur);
+            if ritmo {
+                atraso.push(ms(ini.saturating_duration_since(t0 + QUADRO * i as u32)));
+            }
+        }
+    }
+    let acima = |lim: f64| quadro.iter().filter(|&&x| x > lim).count();
+    let mut o = format!(
+        "== {titulo} | {passos} passo(s)/quadro | {} | {} ==\n",
+        if g.is_some() {
+            "COM script"
+        } else {
+            "SEM script"
+        },
+        if ritmo { "a 60 Hz" } else { "sem ritmo" }
+    );
+    o += &format!(
+        "  quadro (ms): p50 {:.2} p95 {:.2} p99 {:.2} max {:.2} | >16,7 ms: {} >20 ms: {} >33 ms: {} de {}\n",
+        pct(&quadro, 0.5), pct(&quadro, 0.95), pct(&quadro, 0.99),
+        quadro.iter().cloned().fold(0.0, f64::max),
+        acima(16.7), acima(20.0), acima(33.4), quadro.len()
+    );
+    if ritmo {
+        o += &format!(
+            "  atraso p/ acordar (ms): p50 {:.2} p99 {:.2} max {:.2}\n",
+            pct(&atraso, 0.5),
+            pct(&atraso, 0.99),
+            atraso.iter().cloned().fold(0.0, f64::max)
+        );
+    }
+    o += &format!(
+        "  {:<26}{:>9}{:>9}{:>9}{:>9}\n",
+        "fase (µs por passo)", "p50", "p95", "p99", "max"
+    );
+    o += &linha_fase("física (avancar)", &fis);
+    o += &linha_fase("eventos_pendentes (cópia)", &ev);
+    if g.is_some() {
+        o += &linha_fase("instantâneo (cópia)", &snap);
+        o += &linha_fase("entregar eventos (cópia)", &ent);
+        o += &linha_fase("convidado Wasm (puro)", &cv);
+        o += &linha_fase("hospedeiro (cmd+ler_numero)", &host);
+        o += &linha_fase("JSON do lote", &json);
+        o += &linha_fase("aplicar (atômico)", &apl);
+    }
+    o += &linha_fase("passo inteiro", &tot);
+    if g.is_some() {
+        o += &format!(
+            "  {:<26}{:>9}{:>9}{:>9}{:>9}\n",
+            "tamanho por passo", "p50", "p95", "p99", "max"
+        );
+        o += &linha_tam("eventos entregues", &n_ev);
+        o += &linha_tam("chamadas ao hospedeiro", &n_cham);
+        o += &linha_tam("comandos no lote", &n_cmd);
+        o += &linha_tam("bytes do lote JSON", &b_json);
+        o += &linha_tam("entidades no instantâneo", &n_ent);
+        o += &linha_tam("fuel consumido", &fuels);
+    }
+    o
+}
+
+fn tudo(n: usize, condicoes: &str) -> String {
+    let densa = CENA.to_string();
+    let tipica = cena_tipica(40);
+    let mut o = format!(
+        "Medição P4b: carga típica x stress, por fase | {} amostras de quadro (+60 de aquecimento)\nPlataforma: {}-{} | núcleos: {}\nCondições: {}\n",
+        n,
+        std::env::consts::ARCH,
+        std::env::consts::OS,
+        std::thread::available_parallelism().map_or(0, |v| v.get()),
+        condicoes
+    );
+    o += "Cenas: típica = 4 paredes + 40 corpos espaçados; densa = 4 paredes + 200 corpos (examples/ffi/cena.json). Script típico = até 32 leituras + 4 comandos por passo; stress = zerar_vx (1 leitura + 1 comando por colisão, até 256).\n";
+    o += "Tempos por fase têm 2 leituras de relógio por chamada ao hospedeiro (inflam um pouco a fase 'hospedeiro'). 'convidado puro' = chamar menos o tempo dentro do hospedeiro (inclui a travessia do wasmi).\n";
+    for passos in [1usize, 5] {
+        o += &rodada("típica 40 corpos", &tipica, None, passos, n);
+        o += &rodada(
+            "típica 40 corpos + script típico",
+            &tipica,
+            Some(WAT_TIPICO),
+            passos,
+            n,
+        );
+        o += &rodada("densa 200 corpos", &densa, None, passos, n);
+        o += &rodada(
+            "densa 200 corpos + script típico",
+            &densa,
+            Some(WAT_TIPICO),
+            passos,
+            n,
+        );
+        o += &rodada(
+            "densa 200 corpos + script STRESS",
+            &densa,
+            Some(WAT_STRESS),
+            passos,
+            n,
+        );
+    }
+    o += "As cenas COM e SEM script podem divergir (os scripts escrevem velocidades). Wasmi continua candidato; nenhuma garantia de 60 Hz. Resultado provisório; 5 passos por quadro é o teto de recuperação, não o regime normal.";
+    o
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let ritmo = args.iter().any(|a| a == "--ritmo");
@@ -285,6 +547,10 @@ fn main() {
     };
 
     let condicoes = valor("--condicoes").unwrap_or_else(|| "não informadas".to_string());
+    if args.iter().any(|a| a == "--tudo") {
+        println!("{}", tudo(n, &condicoes));
+        return;
+    }
     if args.iter().any(|a| a == "--script") {
         let mut out = format!(
             "Medição com script (P3): núcleo direto + hospedeiro wasmi (compilação antecipada), SEM camada FFI, {} amostras de quadro\nPlataforma: {}-{} | núcleos: {}\nCondições: {}\nCena: {} bytes de JSON, 5 passos por quadro, script zerar_vx (orçamento 100000 de fuel por passo)\n",
