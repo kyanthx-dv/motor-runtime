@@ -27,6 +27,10 @@ pub const MAX_CMDS: usize = 1000; // igual a MAX_COMANDOS do núcleo
 pub const MAX_CHAMADAS: usize = 2000; // chamadas ao hospedeiro por execução (comandos incluídos)
 pub const CUSTO_CHAMADA: u64 = 50; // fuel extra cobrado por chamada ao hospedeiro
 pub const PAGINAS_MAX: usize = 16; // 1 MiB de memória linear por convidado
+/// Onde o hospedeiro grava os eventos de colisão na memória do convidado (pares `(para, outro)` de i32 LE).
+pub const OFFSET_EVENTOS: usize = 1024;
+/// No máximo de eventos entregues por chamada (o resto é ignorado, não é erro).
+pub const MAX_EVENTOS: usize = 256;
 const PAGINA: usize = 65536;
 const CAMPOS: usize = 4;
 
@@ -254,6 +258,33 @@ impl Convidado {
     /// Troca o instantâneo lido por `ler_numero` (chame no início de cada passo).
     pub fn definir_instantaneo(&mut self, snap: Instantaneo) {
         self.store.data_mut().snap = snap;
+    }
+
+    /// Grava `dados` na memória do convidado a partir de `deslocamento`. Fora dos limites é erro (nada é gravado).
+    pub fn escrever(&mut self, deslocamento: usize, dados: &[u8]) -> Result<(), String> {
+        let mem = self
+            .inst
+            .get_memory(&self.store, "mem")
+            .ok_or_else(|| "o convidado não exporta a memória `mem`".to_string())?;
+        mem.write(&mut self.store, deslocamento, dados)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Entrega até `MAX_EVENTOS` eventos `colisao` (pares `para`, `outro`) em `OFFSET_EVENTOS` e devolve quantos.
+    pub fn entregar_eventos(&mut self, eventos: &[(String, Value)]) -> Result<usize, String> {
+        let mut bytes = Vec::new();
+        let mut n = 0usize;
+        for (nome, dados) in eventos {
+            if nome != "colisao" || n >= MAX_EVENTOS {
+                continue;
+            }
+            let campo = |k: &str| dados.get(k).and_then(Value::as_u64).unwrap_or(0) as i32;
+            bytes.extend_from_slice(&campo("para").to_le_bytes());
+            bytes.extend_from_slice(&campo("outro").to_le_bytes());
+            n += 1;
+        }
+        self.escrever(OFFSET_EVENTOS, &bytes)?;
+        Ok(n)
     }
 
     /// Páginas de memória linear atuais (0 se o módulo não exporta `mem`).

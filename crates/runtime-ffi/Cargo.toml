@@ -11,3 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 runtime-core = { path = "../runtime-core" }
 serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+runtime-scripts = { path = "../runtime-scripts" }
+wat = "=1.263.0"

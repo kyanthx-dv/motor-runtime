@@ -36,8 +36,10 @@ jobs:
       - name: Ponte WebAssembly (módulo real, isolamento por cópias e lote atômico)
         run: node crates/runtime-wasm/tests/ponte.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm
       - name: Harness FFI nativo e WebAssembly (só confere que rodam; números do runner não são resultado)
+        shell: bash
         run: |
           cargo run --locked --release -p runtime-ffi --example medir -- --amostras 100 | tail -n 8
+          cargo run --locked --release -p runtime-ffi --example medir -- --script --amostras 100 --condicoes "runner de CI x86_64 (não é resultado do aparelho)" | tail -n 16
           node examples/ffi/medir.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm --amostras 50 | tail -n 8
 
   android:

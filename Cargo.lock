@@ -112,7 +112,9 @@ name = "runtime-ffi"
 version = "0.0.1"
 dependencies = [
  "runtime-core",
+ "runtime-scripts",
  "serde_json",
+ "wat",
 ]
 
 [[package]]
