@@ -107,3 +107,41 @@ do harness por causa do `| tail` sem `pipefail`; os passos do harness agora usam
 Para o P4, no Redmi (Termux), com tela ligada e `termux-wake-lock`:
 `./medir --script --condicoes "tela ligada, bateria __%, carregando sim/nao, economia desligada" | tee script1.txt` e a mesma linha
 com `--ritmo`. Wasmi continua **candidato**; nenhuma garantia de 60 Hz.
+
+## 6. P4: `medir --script` no Redmi 13C — resultado do aparelho (2 de dezembro de 2026, 09:08) — provisório
+
+**Plataforma:** Redmi 13C, `aarch64-android`, 8 núcleos, Termux, executável do PR #30 (hospedeiro wasmi com compilação
+antecipada, sem camada FFI). **Condições:** tela ligada, `termux-wake-lock`, bateria 96 %, sem carregar, economia desligada;
+temperatura não medida. Uma rodada sem ritmo e uma a 60 Hz, 600 amostras cada (60 quadros de aquecimento descartados e
+reportados). Mesma cena de 200 corpos, 5 passos por quadro, script `zerar_vx`, orçamento de 100000 de fuel por passo.
+**Não comparado com os números do spike antigo.** Os números da CI x86 estão na seção 5 (outra máquina).
+
+| Quadro de 5 passos (ms) | p50 | p95 | p99 | máx | aquecimento (máx) | quadros >16,7 / >20 / >33 ms |
+|---|---|---|---|---|---|---|
+| SEM script, sem ritmo | 10,77 | 14,16 | 15,99 | 20,10 | 10,5 | 4 / 1 / 0 |
+| COM script, sem ritmo | 18,99 | 20,90 | 22,04 | 23,71 | 23,6 | **600** / 72 / 0 |
+| SEM script, 60 Hz | 10,41 | 11,88 | 12,55 | 13,12 | 11,1 | 0 / 0 / 0 |
+| COM script, 60 Hz | 19,03 | 20,71 | 22,72 | 25,73 | 29,2 | **600** / 68 / 0 |
+
+Parte do script por quadro (instantâneo + eventos + chamar + aplicar): p50 7,83 / 7,72 ms, p95 8,47 / 8,65, p99 9,15 / 9,53,
+máx 11,83 / 10,70 (sem ritmo / 60 Hz), ou seja, cerca de 1,5 ms por passo. Fuel por chamada: mín 26347, p50 26503, p95 27075,
+máx 27283 (na CI x86 foi de 26763 a 27283); eventos entregues por passo 256,0 (no teto); comandos por passo cerca de 221.
+O "atraso para acordar" do caso COM script a 60 Hz (p50 895 ms) **não é jitter do sistema**: com quadros mais longos que 16,7 ms o
+laço fica cada vez mais atrasado em relação à agenda absoluta; o número só indica o acúmulo.
+
+Leitura (provisória):
+
+- **Neste cenário o script não cabe no quadro de 5 passos:** 600 de 600 quadros passaram de 16,7 ms (p50 19,0 ms). O mesmo
+  quadro sem script ficou em 10,4 a 10,8 ms (p50) e, a 60 Hz, sem nenhum quadro acima do limite.
+- **O cenário é um caso extremo, não típico:** 256 eventos por passo (o teto, a cada passo), cerca de 221 comandos por passo, 256
+  chamadas a `ler_numero` por passo e uma cópia do instantâneo de 204 entidades por passo, em 5 passos por quadro (o teto de
+  recuperação). No regime estável de 1 passo por quadro o mesmo script custaria cerca de 1,5 ms por passo (não medido assim).
+- **O Redmi ficou cerca de 8 vezes mais lento que a CI** nesta carga (quadro COM script: 19,0 contra 2,39 ms; SEM script: 10,8
+  contra 1,27 ms). Uma estimativa anterior de 12 a 14 ms por escalonamento estava otimista; vale o número medido.
+- **Onde está o custo não foi medido por fase.** Pelo fuel (cerca de 27 mil por chamada a ~143 milhões de fuel/s), o convidado em
+  si gasta cerca de 0,2 ms por passo; a maior parte dos ~1,5 ms por passo parece ser do lado do hospedeiro (instantâneo,
+  entrega de eventos, lote de comandos em JSON e aplicação no núcleo). Isto é uma **hipótese**, não uma medida.
+
+Próximo passo possível (decisão do Manus): medir por fase (instantâneo, eventos, chamar, aplicar), medir com carga típica (menos
+eventos e comandos, 1 passo por quadro) e reduzir o custo do hospedeiro (lote binário de comandos, instantâneo incremental).
+Wasmi continua **candidato**; **nenhuma garantia de 60 Hz**, e neste cenário extremo o quadro estoura.
