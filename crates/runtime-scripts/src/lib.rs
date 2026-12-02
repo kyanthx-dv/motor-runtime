@@ -72,6 +72,15 @@ impl Instantaneo {
         Instantaneo::default()
     }
 
+    /// Quantidade de entidades no instantâneo.
+    pub fn len(&self) -> usize {
+        self.v.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.v.is_empty()
+    }
+
     pub fn inserir(&mut self, id: i32, x: f64, y: f64, vx: f64, vy: f64) {
         self.v.insert(id, [x, y, vx, vy]);
     }
@@ -137,6 +146,15 @@ struct Estado {
     max_cmds: usize,
     max_chamadas: usize,
     custo_chamada: u64,
+    /// Medição (desligada por padrão): soma do tempo gasto DENTRO das funções do hospedeiro, em ns.
+    cronometrar: bool,
+    ns_hospedeiro: u64,
+}
+
+fn fim_cronometro(c: &mut Caller<'_, Estado>, t: Option<Instant>) {
+    if let Some(t) = t {
+        c.data_mut().ns_hospedeiro += t.elapsed().as_nanos() as u64;
+    }
 }
 
 /// Toda chamada do convidado ao hospedeiro passa por aqui: conta, aplica o teto e cobra fuel.
@@ -180,11 +198,13 @@ impl Hospedeiro {
                 "env",
                 "cmd",
                 |mut c: Caller<'_, Estado>, op: i32, id: i32, valor: i32| -> Result<(), Error> {
+                    let t = c.data().cronometrar.then(Instant::now);
                     entrar_no_hospedeiro(&mut c)?;
                     if c.data().cmds.len() >= c.data().max_cmds {
                         return Err(Error::new(LIMITE_CMDS));
                     }
                     c.data_mut().cmds.push((op, id, valor));
+                    fim_cronometro(&mut c, t);
                     Ok(())
                 },
             )
@@ -194,6 +214,7 @@ impl Hospedeiro {
                 "env",
                 "ler_numero",
                 |mut c: Caller<'_, Estado>, id: i32, campo: i32| -> Result<f64, Error> {
+                    let t = c.data().cronometrar.then(Instant::now);
                     entrar_no_hospedeiro(&mut c)?;
                     if !(0..CAMPOS as i32).contains(&campo) {
                         return Err(Error::new("argumento:campo"));
@@ -204,6 +225,7 @@ impl Hospedeiro {
                         .v
                         .get(&id)
                         .map_or(f64::NAN, |a| a[campo as usize]);
+                    fim_cronometro(&mut c, t);
                     Ok(v)
                 },
             )
@@ -237,6 +259,8 @@ impl Hospedeiro {
                 max_cmds: l.max_cmds,
                 max_chamadas: l.max_chamadas,
                 custo_chamada: l.custo_chamada,
+                cronometrar: false,
+                ns_hospedeiro: 0,
             },
         );
         store.limiter(|e| &mut e.limites);
@@ -255,6 +279,21 @@ pub struct Convidado {
 }
 
 impl Convidado {
+    /// Liga/desliga a medição do tempo dentro das funções do hospedeiro (só para benchmarks; custa 2 leituras de relógio por chamada).
+    pub fn cronometrar(&mut self, ligado: bool) {
+        self.store.data_mut().cronometrar = ligado;
+    }
+
+    /// Chamadas ao hospedeiro da última execução de `chamar`.
+    pub fn chamadas(&self) -> usize {
+        self.store.data().chamadas
+    }
+
+    /// Tempo (ns) dentro de `cmd` e `ler_numero` na última execução de `chamar` (0 se não cronometrado).
+    pub fn ns_hospedeiro(&self) -> u64 {
+        self.store.data().ns_hospedeiro
+    }
+
     /// Troca o instantâneo lido por `ler_numero` (chame no início de cada passo).
     pub fn definir_instantaneo(&mut self, snap: Instantaneo) {
         self.store.data_mut().snap = snap;
@@ -306,6 +345,7 @@ impl Convidado {
         let store = &mut self.store;
         store.data_mut().cmds.clear();
         store.data_mut().chamadas = 0;
+        store.data_mut().ns_hospedeiro = 0;
         if let Err(e) = store.set_fuel(orcamento) {
             return Resultado::Falha(e.to_string());
         }
