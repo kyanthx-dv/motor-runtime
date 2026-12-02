@@ -50,3 +50,25 @@ fn sem_cronometro_nao_mede() {
     // sem eventos: 8*2 (x, y) + 8 (vx) + 4 comandos
     assert_eq!(g.chamadas(), 16 + 8 + 4);
 }
+
+#[test]
+fn lote_valor_e_igual_ao_lote_json_analisado() {
+    let cmds = [(1, 5, 3), (1, 6, -7), (1, 7, 0), (9, 8, 2)];
+    let texto: serde_json::Value = serde_json::from_str(&lote_json(&cmds)).expect("json");
+    assert_eq!(lote_valor(&cmds), texto);
+    assert_eq!(lote_valor(&[]), serde_json::json!([]));
+}
+
+#[test]
+fn script_vazio_nao_emite_nada() {
+    let wasm = wat::parse_str(include_str!("../scripts/vazio.wat")).expect("wat");
+    let h = Hospedeiro::novo(&wasm, Limites::default()).expect("módulo");
+    let mut g = h.instanciar(Instantaneo::novo()).expect("instanciar");
+    match g.chamar("por_passo", 0, 100_000, None) {
+        Resultado::Ok { cmds, fuel } => {
+            assert!(cmds.is_empty());
+            assert!(fuel < 20, "script vazio gastou {fuel} de fuel");
+        }
+        r => panic!("{r:?}"),
+    }
+}

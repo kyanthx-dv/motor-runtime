@@ -4,6 +4,12 @@
 //!   medir [--ritmo] [--amostras N] [--cena arquivo.json] [--condicoes "texto"]
 //!   medir --script [--ritmo] [--amostras N] [--condicoes "texto"]
 //!   medir --tudo [--amostras N] [--condicoes "texto"]
+//!   medir --ab [--amostras N] [--condicoes "texto"]
+//!
+//! `--ab` (P4c): benchmark A/B do lote de comandos. Quatro cenários (script vazio, típico, stress a 1 e a 5 passos por
+//! quadro), cada um com o lote por TEXTO (formata o JSON e reanalisa, como no P4b) e DIRETO (`lote_valor`, sem texto).
+//! Cronômetro por chamada desligado. Mostra o custo do script por quadro (soma das fases do script) e quanto do
+//! orçamento de 16,7 ms ele ocupa.
 //!
 //! `--script` (P3): mede o quadro de 5 passos COM o primeiro script de teste (`runtime-scripts/scripts/zerar_vx.wat`,
 //! hospedeiro wasmi com compilação antecipada) contra o MESMO quadro SEM script, no mesmo binário. Usa o núcleo direto
@@ -22,7 +28,9 @@
 
 use runtime_core::Cena;
 use runtime_ffi::*;
-use runtime_scripts::{aplicar, lote_json, Hospedeiro, Instantaneo, Limites, Resultado};
+use runtime_scripts::{
+    aplicar, lote_json, lote_valor, Hospedeiro, Instantaneo, Limites, Resultado,
+};
 use serde_json::Value;
 use std::hint::black_box;
 use std::time::{Duration, Instant};
@@ -529,6 +537,163 @@ fn tudo(n: usize, condicoes: &str) -> String {
     o
 }
 
+const WAT_VAZIO: &str = include_str!("../../runtime-scripts/scripts/vazio.wat");
+
+#[derive(Clone, Copy, PartialEq)]
+enum Lote {
+    Texto,
+    Direto,
+}
+
+/// Uma rodada do A/B (P4c). Sem cronômetro dentro do hospedeiro; custo do script = soma das fases do script.
+fn rodada_ab(
+    titulo: &str,
+    cena_json: &str,
+    wat: &str,
+    passos: usize,
+    n: usize,
+    modo: Lote,
+) -> String {
+    let ritmo = passos == 1;
+    let mut cena = cena_de(cena_json);
+    let wasm = wat::parse_str(wat).expect("wat");
+    let h = Hospedeiro::novo(&wasm, Limites::default()).expect("módulo");
+    let mut g = h.instanciar(Instantaneo::novo()).expect("instanciar");
+    let aquec = 60usize;
+    let us = |d: Duration| d.as_secs_f64() * 1e6;
+    let (mut quadro, mut custo, mut atraso) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut snap, mut ent, mut cham, mut conv, mut apl) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut n_ev, mut n_cmd) = (Vec::new(), Vec::new());
+    let t0 = Instant::now();
+    for i in 0..(aquec + n) {
+        if ritmo {
+            let alvo = t0 + QUADRO * i as u32;
+            let agora = Instant::now();
+            if alvo > agora {
+                std::thread::sleep(alvo - agora);
+            }
+        }
+        let ini = Instant::now();
+        let mut script_us = 0.0f64;
+        for _ in 0..passos {
+            let a = cena.avancar(DT + 1e-9, (800.0, 450.0)).expect("avancar");
+            assert_eq!(a.passos, 1, "esperava 1 passo");
+            let eventos = cena.eventos_pendentes();
+            let t = Instant::now();
+            g.definir_instantaneo(Instantaneo::de_cena(&cena));
+            let d_snap = us(t.elapsed());
+            let t = Instant::now();
+            let ne = g.entregar_eventos(&eventos).expect("eventos");
+            let d_ent = us(t.elapsed());
+            let t = Instant::now();
+            let r = g.chamar("por_passo", ne as i32, 1_000_000, None);
+            let d_cham = us(t.elapsed());
+            let cmds = match r {
+                Resultado::Ok { cmds, .. } => cmds,
+                r => panic!("o script falhou: {r:?}"),
+            };
+            let t = Instant::now();
+            let lote: Value = match modo {
+                Lote::Texto => serde_json::from_str(&lote_json(&cmds)).expect("lote"),
+                Lote::Direto => lote_valor(&cmds),
+            };
+            let d_conv = us(t.elapsed());
+            let t = Instant::now();
+            cena.aplicar_comandos(&lote).expect("aplicar");
+            let d_apl = us(t.elapsed());
+            script_us += d_snap + d_ent + d_cham + d_conv + d_apl;
+            if i >= aquec {
+                snap.push(d_snap);
+                ent.push(d_ent);
+                cham.push(d_cham);
+                conv.push(d_conv);
+                apl.push(d_apl);
+                n_ev.push(ne as f64);
+                n_cmd.push(cmds.len() as f64);
+            }
+        }
+        if i >= aquec {
+            quadro.push(ms(ini.elapsed()));
+            custo.push(script_us / 1000.0);
+            if ritmo {
+                atraso.push(ms(ini.saturating_duration_since(t0 + QUADRO * i as u32)));
+            }
+        }
+    }
+    let max = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
+    let cont = |v: &[f64], lim: f64| v.iter().filter(|&&x| x > lim).count();
+    let mut o = format!(
+        "== {titulo} | {passos} passo(s)/quadro | lote {} | {} ==\n",
+        if modo == Lote::Texto {
+            "TEXTO"
+        } else {
+            "DIRETO"
+        },
+        if ritmo { "a 60 Hz" } else { "sem ritmo" }
+    );
+    o += &format!(
+        "  quadro (ms): p50 {:.2} p95 {:.2} p99 {:.2} max {:.2} | >16,7 ms: {} de {}\n",
+        pct(&quadro, 0.5),
+        pct(&quadro, 0.95),
+        pct(&quadro, 0.99),
+        max(&quadro),
+        cont(&quadro, 16.7),
+        quadro.len()
+    );
+    o += &format!(
+        "  custo do script por quadro (ms): p50 {:.2} p95 {:.2} p99 {:.2} max {:.2} | p50 = {:.0}% de 16,7 ms | >2 ms: {} de {}\n",
+        pct(&custo, 0.5),
+        pct(&custo, 0.95),
+        pct(&custo, 0.99),
+        max(&custo),
+        100.0 * pct(&custo, 0.5) / 16.667,
+        cont(&custo, 2.0),
+        custo.len()
+    );
+    let par = |nome: &str, v: &[f64]| format!("{nome} {:.0}/{:.0}", pct(v, 0.5), pct(v, 0.95));
+    o += &format!(
+        "  fases do script, µs por passo p50/p95: {} | {} | {} | {} | {}\n",
+        par("instantâneo", &snap),
+        par("eventos", &ent),
+        par("convidado+hospedeiro", &cham),
+        par("conversão do lote", &conv),
+        par("aplicar", &apl)
+    );
+    o += &format!(
+        "  por passo p50: {:.0} eventos entregues, {:.0} comandos\n",
+        pct(&n_ev, 0.5),
+        pct(&n_cmd, 0.5)
+    );
+    o
+}
+
+fn ab(n: usize, condicoes: &str) -> String {
+    let (densa, tipica) = (CENA.to_string(), cena_tipica(40));
+    let mut o = format!(
+        "Medição P4c: A/B do lote de comandos (TEXTO = formata e reanalisa o JSON; DIRETO = lote já como Value) | {} amostras (+60 de aquecimento)\nPlataforma: {}-{} | núcleos: {}\nCondições: {}\n",
+        n,
+        std::env::consts::ARCH,
+        std::env::consts::OS,
+        std::thread::available_parallelism().map_or(0, |v| v.get()),
+        condicoes
+    );
+    o += "Cenários: 1) script vazio e 2) script típico (até 32 leituras + 4 comandos), cena típica de 40 corpos; 3) stress zerar_vx a 1 passo/quadro e 4) a 5 passos/quadro, cena densa de 200 corpos. 1 passo = a 60 Hz; 5 passos = sem ritmo. Custo do script = instantâneo + eventos + convidado/hospedeiro + conversão + aplicar (sem cronômetro por chamada).\n";
+    let cenarios: [(&str, &str, &str, usize); 4] = [
+        ("1 script vazio (40 corpos)", &tipica, WAT_VAZIO, 1),
+        ("2 script típico (40 corpos)", &tipica, WAT_TIPICO, 1),
+        ("3 stress zerar_vx (200 corpos)", &densa, WAT_STRESS, 1),
+        ("4 stress zerar_vx (200 corpos)", &densa, WAT_STRESS, 5),
+    ];
+    for (nome, cena, wat, passos) in cenarios {
+        for modo in [Lote::Texto, Lote::Direto] {
+            o += &rodada_ab(nome, cena, wat, passos, n, modo);
+        }
+    }
+    o += "Texto e direto aplicam os MESMOS comandos pelo mesmo núcleo, então as cenas evoluem igual. Wasmi continua candidato; nenhuma garantia de 60 Hz. Resultado provisório.";
+    o
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let ritmo = args.iter().any(|a| a == "--ritmo");
@@ -547,6 +712,10 @@ fn main() {
     };
 
     let condicoes = valor("--condicoes").unwrap_or_else(|| "não informadas".to_string());
+    if args.iter().any(|a| a == "--ab") {
+        println!("{}", ab(n, &condicoes));
+        return;
+    }
     if args.iter().any(|a| a == "--tudo") {
         println!("{}", tudo(n, &condicoes));
         return;

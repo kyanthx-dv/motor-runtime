@@ -12,7 +12,7 @@
 
 use runtime_core::erro::Erro;
 use runtime_core::Cena;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -414,8 +414,30 @@ pub fn lote_json(cmds: &[Cmd]) -> String {
     format!("[{}]", ops.join(","))
 }
 
+/// Mesmo lote de `lote_json`, mas já como `Value` (sem passar por texto: sem `format!` e sem reanalisar o JSON).
+/// O contrato é o mesmo (lote JSON validado e aplicado atomicamente pelo núcleo); só a conversão some.
+pub fn lote_valor(cmds: &[Cmd]) -> Value {
+    Value::Array(
+        cmds.iter()
+            .map(|&(op, id, v)| {
+                let mut m = Map::with_capacity(5);
+                if op == 1 {
+                    m.insert("op".into(), "definir".into());
+                    m.insert("id".into(), id.into());
+                    m.insert("comp".into(), "Velocity".into());
+                    m.insert("campo".into(), "vx".into());
+                    m.insert("valor".into(), v.into());
+                } else {
+                    m.insert("op".into(), format!("desconhecido_{op}").into());
+                    m.insert("id".into(), id.into());
+                }
+                Value::Object(m)
+            })
+            .collect(),
+    )
+}
+
 /// Aplica os comandos no núcleo em lote atômico (`Cena::aplicar_comandos`): ou todos, ou nenhum.
 pub fn aplicar(cena: &mut Cena, cmds: &[Cmd]) -> Result<Vec<u64>, Erro> {
-    let lote: Value = serde_json::from_str(&lote_json(cmds)).expect("lote JSON gerado é válido");
-    cena.aplicar_comandos(&lote)
+    cena.aplicar_comandos(&lote_valor(cmds))
 }

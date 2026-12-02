@@ -49,6 +49,11 @@ fn numero(o: &Map<String, Value>, k: &str, i: usize) -> Result<f64, Erro> {
         })
 }
 
+/// Texto de um campo, sem alocar (ausente ou não-texto vira ""). A validação já garantiu os campos usados.
+fn st<'a>(o: &'a Map<String, Value>, k: &str) -> &'a str {
+    o.get(k).and_then(Value::as_str).unwrap_or("")
+}
+
 fn token(o: &Map<String, Value>, k: &str, i: usize) -> Result<u64, Erro> {
     o.get(k).and_then(Value::as_u64).ok_or_else(|| {
         invalido(
@@ -188,15 +193,12 @@ impl Cena {
         // 2) aplicar (a validação garante que nada aqui falha)
         let u = |o: &Map<String, Value>, k: &str| o.get(k).and_then(Value::as_u64).unwrap_or(0);
         let f = |o: &Map<String, Value>, k: &str| o.get(k).and_then(Value::as_f64).unwrap_or(0.0);
-        let t = |o: &Map<String, Value>, k: &str| {
-            o.get(k).and_then(Value::as_str).unwrap_or("").to_string()
-        };
         let mut criados = Vec::new();
         for c in cmds {
             let Value::Object(o) = c else { continue };
-            match t(o, "op").as_str() {
+            match st(o, "op") {
                 "definir" => {
-                    self.definir_numero(u(o, "id"), &t(o, "comp"), &t(o, "campo"), f(o, "valor"));
+                    self.definir_numero(u(o, "id"), st(o, "comp"), st(o, "campo"), f(o, "valor"));
                 }
                 "destruir" => self.destroy(u(o, "id")),
                 "criar" => {
@@ -212,17 +214,17 @@ impl Cena {
                 "tween" => {
                     let _ = self.tween(
                         u(o, "id"),
-                        &t(o, "comp"),
-                        &t(o, "campo"),
+                        st(o, "comp"),
+                        st(o, "campo"),
                         f(o, "valor"),
                         f(o, "dur"),
-                        &t(o, "curva"),
+                        st(o, "curva"),
                         o.get("fim").and_then(Value::as_u64),
                     );
                 }
                 "emitir" => {
                     let dados = o.get("dados").cloned().unwrap_or(Value::Null);
-                    self.eventos.push((t(o, "nome"), dados));
+                    self.eventos.push((st(o, "nome").to_string(), dados));
                 }
                 _ => {}
             }
