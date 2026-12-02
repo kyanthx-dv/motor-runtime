@@ -42,6 +42,8 @@ jobs:
           cargo run --locked --release -p runtime-ffi --example medir -- --script --amostras 100 --condicoes "runner de CI x86_64 (não é resultado do aparelho)" | tail -n 16
           cargo run --locked --release -p runtime-ffi --example medir -- --tudo --amostras 60 --condicoes "runner de CI x86_64 (não é resultado do aparelho)" > /tmp/tudo.txt
           grep -E "^==|quadro \(ms\)" /tmp/tudo.txt
+          cargo run --locked --release -p runtime-ffi --example medir -- --ab --amostras 60 --condicoes "runner de CI x86_64 (não é resultado do aparelho)" > /tmp/ab.txt
+          grep -E "^==|quadro \(ms\)|custo do script|fases do script" /tmp/ab.txt
           node examples/ffi/medir.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm --amostras 50 | tail -n 8
 
   android:
