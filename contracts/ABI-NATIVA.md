@@ -303,3 +303,46 @@ novo); criar a visão de 40.000 floats custou 0,23 µs contra 69,5 µs de `Float
   passo, consultas e alocações por entidade); falta medir por sistema.
 - 5.000 e 10.000 entidades **não** cabem no quadro com o núcleo atual (D/G/E/H). O p99 e o máximo estão documentados, não escondidos.
 - Rodada única, bateria baixa, CustomPainter provisório; nenhuma garantia de 60 Hz. Não foram integrados física, áudio, scripts nem o motor-app.
+
+## Otimização de `Cena::passo` no Redmi 13C (3 de dezembro de 2026, ~20:00) — provisório
+
+Binário do PR #39 (posição anterior `px/py` tipada, `corpo_de` sem alocação e com caminho curto sem `Body`, buffers da física pré-alocados).
+Contrato e os 33 vetores preservados; o save não mudou (já descartava `px/py`). **Condições (limitações):** uma rodada; bateria 37 a 39%,
+descarregando; temperatura 37 a 38 °C no app (31 °C digitada pelo usuário no Termux); **música tocando em segundo plano e outro app
+aberto** durante as rodadas, o que piora caudas (p99/máx); aparelho entregando ~60 quadros/s. Resultado do aparelho; não é garantia de
+60/90 Hz nem vale para outros aparelhos.
+
+**Núcleo, `passo` (Termux, em sequência, sem ritmo), p50 / p95 µs por passo**
+
+| Cenário | Total (passo + empacotar) | maior fase |
+|---|---|---|
+| 1.000 paradas | 21 / 58 | `px/py` 8,4 |
+| 1.000 movendo | 490 / 1483 | ler Transform/Velocity (`corpo_de`) 288 |
+| 5.000 paradas | 156 / 414 | `px/py` 74 e empacotar 78 |
+| 5.000 movendo | 5177 / 8394 | `corpo_de` 2620; escrever 783; 2a hierarquia (inclui liberar a memória do corpo) 471; empacotar 298 |
+
+Alocações por passo: 0 a 15 (antes, na CI x86: 2 a 3 por entidade). Movimento puro e consultas ficam pequenos (5.000 movendo: 209 e 212 µs).
+
+**App Flutter (mesmo cenário da primeira rodada), antes → depois** (quadro total, ms; quadros acima de 16,7 ms)
+
+| Cenário | p50 | p95 | p99 | máx | >16,7 ms | Rust `avancar` p50 (µs) |
+|---|---|---|---|---|---|---|
+| F 1.000 movendo (típico) | 12,97 → 7,73 | 14,64 → 13,52 | 15,32 → 20,08 | 16,50 → 24,46 | 0 → 14 de 600 | 6281 → 1701 |
+| G 5.000 movendo | 19,86 → 9,84 | 21,29 → 12,88 | 23,74 → 18,74 | 26,95 → 26,25 | 535 de 536 → 21 de 599 | 14836 → 4012 |
+| H 10.000 movendo | 38,15 → 13,17 | 39,66 → 14,39 | 40,71 → 16,50 | 47,71 → 33,63 | 203 de 203 → 4 de 598 | 31785 → 7655 |
+| E 10.000 paradas | 23,56 → 9,17 | 25,01 → 12,37 | 26,12 → 16,07 | 30,67 → 22,39 | 300 de 300 → 3 de 600 | 17139 → 780 |
+
+Quadros em 10 s: de 203 (H) a 598; a tela vazia continuou em ~616 (≈ 60 quadros/s). Travessia FFI (`avancar` 9 a 14 µs, `obter` 5 a 9 µs),
+visão do buffer (0,6 a 2 µs) e desenho (131 a 1001 µs) continuam pequenos; a visão continua apontando para a memória do Rust
+(`Float32List.fromList` custou 123,5 µs contra 0,58 µs de criar a visão).
+
+**Leitura**
+- O tempo do `avancar` caiu 3,7 a 4,2 vezes em movimento (6,3 → 1,7 ms em 1.000; 14,8 → 4,0 ms em 5.000; 31,8 → 7,7 ms em 10.000) e 22 vezes
+  para entidades paradas (17,1 → 0,8 ms em 10.000). A mediana e o p95 caem em todos os cenários.
+- **p99 e máximo do cenário típico (F) pioraram** (p99 15,32 → 20,08 ms; 14 quadros acima de 16,7 ms contra 0): as caudas são do app de música e do
+  Termux em segundo plano, mas isto **não foi isolado**; o gargalo restante nas caudas pode ser o escalonamento do aparelho. Documentado, não escondido.
+- O custo que sobra no núcleo é montar o corpo da física por entidade (`corpo_de`, ~50% de 5.000 movendo) e gravar de volta; os quadros de 10.000
+  movendo ainda ficam em 13 ms (p50) com orçamento de 16,7 ms apenas se nada mais rodar.
+- O movimento fica "mais lento" no app quando os quadros demoram porque a prova avança **1 passo por quadro**, sem acumulador de tempo; é uma
+  simplificação da prova, não do núcleo (o núcleo já tem acumulador em `avancar`).
+- Nenhuma garantia de 60/90 Hz; nenhum outro aparelho foi medido. Não foram integrados física de colisão, áudio, scripts nem o motor-app.
