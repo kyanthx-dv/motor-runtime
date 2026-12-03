@@ -80,6 +80,61 @@ jobs:
           path: target/aarch64-linux-android/release/examples/medir
           retention-days: 14
 
+  flutter-prova:
+    # Gera o APK da prova (examples/flutter_prova): biblioteca Rust arm64 + app Flutter. O projeto Flutter é montado no CI
+    # com `flutter create`; só lib/, pubspec.yaml e o overlay Kotlin ficam no repositório. Quem mede é o Redmi.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar libruntime_ffi.so (arm64, NDK do runner, API 24)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
+          cargo build --locked --release --target aarch64-linux-android -p runtime-ffi --lib
+          "$BIN/llvm-nm" -D --defined-only target/aarch64-linux-android/release/libruntime_ffi.so | grep -E " motor_instancias_(obter|geracao|stride)| motor_ultimo_tempo_ns"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Montar o projeto Flutter e gerar o APK (release, arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter --version
+          SRC="$GITHUB_WORKSPACE/examples/flutter_prova"
+          P="$RUNNER_TEMP/prova"
+          mkdir -p "$P" && cd "$P"
+          flutter create --platforms=android --org dev.motor --project-name flutter_prova .
+          rm -rf lib test
+          cp -r "$SRC/lib" lib
+          cp "$SRC/pubspec.yaml" pubspec.yaml
+          printf 'linter:\n  rules:\n' > analysis_options.yaml
+          find android/app/src/main -name 'MainActivity.*' -delete
+          mkdir -p android/app/src/main/kotlin/dev/motor/flutter_prova
+          cp "$SRC/android_overlay/MainActivity.kt" android/app/src/main/kotlin/dev/motor/flutter_prova/MainActivity.kt
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp "$GITHUB_WORKSPACE/target/aarch64-linux-android/release/libruntime_ffi.so" android/app/src/main/jniLibs/arm64-v8a/
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter build apk --release --target-platform android-arm64
+          ls -l build/app/outputs/flutter-apk/
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep libruntime_ffi
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/flutter-prova.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flutter-prova-apk
+          path: flutter-prova.apk
+          retention-days: 14
+
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
     runs-on: ubuntu-latest

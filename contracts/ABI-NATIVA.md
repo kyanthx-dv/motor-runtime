@@ -4,7 +4,7 @@ Status: **protótipo**. Mesma semântica da ponte WebAssembly (`runtime-wasm`; v
 documentada à parte**. Não assuma compatibilidade binária com a ponte wasm: a nativa usa handle opaco, ponteiro e
 tamanho explícitos e copia a saída para um buffer de quem chama.
 
-## Funções (versão da ABI: 1, `motor_abi_versao`)
+## Funções (versão da ABI: 2, `motor_abi_versao`; a v2 só acrescenta funções, as da v1 não mudaram)
 
 | Função | Faz |
 |---|---|
@@ -18,10 +18,29 @@ tamanho explícitos e copia a saída para um buffer de quem chama.
 | `motor_consultar(m, p, n) -> i32` | lê um campo numérico: `{"id":..,"comp":..,"campo":..}` → `{"valor":n}` |
 | `motor_saida_len(m) -> usize` | tamanho da última saída |
 | `motor_copiar_saida(m, dst, cap) -> usize` | copia a saída para `dst`; devolve o tamanho; se `cap` < tamanho, não copia nada |
+| `motor_instancias_stride() -> u32` | floats por instância no buffer de instâncias (hoje 4) |
+| `motor_instancias_obter(m, *out_dados, *out_n, *out_geracao) -> i32` | empacota as posições e devolve um ponteiro de **leitura** para um buffer do `Motor` (ver abaixo) |
+| `motor_instancias_geracao(m) -> u64` | geração atual; o ponteiro obtido vale só enquanto for igual à devolvida em `out_geracao` |
+| `motor_ultimo_tempo_ns(m, qual) -> u64` | duração interna da última chamada: `qual` 0 = `motor_avancar`, 1 = `motor_instancias_obter` |
 
 Retornos: `0` ok, `1` JSON inválido, `2` recusado pelo núcleo (detalhe e código estável na saída), `3` sem cena,
 `4` argumento inválido (ponteiro nulo), `5` pânico interno. `motor_avancar`: passos (>= 0), `-1` sem cena, `-2` delta
 inválido, `-3` argumento inválido, `-5` pânico.
+
+## Buffer de instâncias (ABI v2): propriedade e validade
+
+Só tipos simples cruzam a fronteira (ponteiros, inteiros, `f32`); nenhum tipo Rust (`String`, `Vec`, `Value`).
+
+- **Propriedade:** o buffer pertence ao `Motor`. Quem chama só lê; nunca grava nem libera.
+- **Ciclo:** `motor_avancar` → `motor_instancias_obter` → ler. O ponteiro e `*out_n` valem **somente até a próxima**
+  chamada de `motor_avancar`, `motor_aplicar`, `motor_iniciar`, outra `motor_instancias_obter` ou `motor_liberar`. Depois
+  disso o conteúdo muda ou a memória é reaproveitada; obtenha de novo. `motor_instancias_geracao(m)` confirma: o ponteiro
+  só vale enquanto devolver o mesmo número de `out_geracao`.
+- **Layout:** `n` instâncias de `motor_instancias_stride()` floats `[scos, ssin, tx, ty]` (hoje sem rotação: `1, 0, x, y`),
+  na ordem de criação das entidades que têm `Transform`. `out_n` conta instâncias, não floats. Posições em `f32`.
+- **Erros:** `OK`, `SEM_CENA`, `ARGUMENTO` (ponteiro de saída ou motor nulo), `PANICO`; em erro `out_n` = 0 e `out_dados` nulo.
+- **Não se afirma "zero-copy" ponta a ponta.** O lado Rust não copia ao entregar o ponteiro, mas o empacotamento é uma
+  cópia (leitura da cena para o buffer) e o que Dart/Flutter faz depois (visão, desenho) só vale depois de medido.
 
 ## Regras
 
