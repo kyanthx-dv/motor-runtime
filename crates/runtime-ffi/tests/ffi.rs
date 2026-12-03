@@ -39,7 +39,7 @@ fn novo() -> *mut Motor {
 
 #[test]
 fn versao_e_nulos() {
-    assert_eq!(motor_abi_versao(), 1);
+    assert_eq!(motor_abi_versao(), 2);
     unsafe {
         motor_liberar(std::ptr::null_mut());
         assert_eq!(motor_eixos(std::ptr::null_mut(), 0.0, 0.0), ARGUMENTO);
@@ -141,4 +141,108 @@ fn instancias_independentes() {
         motor_liberar(a);
         motor_liberar(b);
     }
+}
+
+// ---- ABI v2: buffer de instâncias ----
+
+const TRES: &str = r#"[{"nome":"a","Transform":{"x":10.0,"y":20.0},"Velocity":{"vx":60.0,"vy":0.0}},{"nome":"sem_transform"},{"nome":"b","Transform":{"x":-5.5,"y":7.25}}]"#;
+
+fn obter(m: *mut Motor) -> (i32, *const f32, usize, u64) {
+    let (mut p, mut n, mut g) = (std::ptr::null::<f32>(), 0usize, 0u64);
+    let r = unsafe { motor_instancias_obter(m, &mut p, &mut n, &mut g) };
+    (r, p, n, g)
+}
+
+fn ler(p: *const f32, n: usize) -> Vec<f32> {
+    unsafe { std::slice::from_raw_parts(p, n * 4) }.to_vec()
+}
+
+#[test]
+fn instancias_layout_e_ordem() {
+    let m = motor_novo();
+    assert_eq!(enviar(m, motor_iniciar, TRES), OK);
+    assert_eq!(motor_instancias_stride(), 4);
+    let (r, p, n, g) = obter(m);
+    assert_eq!(r, OK);
+    assert_eq!(n, 2, "só as entidades com Transform");
+    assert!(g > 0);
+    assert_eq!(ler(p, n), vec![1.0, 0.0, 10.0, 20.0, 1.0, 0.0, -5.5, 7.25]);
+    unsafe { motor_liberar(m) };
+}
+
+#[test]
+fn instancias_geracao_invalida_o_ponteiro() {
+    let m = motor_novo();
+    assert_eq!(enviar(m, motor_iniciar, TRES), OK);
+    let (_, p, n, g) = obter(m);
+    assert_eq!(
+        unsafe { motor_instancias_geracao(m) },
+        g,
+        "recém obtido vale"
+    );
+    assert_eq!(ler(p, n)[2], 10.0);
+    // avançar muda a cena: a leitura anterior deixa de valer
+    assert_eq!(unsafe { motor_avancar(m, 1.0 / 60.0 + 1e-9) }, 1);
+    assert_ne!(unsafe { motor_instancias_geracao(m) }, g);
+    let (_, p2, n2, g2) = obter(m);
+    assert!(g2 > g);
+    assert_eq!(unsafe { motor_instancias_geracao(m) }, g2);
+    let x = ler(p2, n2)[2];
+    assert!((x - 11.0).abs() < 1e-3, "vx 60 por 1/60 s: x = {x}");
+    // aplicar e iniciar também invalidam
+    assert_eq!(enviar(m, motor_aplicar, "[]"), OK);
+    assert_ne!(unsafe { motor_instancias_geracao(m) }, g2);
+    unsafe { motor_liberar(m) };
+}
+
+#[test]
+fn instancias_erros_e_tempos() {
+    // sem cena
+    let m = motor_novo();
+    let (r, p, n, g) = obter(m);
+    assert_eq!((r, n, g), (SEM_CENA, 0, 0));
+    assert!(p.is_null());
+    // ponteiros de saída nulos e motor nulo
+    let (mut pp, mut nn, mut gg) = (std::ptr::null::<f32>(), 0usize, 0u64);
+    unsafe {
+        assert_eq!(
+            motor_instancias_obter(m, std::ptr::null_mut(), &mut nn, &mut gg),
+            ARGUMENTO
+        );
+        assert_eq!(
+            motor_instancias_obter(m, &mut pp, std::ptr::null_mut(), &mut gg),
+            ARGUMENTO
+        );
+        assert_eq!(
+            motor_instancias_obter(m, &mut pp, &mut nn, std::ptr::null_mut()),
+            ARGUMENTO
+        );
+        assert_eq!(
+            motor_instancias_obter(std::ptr::null_mut(), &mut pp, &mut nn, &mut gg),
+            ARGUMENTO
+        );
+        assert_eq!(motor_instancias_geracao(std::ptr::null_mut()), 0);
+        assert_eq!(motor_ultimo_tempo_ns(std::ptr::null_mut(), 0), 0);
+    }
+    // tempos internos: qual inválido vale 0; avançar e obter registram algo
+    assert_eq!(enviar(m, motor_iniciar, TRES), OK);
+    unsafe {
+        assert_eq!(motor_avancar(m, 1.0 / 60.0 + 1e-9), 1);
+        assert!(motor_ultimo_tempo_ns(m, 0) > 0);
+        assert_eq!(motor_ultimo_tempo_ns(m, 7), 0);
+    }
+    let (r, _, n, _) = obter(m);
+    assert_eq!((r, n), (OK, 2));
+    assert!(unsafe { motor_ultimo_tempo_ns(m, 1) } > 0);
+    unsafe { motor_liberar(m) };
+}
+
+#[test]
+fn instancias_cena_vazia() {
+    let m = motor_novo();
+    assert_eq!(enviar(m, motor_iniciar, "[]"), OK);
+    let (r, _, n, g) = obter(m);
+    assert_eq!((r, n), (OK, 0));
+    assert!(g > 0);
+    unsafe { motor_liberar(m) };
 }

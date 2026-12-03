@@ -194,6 +194,14 @@ impl Cena {
         self.entidades.is_empty()
     }
 
+    /// `(id, Transform.x, Transform.y)` de cada entidade que tem `Transform`, na ordem de criação. Só leitura:
+    /// não aloca nem altera a cena (usado para empacotar posições sem passar por `Value`).
+    pub fn posicoes(&self) -> impl Iterator<Item = (u64, f64, f64)> + '_ {
+        self.entidades
+            .values()
+            .filter_map(|e| e.transform.map(|(x, y)| (e.id, x, y)))
+    }
+
     pub fn get(&self, id: u64) -> Option<&Entidade> {
         self.entidades.get(&id)
     }
