@@ -757,21 +757,34 @@ impl Cena {
     fn corpo_de(&self, id: u64) -> Option<Corpo> {
         let e = self.entidades.get(&id)?;
         let (x, y) = e.transform?;
-        let b = e.componentes.get("Body").and_then(Value::as_object);
-        let vazio = Map::new();
-        let bm = b.unwrap_or(&vazio);
-        let forma = if b.is_some() {
-            forma_de(bm)
-        } else {
-            Forma::Ret(0.0, 0.0)
+        let Some(bm) = e.componentes.get("Body").and_then(Value::as_object) else {
+            // Movimento puro (sem `Body`): só valores padrão, sem ler nenhum campo do Body (mesmo resultado de antes).
+            let forma = Forma::Ret(0.0, 0.0);
+            return Some(Corpo {
+                id,
+                x,
+                y,
+                v: e.velocity,
+                tem_body: false,
+                inv: 0.0,
+                elast: 0.3,
+                sensor: false,
+                camada: Cow::Borrowed("padrao"),
+                colide: None,
+                sem_grav: false,
+                amort: 0.0,
+                alc: medidas(&forma).1,
+                forma,
+            });
         };
+        let forma = forma_de(bm);
         let massa = num(bm, "massa").unwrap_or(0.0);
         Some(Corpo {
             id,
             x,
             y,
             v: e.velocity,
-            tem_body: b.is_some(),
+            tem_body: true,
             inv: if massa > 0.0 { 1.0 / massa } else { 0.0 },
             elast: match bm.get("elasticidade") {
                 None | Some(Value::Null) => 0.3,
