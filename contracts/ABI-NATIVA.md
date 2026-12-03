@@ -262,3 +262,44 @@ subiu de ~3 para ~9,5 µs e a chamada vazia de 0,3 para 0,5 µs: custo do `Store
 Limites desta prova: uma rodada no aparelho com a versão certa; o prazo de tempo de parede não interrompe e não é
 determinístico; fuel não cobre chamadas lentas ao hospedeiro (o teto de chamadas e o prazo são as barreiras); falta o
 lockfile; nenhum script foi integrado; o wasmi segue como **candidato**, não escolhido.
+
+## Prova Flutter + runtime Rust nativo no Redmi 13C (3 de dezembro de 2026, ~08:00) — provisório
+
+App `examples/flutter_prova` (release, arm64), runtime por FFI, **sem WebView**, sem física, áudio, scripts ou WASM. `CustomPainter`
+(`drawRawAtlas`) é só prova inicial, **não** o renderer final. Uma rodada, 10 s por cenário (+2 s de aquecimento), tela 360x800
+lógicos, taxa informada 90 Hz. **Condições:** bateria 11% (baixa), 36 °C, descarregando (sem carregar), temperatura 36 → 35 °C ao
+longo da rodada. Efeitos não separados: bateria baixa pode ter ativado economia de energia do sistema; mesmo a tela vazia entregou
+só ~62 quadros/s (624 em 10 s), então o aparelho rodou o app perto de 60 Hz, não 90. Resultado do aparelho; não é garantia.
+
+**Quadro total (FrameTiming, ms) e componentes (p50)**
+
+| Cenário | p50 / p95 / p99 / máx (ms) | Quadros >16,7 ms | Quadros em 10 s | Rust `avancar` (µs) | Empacotar (µs) | `paint` (µs) |
+|---|---|---|---|---|---|---|
+| A tela vazia | 5,79 / 8,13 / 11,31 / 25,18 | 5 de 624 | 624 | — | — | 2 |
+| B motor, cena vazia | 6,26 / 7,78 / 8,11 / 13,23 | 0 de 600 | 600 | 17 | 0 | 2 |
+| C 1.000 paradas | 11,72 / 13,34 / 14,10 / 16,23 | 0 de 600 | 600 | 4449 | 35 | 235 |
+| D 5.000 paradas | 13,46 / 15,28 / 19,20 / 35,38 | 12 de 600 | 600 | 8940 | 66 | 272 |
+| E 10.000 paradas | 23,56 / 25,01 / 26,12 / 30,67 | 300 de 300 | 300 | 17139 | 145 | 500 |
+| **F 1.000 movendo (típico)** | **12,97 / 14,64 / 15,32 / 16,50** | **0 de 600** | 600 | 6281 | 23 | 170 |
+| G 5.000 movendo | 19,86 / 21,29 / 23,74 / 26,95 | 535 de 536 | 536 | 14836 | 64 | 239 |
+| H 10.000 movendo | 38,15 / 39,66 / 40,71 / 47,71 | 203 de 203 | 203 | 31785 | 122 | 481 |
+
+**Travessia e leitura (p50, todos os cenários com motor):** chamada FFI de `avancar` (Dart menos Rust) 6 a 16 µs; de `obter` 3 a 5 µs;
+criar a visão do buffer 1 a 2 µs (não cresce com o tamanho); ler o buffer inteiro no Dart 70 a 141 µs; rasterização 2,1 a 3,8 ms.
+Memória (RSS): 210 MB no início, máximo do processo 254 MB, sem crescimento ao longo dos cenários.
+
+**Teste de cópia:** a visão `asTypedList` aponta para a memória do Rust (mesmo endereço nas duas obtenções e a visão antiga viu o conteúdo
+novo); criar a visão de 40.000 floats custou 0,23 µs contra 69,5 µs de `Float32List.fromList` (essa sim copia). O desenho
+(`drawRawAtlas`, 170 a 500 µs de 1.000 a 10.000 entidades) cresce com o número de entidades: o engine grava os dados; não se chama de
+"zero-copy" ponta a ponta.
+
+**Leitura**
+- **Critério inicial (cenário típico, p95 < 16,7 ms):** atendido em F (p95 14,64 ms; 0 quadros acima de 16,7 ms; p99 15,32 ms). Mas
+  em 90 Hz informados o orçamento seria 11,1 ms e 536 de 600 quadros ficaram acima dele; o sistema entregou ~60 quadros/s.
+- **Gargalo identificado: o passo do núcleo Rust (`avancar`), não a FFI, não a leitura do buffer, não o desenho.** Em F ele é cerca de
+  6,3 ms dos ~7,7 ms de construção do quadro (≈ 6 µs por entidade por passo; 4,4 µs mesmo com entidades paradas, só `Transform`).
+  Travessia (< 20 µs), empacotamento (23 a 145 µs), leitura (≤ 141 µs) e gravação do desenho (≤ 0,5 ms em 10.000) são pequenos.
+  Hipótese não medida por sistema: custo fixo por entidade dentro de `Cena::passo` (ex.: gravar `Transform.px/py` como `Value` a cada
+  passo, consultas e alocações por entidade); falta medir por sistema.
+- 5.000 e 10.000 entidades **não** cabem no quadro com o núcleo atual (D/G/E/H). O p99 e o máximo estão documentados, não escondidos.
+- Rodada única, bateria baixa, CustomPainter provisório; nenhuma garantia de 60 Hz. Não foram integrados física, áudio, scripts nem o motor-app.
