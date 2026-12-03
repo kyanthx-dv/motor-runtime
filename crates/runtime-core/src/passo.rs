@@ -5,11 +5,21 @@
 
 use crate::cena::Cena;
 use crate::erro::{Codigo, Erro};
-use serde_json::Value;
 
 impl Cena {
     /// Um passo de lógica de `dt` segundos. `tela` = (largura, altura) usada pela câmera.
     pub fn passo(&mut self, dt: f64, tela: (f64, f64)) -> Result<(), Erro> {
+        self.passo_marcado(dt, tela, &mut |_| {})
+    }
+
+    /// O mesmo passo, chamando `marca(fase)` ao fim de cada fase (e de cada etapa da física). Serve só para medir
+    /// onde o tempo vai; `passo` usa uma marca vazia. A ordem e o efeito são os de `passo`.
+    pub fn passo_marcado(
+        &mut self,
+        dt: f64,
+        tela: (f64, f64),
+        marca: &mut dyn FnMut(&'static str),
+    ) -> Result<(), Erro> {
         if !(dt.is_finite() && dt > 0.0) {
             return Err(Erro::novo(
                 Codigo::PassoDtInvalido,
@@ -17,27 +27,34 @@ impl Cena {
             ));
         }
         self.jogando = true;
-        for id in self.query(&["Transform"]) {
-            let Some((x, y)) = self.entidades.get(&id).and_then(|e| e.transform) else {
-                continue;
-            };
-            if let Some(Value::Object(t)) = self.comp_mut(id, "Transform") {
-                t.insert("px".to_string(), Value::from(x));
-                t.insert("py".to_string(), Value::from(y));
+        // Guarda a posição anterior (px/py) tipada: nada de `Value`, nada de alocar.
+        self.para_cada_transform_mut(|e| {
+            if let Some(t) = e.transform {
+                e.prev = Some(t);
             }
-        }
+        });
+        marca("px_py (posicao anterior, tipada)");
         self.controles(dt);
+        marca("controles");
         self.tempo(dt);
+        marca("tempo");
         self.tiles();
+        marca("tiles");
         self.caminho(dt);
+        marca("caminho");
         self.hierarquia();
-        self.fisica(dt);
+        marca("hierarquia (1a)");
+        self.fisica_marcado(dt, marca);
         self.hierarquia();
+        marca("hierarquia (2a)");
         self.animacao(dt);
+        marca("animacao");
         self.camera(dt, tela);
+        marca("camera");
         self.flush();
         self.tempo += dt;
         self.passos += 1;
+        marca("flush e contadores");
         Ok(())
     }
 }

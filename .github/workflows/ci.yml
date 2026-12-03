@@ -44,6 +44,7 @@ jobs:
           grep -E "^==|quadro \(ms\)" /tmp/tudo.txt
           cargo run --locked --release -p runtime-ffi --example medir -- --ab --amostras 60 --condicoes "runner de CI x86_64 (não é resultado do aparelho)" > /tmp/ab.txt
           grep -E "^==|quadro \(ms\)|custo do script|fases do script" /tmp/ab.txt
+          cargo run --locked --release -p runtime-core --example passo -- --amostras 200 --condicoes "runner de CI x86_64 (não é resultado do aparelho)" | tee /tmp/passo.txt
           node examples/ffi/medir.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm --amostras 50 | tail -n 8
 
   android:
@@ -64,6 +65,7 @@ jobs:
           echo "BIN=$BIN" >> "$GITHUB_ENV"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
           cargo build --locked --release --target aarch64-linux-android -p runtime-ffi --lib --example medir
+          cargo build --locked --release --target aarch64-linux-android -p runtime-core --example passo
       - name: Conferir binário e símbolos exportados
         run: |
           T=target/aarch64-linux-android/release
@@ -77,7 +79,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: medir-aarch64-android
-          path: target/aarch64-linux-android/release/examples/medir
+          path: |
+            target/aarch64-linux-android/release/examples/medir
+            target/aarch64-linux-android/release/examples/passo
           retention-days: 14
 
   flutter-prova:

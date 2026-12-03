@@ -72,8 +72,16 @@ impl Cena {
             _ => None,
         };
         let prot = numero(resto.and_then(|m| m.get("rot"))).unwrap_or(0.0);
-        let base_px = numero(resto.and_then(|m| m.get("px"))).unwrap_or(px_x);
-        let base_py = numero(resto.and_then(|m| m.get("py"))).unwrap_or(px_y);
+        let base_px = p
+            .prev
+            .map(|t| t.0)
+            .or_else(|| numero(resto.and_then(|m| m.get("px"))))
+            .unwrap_or(px_x);
+        let base_py = p
+            .prev
+            .map(|t| t.1)
+            .or_else(|| numero(resto.and_then(|m| m.get("py"))))
+            .unwrap_or(px_y);
 
         let mut nova_rot = None;
         if girar {
@@ -85,9 +93,8 @@ impl Cena {
         }
 
         let e = self.entidades.get_mut(&id)?;
+        e.prev = Some((base_px + dx, base_py + dy));
         if let Some(Value::Object(t)) = e.componentes.get_mut("Transform") {
-            t.insert("px".to_string(), Value::from(base_px + dx));
-            t.insert("py".to_string(), Value::from(base_py + dy));
             if let Some(r) = nova_rot {
                 t.insert("rot".to_string(), Value::from(r));
             }

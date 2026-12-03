@@ -6,6 +6,7 @@
 use crate::cena::{Cena, ModoGrade};
 use crate::hash::FxHasher;
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
@@ -40,7 +41,7 @@ struct Corpo {
     elast: f64,
     amort: f64,
     forma: Forma,
-    camada: String,
+    camada: Cow<'static, str>,
     colide: Option<Vec<String>>,
 }
 
@@ -660,11 +661,22 @@ impl Grade {
 impl Cena {
     /// Um passo de física de `dt` segundos (dividido em subpassos). Emite `colisao` e `gatilho` em `eventos`.
     pub fn fisica(&mut self, dt: f64) {
+        self.fisica_marcado(dt, &mut |_| {});
+    }
+
+    /// `fisica` com `marca(etapa)` ao fim de cada etapa (só para medir; ver `passo_marcado`).
+    pub(crate) fn fisica_marcado(&mut self, dt: f64, marca: &mut dyn FnMut(&'static str)) {
         let ids_mov = self.query(&["Transform", "Velocity"]);
         let ids_sol = self.query(&["Transform", "Body"]);
-        let mut slot: HashMap<u64, usize> = HashMap::new();
-        let mut corpos: Vec<Corpo> = Vec::new();
-        let (mut moveis, mut solidos) = (Vec::new(), Vec::new());
+        marca("fisica: consultas (query)");
+        let cap = ids_mov.len() + ids_sol.len();
+        let mut slot: HashMap<u64, usize, BuildHasherDefault<FxHasher>> =
+            HashMap::with_capacity_and_hasher(cap, Default::default());
+        let mut corpos: Vec<Corpo> = Vec::with_capacity(cap);
+        let (mut moveis, mut solidos) = (
+            Vec::with_capacity(ids_mov.len()),
+            Vec::with_capacity(ids_sol.len()),
+        );
         for (lista, destino) in [(&ids_mov, &mut moveis), (&ids_sol, &mut solidos)] {
             for &id in lista {
                 let i = match slot.get(&id) {
@@ -679,6 +691,7 @@ impl Cena {
                 destino.push(i);
             }
         }
+        marca("fisica: ler Transform/Velocity (corpo_de)");
         let gv = match &self.estado {
             Value::Object(m) => m
                 .get("gravidade")
@@ -717,9 +730,11 @@ impl Cena {
         };
         let mut visto = Visto::default();
         let mut eventos = Vec::new();
+        marca("fisica: preparo (gravidade, mundo)");
         for _ in 0..(n as usize) {
             mundo.subpasso(dt / n, &mut visto, &mut eventos);
         }
+        marca("fisica: movimento e colisao (subpassos)");
         for c in &mundo.corpos {
             if let Some(e) = self.entidades.get_mut(&c.id) {
                 e.transform = Some((c.x, c.y));
@@ -728,6 +743,7 @@ impl Cena {
                 }
             }
         }
+        marca("fisica: escrever Transform/Velocity");
         self.eventos.extend(eventos);
         if let Some(decisao) = mundo.auto {
             self.grade_cache = if self.grade_cache.0 > 0 {
@@ -741,33 +757,49 @@ impl Cena {
     fn corpo_de(&self, id: u64) -> Option<Corpo> {
         let e = self.entidades.get(&id)?;
         let (x, y) = e.transform?;
-        let b = e.componentes.get("Body").and_then(Value::as_object);
-        let vazio = Map::new();
-        let bm = b.unwrap_or(&vazio);
-        let forma = if b.is_some() {
-            forma_de(bm)
-        } else {
-            Forma::Ret(0.0, 0.0)
+        let Some(bm) = e.componentes.get("Body").and_then(Value::as_object) else {
+            // Movimento puro (sem `Body`): só valores padrão, sem ler nenhum campo do Body (mesmo resultado de antes).
+            let forma = Forma::Ret(0.0, 0.0);
+            return Some(Corpo {
+                id,
+                x,
+                y,
+                v: e.velocity,
+                tem_body: false,
+                inv: 0.0,
+                elast: 0.3,
+                sensor: false,
+                camada: Cow::Borrowed("padrao"),
+                colide: None,
+                sem_grav: false,
+                amort: 0.0,
+                alc: medidas(&forma).1,
+                forma,
+            });
         };
+        let forma = forma_de(bm);
         let massa = num(bm, "massa").unwrap_or(0.0);
         Some(Corpo {
             id,
             x,
             y,
             v: e.velocity,
-            tem_body: b.is_some(),
+            tem_body: true,
             inv: if massa > 0.0 { 1.0 / massa } else { 0.0 },
             elast: match bm.get("elasticidade") {
                 None | Some(Value::Null) => 0.3,
                 v => v.and_then(Value::as_f64).unwrap_or(0.3),
             },
             sensor: truthy(bm, "sensor"),
-            camada: bm
+            // "padrao" é o caso comum: não aloca.
+            camada: match bm
                 .get("camada")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .unwrap_or("padrao")
-                .to_string(),
+            {
+                Some(c) => Cow::Owned(c.to_string()),
+                None => Cow::Borrowed("padrao"),
+            },
             colide: bm.get("colide").and_then(Value::as_array).map(|a| {
                 a.iter()
                     .filter_map(|c| c.as_str().map(str::to_string))
