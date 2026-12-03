@@ -1,5 +1,10 @@
 # Scripts WASM no nativo — hospedeiro, prazo e primeiro script (rascunho)
 
+> **Estado (3 de dezembro de 2026): investigação exploratória, pausada.** A decisão de arquitetura mudou: o runtime do jogo é
+> Rust nativo integrado ao Flutter por FFI, sem WebView. Este documento (WASM, wasmi, fuel, lote de comandos) **não é requisito**
+> e não orienta a arquitetura; fica registrado como medição. A execução de scripts do jogo é uma decisão separada (comandos
+> compilados, JavaScript nativo embutido ou outra solução; não assumir WASM). Nada abaixo é apagado.
+
 Status: **candidato, não decidido.** O hospedeiro vive em `crates/runtime-scripts` (P2, mesclado); `spikes/wasmi` está congelado. O wasmi (1.1.0, fixado em `spikes/wasmi/Cargo.lock`) passou nas verificações do spike
 na CI x86 e no Redmi 13C (ver `ABI-NATIVA.md`). Nenhum script está integrado ao runtime. Nenhum 60 Hz é garantido.
 
@@ -220,3 +225,40 @@ Mesmo aparelho, mesmo binário, mesmas condições de energia (ainda carregando;
   (frequência/estado de energia da CPU); ainda **não foi separada do efeito de carregar**, pois as duas rodadas foram carregando.
 - Duas rodadas, mesmas condições: reprodutível, mas não cobre bateria cheia, aparelho frio/quente nem sem carregar.
   Wasmi continua **candidato**; **nenhuma garantia de 60 Hz**.
+
+
+## 8. P4c e rodada fria no Redmi 13C (3 de dezembro de 2026, ~07:00) — provisório, encerra a linha
+
+Binário novo (`001d09496eb1`): `--tudo` (código de medição igual ao P4b; o núcleo agora aplica comandos sem alocar texto por comando) e
+`--ab` (lote por TEXTO contra DIRETO, `lote_valor`). Condições: tela ligada, wake-lock, brilho fixo, apps fechados, bateria 28%,
+temperatura informada pelo usuário 31 °C (os sensores não eram legíveis do Termux: "n/d" antes e depois; o estado de carga não foi
+registrado). Uma rodada, pós-instrução de rodar sem carregar e com o aparelho frio. Resultado do aparelho; não é garantia.
+
+**Aparelho frio contra as rodadas 1 e 2 (quente, carregando), p50 do quadro a 60 Hz, 1 passo:** típica SEM script 0,59 contra
+1,59 a 1,62 ms; densa SEM 4,80 contra 7,28 a 7,55 ms. A física por passo a 60 Hz caiu na mesma proporção. Isso **sustenta** a
+hipótese de que a lentidão a 60 Hz das rodadas 1 e 2 vinha de frequência/temperatura da CPU (carregando e em uso), não do código.
+Os números de 7 e 7.1 valem só para "aparelho quente e carregando".
+
+**A/B do lote (custo do script por quadro = instantâneo + eventos + convidado/hospedeiro + conversão + aplicar), p50 / p95 (ms):**
+
+| Cenário | TEXTO | DIRETO | Quadros >16,7 ms (texto → direto) |
+|---|---|---|---|
+| 1 script vazio, 40 corpos, 1 passo | 0,10 / 0,15 | 0,09 / 0,10 | 0 → 0 de 600 |
+| 2 script típico, 40 corpos, 1 passo | 0,21 / 0,30 | 0,17 / 0,20 | 0 → 0 de 600 |
+| 3 stress, 200 corpos, 1 passo (60 Hz) | 2,54 / 3,00 | 1,72 / 2,25 | 0 → 0 de 600 |
+| 4 stress, 200 corpos, 5 passos (sem ritmo) | 5,85 / 6,31 | 3,91 / 4,38 | 596 → 41 de 600 |
+
+Conversão do lote (µs por passo, p50): típico 71 → 23; stress 1 passo 1450 → 703; stress 5 passos 692 → 310. Quadro p50 do cenário 4:
+18,07 → 15,71 ms. Aplicar (núcleo) no stress a 5 passos: 233 µs (texto) e 227 µs (direto); nas rodadas quentes eram ~490 µs
+(confunde mudança de núcleo com aparelho frio; não separado).
+
+**Critérios do Manus para o cenário típico (script ≤ 2 ms por quadro; nenhum quadro > 16,7 ms; p50 e p95 registrados;
+≥ 80% do orçamento livre):** atendidos nesta rodada (custo 0,17 a 0,21 ms, cerca de 1% do orçamento; 0 de 600 quadros acima).
+**Stress a 5 passos:** não atende (cada passo gasta ~0,8 ms de script, 3,9 ms por quadro); a fatia por `call_resumable` não foi
+implementada, a linha foi pausada antes.
+
+**Ocorrência isolada:** na `--tudo`, o stress a 5 passos teve p99 59,6 ms e máx 85,9 ms, com **todas** as fases do script
+e a física picando juntas (instantâneo até 6,1 ms; física até 19,4 ms); parece interferência do sistema (outro processo ou
+escalonamento), não custo do script; não se repetiu no `--ab` do mesmo cenário (p99 18,3 ms). Causa não confirmada.
+
+Wasmi **não** foi escolhido; **nenhuma garantia de 60 Hz**; nada foi integrado ao jogo nem ao motor-app.
