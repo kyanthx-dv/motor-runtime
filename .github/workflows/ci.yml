@@ -139,6 +139,48 @@ jobs:
           path: flutter-prova.apk
           retention-days: 14
 
+  alvos-windows:
+    # Matriz de builds (só compila e confere; não é suporte completo). Windows x64 para computadores comuns.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar runtime_ffi.dll e exemplos (x86_64-pc-windows-msvc)
+        shell: bash
+        run: |
+          cargo build --locked --release -p runtime-ffi --lib --example medir
+          cargo build --locked --release -p runtime-core --example passo
+          ls -l target/release/runtime_ffi.dll target/release/examples/medir.exe target/release/examples/passo.exe
+      - name: Testes da ABI no Windows (informativo, não bloqueia)
+        continue-on-error: true
+        shell: bash
+        run: cargo test --locked --release -p runtime-ffi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-ffi-windows-x64
+          path: target/release/runtime_ffi.dll
+          retention-days: 14
+
+  alvo-android-armv7:
+    # Compatibilidade (informativo, não bloqueia): só vira obrigação se o J7 Prime (ou outro alvo) realmente exigir 32 bits.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar libruntime_ffi.so (armv7, NDK do runner, API 24)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$BIN/armv7a-linux-androideabi24-clang"
+          cargo build --locked --release --target armv7-linux-androideabi -p runtime-ffi --lib
+          "$BIN/llvm-readelf" -h target/armv7-linux-androideabi/release/libruntime_ffi.so | grep -E "Class|Machine"
+          "$BIN/llvm-nm" -D --defined-only target/armv7-linux-androideabi/release/libruntime_ffi.so | grep -c " motor_"
+
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
     runs-on: ubuntu-latest

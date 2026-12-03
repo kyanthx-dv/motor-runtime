@@ -346,3 +346,33 @@ visão do buffer (0,6 a 2 µs) e desenho (131 a 1001 µs) continuam pequenos; a 
 - O movimento fica "mais lento" no app quando os quadros demoram porque a prova avança **1 passo por quadro**, sem acumulador de tempo; é uma
   simplificação da prova, não do núcleo (o núcleo já tem acumulador em `avancar`).
 - Nenhuma garantia de 60/90 Hz; nenhum outro aparelho foi medido. Não foram integrados física de colisão, áudio, scripts nem o motor-app.
+
+## Encerramento da medição no Redmi, orçamento provisório e matriz de builds (3 de dezembro de 2026)
+
+**Decisão (Manus):** fase de medição repetitiva no Redmi 13C encerrada; os PRs #39 e #40 bastam para validar a otimização do `Cena::passo`.
+Limitações da rodada (uma rodada; bateria 37 a 39%; música e outro app em segundo plano; ~60 quadros/s; p99/máx do cenário F
+pioraram e não foram isolados) ficam registradas acima. Sem novas rodadas numéricas agora.
+
+**Orçamento provisório** (frame de 16,67 ms a 60 Hz; o runtime não pode gastar tudo: ainda há renderização, input, Flutter, áudio):
+
+| Cenário | Objetivo |
+|---|---|
+| Típico: 1.000 entidades móveis | p95 do quadro < 10 ms; p99 < 14 ms; nenhum quadro > 16,67 ms numa rodada controlada. Hoje: p50 7,7 ms e p95 13,5 ms, margem **curta** |
+| Aparelho fraco: 500 entidades móveis | p95 < 16,67 ms; p99 documentado. Se 1.000 não couberem, o jogo degrada com elegância (menos efeitos, entidades ativas ou frequência de atualização) |
+| 5.000 e 10.000 | só testes de estresse, não critério de aceitação |
+
+Não se promete 60 FPS para qualquer jogo ou aparelho: o critério aprova apenas a demo e o cenário medido.
+
+**Matriz de builds** (o CI só comprova que biblioteca e exemplo compilam; não é suporte completo antes de uma API estável):
+
+| Alvo | Situação | CI |
+|---|---|---|
+| Android arm64 | alvo principal | job `android` e `flutter-prova` (APK) |
+| Android armv7 | só se o Samsung J7 Prime (ou outro alvo) exigir; arquitetura do J7 Prime **não verificada** | `alvo-android-armv7` (informativo, não bloqueia) |
+| Windows x64 | computadores comuns | `alvos-windows`: `runtime_ffi.dll` + exemplos `medir` e `passo`; testes da ABI informativos |
+| Acer Veriton N260G | arquitetura real **não verificada** (não assumir x64). Se for 32 bits ou tiver gráfico antigo: alvo de compatibilidade, não referência de desempenho | nenhum |
+
+Flutter para Windows ainda não é compilado no CI.
+
+**Demo jogável** em `examples/flutter_prova/` (separada do motor-app): acumulador de tempo, dt fixo 1/60 s, limite de 4 passos por quadro com
+aviso de saturação, HUD (entidades, FPS, tempo de quadro), botão 1.000/5.000/10.000. Sem física, áudio, scripts, WebView, WASM, editor ou motor-app.
