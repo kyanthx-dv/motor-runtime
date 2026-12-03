@@ -660,8 +660,14 @@ impl Grade {
 impl Cena {
     /// Um passo de física de `dt` segundos (dividido em subpassos). Emite `colisao` e `gatilho` em `eventos`.
     pub fn fisica(&mut self, dt: f64) {
+        self.fisica_marcado(dt, &mut |_| {});
+    }
+
+    /// `fisica` com `marca(etapa)` ao fim de cada etapa (só para medir; ver `passo_marcado`).
+    pub(crate) fn fisica_marcado(&mut self, dt: f64, marca: &mut dyn FnMut(&'static str)) {
         let ids_mov = self.query(&["Transform", "Velocity"]);
         let ids_sol = self.query(&["Transform", "Body"]);
+        marca("fisica: consultas (query)");
         let mut slot: HashMap<u64, usize> = HashMap::new();
         let mut corpos: Vec<Corpo> = Vec::new();
         let (mut moveis, mut solidos) = (Vec::new(), Vec::new());
@@ -679,6 +685,7 @@ impl Cena {
                 destino.push(i);
             }
         }
+        marca("fisica: ler Transform/Velocity (corpo_de)");
         let gv = match &self.estado {
             Value::Object(m) => m
                 .get("gravidade")
@@ -717,9 +724,11 @@ impl Cena {
         };
         let mut visto = Visto::default();
         let mut eventos = Vec::new();
+        marca("fisica: preparo (gravidade, mundo)");
         for _ in 0..(n as usize) {
             mundo.subpasso(dt / n, &mut visto, &mut eventos);
         }
+        marca("fisica: movimento e colisao (subpassos)");
         for c in &mundo.corpos {
             if let Some(e) = self.entidades.get_mut(&c.id) {
                 e.transform = Some((c.x, c.y));
@@ -728,6 +737,7 @@ impl Cena {
                 }
             }
         }
+        marca("fisica: escrever Transform/Velocity");
         self.eventos.extend(eventos);
         if let Some(decisao) = mundo.auto {
             self.grade_cache = if self.grade_cache.0 > 0 {
