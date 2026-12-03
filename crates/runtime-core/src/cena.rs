@@ -19,6 +19,9 @@ pub struct Entidade {
     pub(crate) componentes: IndexMap<String, Value, Construtor>,
     /// `Transform.x/y` tipados (a verdade fica aqui, não no `Value`).
     pub(crate) transform: Option<(f64, f64)>,
+    /// `Transform.px/py` tipados: a posição de antes do último passo (o passo grava aqui, sem passar por `Value`).
+    /// Enquanto for `None`, `px/py` valem o que estiver no JSON do componente (ex.: vindo do `create`).
+    pub(crate) prev: Option<(f64, f64)>,
     /// `Velocity.vx/vy` tipados.
     pub(crate) velocity: Option<(f64, f64)>,
     /// `Pai.id` já extraído na criação (evita buscar em `Value` nas operações quentes).
@@ -69,7 +72,14 @@ impl Entidade {
         m.insert("nome".to_string(), Value::from(self.nome.clone()));
         for (k, v) in &self.componentes {
             let valor = match (k.as_str(), self.transform, self.velocity) {
-                ("Transform", Some((x, y)), _) => juntar(v, ("x", x), ("y", y)),
+                ("Transform", Some((x, y)), _) => {
+                    let mut j = juntar(v, ("x", x), ("y", y));
+                    if let (Some((px, py)), Value::Object(m)) = (self.prev, &mut j) {
+                        m.insert("px".to_string(), Value::from(px));
+                        m.insert("py".to_string(), Value::from(py));
+                    }
+                    j
+                }
                 ("Velocity", _, Some((vx, vy))) => juntar(v, ("vx", vx), ("vy", vy)),
                 _ => v.clone(),
             };
@@ -296,6 +306,7 @@ impl Cena {
                 nome,
                 componentes,
                 transform,
+                prev: None,
                 velocity,
                 pai,
                 mascara,
@@ -368,12 +379,15 @@ impl Cena {
     /// Lê um campo numérico de um componente (ex.: `numero(id, "Transform", "x")`).
     pub fn numero(&self, id: u64, comp: &str, campo: &str) -> Option<f64> {
         let e = self.entidades.get(&id)?;
+        let json = || e.componentes.get(comp)?.as_object()?.get(campo)?.as_f64();
         match (comp, campo) {
             ("Transform", "x") => e.transform.map(|t| t.0),
             ("Transform", "y") => e.transform.map(|t| t.1),
             ("Velocity", "vx") => e.velocity.map(|t| t.0),
             ("Velocity", "vy") => e.velocity.map(|t| t.1),
-            _ => e.componentes.get(comp)?.as_object()?.get(campo)?.as_f64(),
+            ("Transform", "px") => e.prev.map(|t| t.0).or_else(json),
+            ("Transform", "py") => e.prev.map(|t| t.1).or_else(json),
+            _ => json(),
         }
     }
 
@@ -394,6 +408,9 @@ impl Cena {
             ("Transform", "y") => Some((&mut e.transform, false)),
             ("Velocity", "vx") => Some((&mut e.velocity, true)),
             ("Velocity", "vy") => Some((&mut e.velocity, false)),
+            // px/py tipados (depois do primeiro passo); antes disso vivem só no JSON do componente.
+            ("Transform", "px") if e.prev.is_some() => Some((&mut e.prev, true)),
+            ("Transform", "py") if e.prev.is_some() => Some((&mut e.prev, false)),
             _ => None,
         };
         if let Some((slot, primeiro)) = tipado {
@@ -458,6 +475,33 @@ impl Cena {
     }
 
     /// Componente genérico (`Value`) para edição no lugar. Não serve para os campos tipados `Transform.x/y`/`Velocity.vx/vy`.
+    /// Chama `f` em cada entidade visível que tem `Transform` (mesma regra de `query(&["Transform"])`), em ordem de
+    /// criação, sem montar lista de ids nem buscar cada uma por id.
+    pub(crate) fn para_cada_transform_mut(&mut self, mut f: impl FnMut(&mut Entidade)) {
+        if self.sem_indice {
+            for id in self.query(&["Transform"]) {
+                if let Some(e) = self.entidades.get_mut(&id) {
+                    f(e);
+                }
+            }
+            return;
+        }
+        let Some(&b) = self.nomes.get("Transform") else {
+            return;
+        };
+        let exigida = 1u128 << b;
+        let ocultar = if self.jogando {
+            self.nomes.get("Modelo").map_or(0, |&m| 1u128 << m)
+        } else {
+            0
+        };
+        for e in self.entidades.values_mut() {
+            if e.mascara & ocultar == 0 && e.mascara & exigida == exigida {
+                f(e);
+            }
+        }
+    }
+
     pub(crate) fn comp_mut(&mut self, id: u64, nome: &str) -> Option<&mut Value> {
         self.entidades.get_mut(&id)?.componentes.get_mut(nome)
     }

@@ -5,7 +5,6 @@
 
 use crate::cena::Cena;
 use crate::erro::{Codigo, Erro};
-use serde_json::Value;
 
 impl Cena {
     /// Um passo de lógica de `dt` segundos. `tela` = (largura, altura) usada pela câmera.
@@ -28,16 +27,13 @@ impl Cena {
             ));
         }
         self.jogando = true;
-        for id in self.query(&["Transform"]) {
-            let Some((x, y)) = self.entidades.get(&id).and_then(|e| e.transform) else {
-                continue;
-            };
-            if let Some(Value::Object(t)) = self.comp_mut(id, "Transform") {
-                t.insert("px".to_string(), Value::from(x));
-                t.insert("py".to_string(), Value::from(y));
+        // Guarda a posição anterior (px/py) tipada: nada de `Value`, nada de alocar.
+        self.para_cada_transform_mut(|e| {
+            if let Some(t) = e.transform {
+                e.prev = Some(t);
             }
-        }
-        marca("px_py (Transform.px/py em Value)");
+        });
+        marca("px_py (posicao anterior, tipada)");
         self.controles(dt);
         marca("controles");
         self.tempo(dt);

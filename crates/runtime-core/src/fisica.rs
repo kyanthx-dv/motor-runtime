@@ -6,6 +6,7 @@
 use crate::cena::{Cena, ModoGrade};
 use crate::hash::FxHasher;
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
@@ -40,7 +41,7 @@ struct Corpo {
     elast: f64,
     amort: f64,
     forma: Forma,
-    camada: String,
+    camada: Cow<'static, str>,
     colide: Option<Vec<String>>,
 }
 
@@ -668,9 +669,14 @@ impl Cena {
         let ids_mov = self.query(&["Transform", "Velocity"]);
         let ids_sol = self.query(&["Transform", "Body"]);
         marca("fisica: consultas (query)");
-        let mut slot: HashMap<u64, usize> = HashMap::new();
-        let mut corpos: Vec<Corpo> = Vec::new();
-        let (mut moveis, mut solidos) = (Vec::new(), Vec::new());
+        let cap = ids_mov.len() + ids_sol.len();
+        let mut slot: HashMap<u64, usize, BuildHasherDefault<FxHasher>> =
+            HashMap::with_capacity_and_hasher(cap, Default::default());
+        let mut corpos: Vec<Corpo> = Vec::with_capacity(cap);
+        let (mut moveis, mut solidos) = (
+            Vec::with_capacity(ids_mov.len()),
+            Vec::with_capacity(ids_sol.len()),
+        );
         for (lista, destino) in [(&ids_mov, &mut moveis), (&ids_sol, &mut solidos)] {
             for &id in lista {
                 let i = match slot.get(&id) {
@@ -772,12 +778,15 @@ impl Cena {
                 v => v.and_then(Value::as_f64).unwrap_or(0.3),
             },
             sensor: truthy(bm, "sensor"),
-            camada: bm
+            // "padrao" é o caso comum: não aloca.
+            camada: match bm
                 .get("camada")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .unwrap_or("padrao")
-                .to_string(),
+            {
+                Some(c) => Cow::Owned(c.to_string()),
+                None => Cow::Borrowed("padrao"),
+            },
             colide: bm.get("colide").and_then(Value::as_array).map(|a| {
                 a.iter()
                     .filter_map(|c| c.as_str().map(str::to_string))
