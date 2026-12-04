@@ -376,3 +376,25 @@ Flutter para Windows ainda não é compilado no CI.
 
 **Demo jogável** em `examples/flutter_prova/` (separada do motor-app): acumulador de tempo, dt fixo 1/60 s, limite de 4 passos por quadro com
 aviso de saturação, HUD (entidades, FPS, tempo de quadro), botão 1.000/5.000/10.000. Sem física, áudio, scripts, WebView, WASM, editor ou motor-app.
+
+## Player nativo (SDL2): resultado funcional no Redmi 13C (4 de dezembro de 2026)
+
+Spike isolado em `examples/player_nativo/` (SDL2 + `runtime-core`, sem Flutter; SDL2 aprovado como backend atual, com o desenho a ser isolado depois atrás de uma interface pequena).
+Só resultado funcional, relatado pelo usuário e por capturas de tela; **sem benchmark, sem números medidos pelo app além do HUD**.
+
+| Item (APK arm64 do PR #44, Redmi 13C) | Resultado |
+|---|---|
+| Janela abre; retângulos e HUD desenhados | sim (APK do PR #43: já abria e desenhava; o do PR #42 não abria: faltava `libhidapi.so`) |
+| Orientação horizontal travada | sim |
+| 1.000 entidades | funciona (capturas: 60 FPS, 1 passo por quadro) |
+| 10.000 entidades | funciona, mas não sustenta 60 FPS (capturas do APK #43: 32 FPS com 2 passos por quadro; 17 FPS com 4 passos e `SATURADO`) |
+| Pausa e retomada por toque | funciona |
+| Troca de carga por toque | funciona |
+| Acumulador, limite de 4 passos, descarte e `SATURADO` | funcionam; o aviso some cerca de 2 s depois (confirmado pelo usuário) |
+| Botão Voltar encerra sem travar | **não confirmado**: o usuário não encontrou o botão (navegação por gesto); fica pendente |
+| Problemas visuais | nenhum relatado |
+
+Observações: o usuário notou que o FPS só cai quando as entidades se aglomeram no centro (a cena de teste converge para o centro); a causa **não foi isolada**
+(desenho, GPU ou simulação). Windows: o `player.exe` foi usado com janela real antes das correções (relato de 60 FPS, sem números e sem captura); **não** foi repetido
+depois das correções, então a renderização no Windows **não** é declarada validada. Android **não** é declarado totalmente validado enquanto o encerramento pelo Voltar não for confirmado.
+Nada de física, áudio, scripts, assets, `motor-app`, wgpu ou exportador.
