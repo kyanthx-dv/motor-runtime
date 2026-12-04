@@ -269,7 +269,15 @@ jobs:
           SDL="$PWD/SDL2-${SDL_VERSAO}"
           "$NDK/ndk-build" NDK_PROJECT_PATH=null APP_BUILD_SCRIPT="$SDL/Android.mk" APP_PLATFORM=android-24 \
             APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout" NDK_LIBS_OUT="$PWD/ndklibs"
+          # libhidapi.so é outra biblioteca (o SDLActivity carrega e o Java do SDL chama): sem ela o app nem abre.
+          HID=$(find "$SDL/src/hidapi" -name Android.mk | head -1)
+          echo "hidapi Android.mk: $HID"
+          test -n "$HID"
+          "$NDK/ndk-build" NDK_PROJECT_PATH=null APP_BUILD_SCRIPT="$HID" APP_PLATFORM=android-24 \
+            APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout-hid" NDK_LIBS_OUT="$PWD/ndklibs"
           ls -l ndklibs/${{ matrix.abi }}
+          test -f ndklibs/${{ matrix.abi }}/libhidapi.so
+          test -f ndklibs/${{ matrix.abi }}/libSDL2.so
           echo "NDK=$NDK" >> "$GITHUB_ENV"
           echo "SDL=$SDL" >> "$GITHUB_ENV"
       - name: Compilar libplayer_nativo.so (Rust, ligando o libSDL2.so)
@@ -293,6 +301,8 @@ jobs:
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
+          # Confere que as três bibliotecas que o SDLActivity carrega estão dentro do APK.
+          for l in libhidapi.so libSDL2.so libplayer_nativo.so; do unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -q "/$l"; done
       - uses: actions/upload-artifact@v4
         with:
           name: player-nativo-android-${{ matrix.abi }}
