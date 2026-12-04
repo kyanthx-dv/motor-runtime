@@ -208,6 +208,9 @@ jobs:
           workspaces: examples/player_nativo
       - name: Compilar player.exe
         shell: bash
+        env:
+          # O SDL2 vendorizado pela crate sdl2-sys usa um cmake_minimum_required antigo; o CMake do runner recusa sem isto.
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: cargo build --release --manifest-path examples/player_nativo/Cargo.toml --features bundled
       - name: Executar sem tela (1.000 e 10.000 entidades, 3 s cada)
         shell: bash
