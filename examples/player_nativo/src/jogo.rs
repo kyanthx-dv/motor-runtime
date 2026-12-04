@@ -1,11 +1,10 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
-use crate::fonte;
 use crate::relogio::Relogio;
+use crate::render::{ConfigJanela, Desenhista, Renderer};
+use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Keycode;
-use sdl2::pixels::Color;
-use sdl2::rect::Rect;
 use std::time::{Duration, Instant};
 
 /// Tela lógica da cena (a mesma que a ABI usa); o SDL escala para a janela.
@@ -72,34 +71,17 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
     sdl2::hint::set("SDL_IOS_ORIENTATIONS", "LandscapeLeft LandscapeRight");
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
-    let janela = video
-        .window("player nativo (spike)", 800, 450)
-        .position_centered()
-        .resizable()
-        .build()
-        .map_err(|e| e.to_string())?;
-    let sem_tela = std::env::var("SDL_VIDEODRIVER")
-        .map(|v| v == "dummy")
-        .unwrap_or(false);
-    let mut b = janela.into_canvas();
-    if !(op.software || sem_tela) {
-        b = b.accelerated().present_vsync();
-    } else {
-        b = b.software();
-    }
-    let mut canvas = b.build().map_err(|e| e.to_string())?;
-    canvas
-        .set_logical_size(TELA.0 as u32, TELA.1 as u32)
-        .map_err(|e| e.to_string())?;
-    let info = canvas.info();
-    println!(
-        "player: SDL {} | video {} | renderer {} (vsync {})",
-        sdl2::version::version(),
-        video.current_video_driver(),
-        info.name,
-        info.flags & 4 != 0
-    );
-    let vsync = info.flags & 4 != 0;
+    let mut render = RendererSdl::novo(
+        &video,
+        &ConfigJanela {
+            titulo: "player nativo (spike)",
+            largura: TELA.0 as u32,
+            altura: TELA.1 as u32,
+            software: op.software,
+        },
+    )?;
+    println!("player: {}", render.descricao());
+    let vsync = render.tem_vsync();
     let mut eventos = sdl.event_pump()?;
 
     let mut carga = op.carga;
@@ -110,15 +92,7 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
     let mut sat_antes = 0u64;
     let mut ultima_sat: Option<Instant> = None;
 
-    let mut rects: [Vec<Rect>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-    let cores = [
-        Color::RGB(64, 196, 255),
-        Color::RGB(255, 196, 64),
-        Color::RGB(129, 199, 132),
-        Color::RGB(240, 98, 146),
-    ];
-    let mut texto: Vec<(i32, i32, u32, u32)> = Vec::new();
-    let mut texto_sdl: Vec<Rect> = Vec::new();
+    let mut desenhista = Desenhista::default();
 
     let inicio = Instant::now();
     let mut ultimo = inicio;
@@ -141,9 +115,7 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
                 Event::Window {
                     win_event: WindowEvent::SizeChanged(..),
                     ..
-                } => canvas
-                    .set_logical_size(TELA.0 as u32, TELA.1 as u32)
-                    .map_err(|e| e.to_string())?,
+                } => render.redimensionou()?,
                 Event::KeyDown {
                     keycode: Some(k),
                     repeat: false,
@@ -212,22 +184,6 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
             }
         }
 
-        // Desenho temporário: fundo + retângulos 4x4 em 4 cores + HUD.
-        // Faixas fora do 16:9 em preto; a área da cena em cinza-azulado.
-        canvas.set_draw_color(Color::RGB(0, 0, 0));
-        canvas.clear();
-        canvas.set_draw_color(Color::RGB(16, 20, 24));
-        canvas.fill_rect(Rect::new(0, 0, TELA.0 as u32, TELA.1 as u32))?;
-        for r in rects.iter_mut() {
-            r.clear();
-        }
-        for (i, (_, x, y)) in cena.posicoes().enumerate() {
-            rects[i & 3].push(Rect::new(x as i32 - 2, y as i32 - 2, 4, 4));
-        }
-        for (r, c) in rects.iter().zip(cores) {
-            canvas.set_draw_color(c);
-            canvas.fill_rects(r)?;
-        }
         let linhas = [
             format!("FPS {:.0}  N {}", fps, cena.len()),
             format!(
@@ -242,29 +198,14 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
                 "SEM ATRASO".to_string()
             },
         ];
-        texto.clear();
-        let esc = 2;
-        let larg = linhas
-            .iter()
-            .map(|l| fonte::largura(l, esc))
-            .max()
-            .unwrap_or(0)
-            + 12;
-        for (i, l) in linhas.iter().enumerate() {
-            fonte::retangulos(l, 8, 8 + i as i32 * 8 * esc, esc, &mut texto);
-        }
-        canvas.set_draw_color(Color::RGB(0, 0, 0));
-        canvas.fill_rect(Rect::new(4, 4, larg as u32, 3 * 8 * esc as u32 + 8))?;
-        texto_sdl.clear();
-        texto_sdl.extend(texto.iter().map(|&(x, y, w, h)| Rect::new(x, y, w, h)));
         let aviso = recente(ultima_sat, agora) && !pausado;
-        canvas.set_draw_color(if aviso {
-            Color::RGB(255, 138, 128)
-        } else {
-            Color::RGB(185, 246, 202)
-        });
-        canvas.fill_rects(&texto_sdl)?;
-        canvas.present();
+        desenhista.quadro(
+            &mut render,
+            cena.posicoes().map(|(_, x, y)| (x, y)),
+            &linhas,
+            aviso,
+            (TELA.0 as u32, TELA.1 as u32),
+        )?;
 
         quadros_janela += 1;
         let dj = agora.duration_since(inicio_janela).as_secs_f64();

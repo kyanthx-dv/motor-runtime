@@ -3,6 +3,10 @@
 
 pub mod fonte;
 pub mod relogio;
+pub mod render;
+
+#[cfg(feature = "sdl")]
+mod render_sdl;
 
 #[cfg(feature = "sdl")]
 mod jogo;

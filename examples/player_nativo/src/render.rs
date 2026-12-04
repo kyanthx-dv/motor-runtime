@@ -1,0 +1,265 @@
+//! Interface mínima do renderer. O laço (tempo, input, cena) só fala com isto; quem sabe de SDL2 é `render_sdl`.
+//! Operações: criar a janela (construtor da implementação), redimensionar, limpar, desenhar, apresentar.
+//! Sem SDL aqui: dá para testar com um renderer falso. Hoje a única implementação é SDL2; não é uma arquitetura gráfica.
+
+use crate::fonte;
+
+/// Cor RGB de 8 bits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cor(pub u8, pub u8, pub u8);
+
+/// Retângulo em coordenadas da tela lógica (pixels lógicos).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ret {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// Pedido de janela (a implementação decide como criá-la).
+#[derive(Debug, Clone)]
+pub struct ConfigJanela {
+    pub titulo: &'static str,
+    /// Tamanho inicial da janela (no celular o sistema impõe o próprio) e da tela lógica, em pixels.
+    pub largura: u32,
+    pub altura: u32,
+    /// Forçar desenho por software (também usado sem tela, p. ex. no CI).
+    pub software: bool,
+}
+
+pub trait Renderer {
+    /// Texto curto para o log (qual backend e qual driver).
+    fn descricao(&self) -> String;
+    /// O `apresentar` já espera o vídeo (vsync)? Se não, o laço dorme um pouco para não girar a 100% de CPU.
+    fn tem_vsync(&self) -> bool;
+    /// A janela mudou de tamanho: reaplicar a tela lógica, mantendo a proporção.
+    fn redimensionou(&mut self) -> Result<(), String>;
+    /// Pinta a janela inteira (inclusive as faixas fora da tela lógica).
+    fn limpar(&mut self, cor: Cor) -> Result<(), String>;
+    /// Preenche retângulos (coordenadas lógicas) com uma cor.
+    fn desenhar(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String>;
+    /// Mostra o quadro.
+    fn apresentar(&mut self);
+}
+
+const FAIXAS: Cor = Cor(0, 0, 0);
+const FUNDO: Cor = Cor(16, 20, 24);
+const LOTES: [Cor; 4] = [
+    Cor(64, 196, 255),
+    Cor(255, 196, 64),
+    Cor(129, 199, 132),
+    Cor(240, 98, 146),
+];
+const TEXTO_OK: Cor = Cor(185, 246, 202);
+const TEXTO_AVISO: Cor = Cor(255, 138, 128);
+
+/// Monta e desenha um quadro (fundo, entidades em 4 cores, HUD) por cima de qualquer `Renderer`.
+/// Reaproveita os vetores entre quadros (sem alocação por quadro depois do aquecimento).
+#[derive(Default)]
+pub struct Desenhista {
+    lotes: [Vec<Ret>; 4],
+    texto: Vec<(i32, i32, u32, u32)>,
+    texto_ret: Vec<Ret>,
+}
+
+impl Desenhista {
+    pub fn quadro<I>(
+        &mut self,
+        r: &mut dyn Renderer,
+        posicoes: I,
+        linhas: &[String],
+        aviso: bool,
+        tela: (u32, u32),
+    ) -> Result<(), String>
+    where
+        I: Iterator<Item = (f64, f64)>,
+    {
+        // Faixas fora do 16:9 em preto; a área da cena em cinza-azulado.
+        r.limpar(FAIXAS)?;
+        r.desenhar(
+            FUNDO,
+            &[Ret {
+                x: 0,
+                y: 0,
+                w: tela.0,
+                h: tela.1,
+            }],
+        )?;
+        for l in self.lotes.iter_mut() {
+            l.clear();
+        }
+        for (i, (x, y)) in posicoes.enumerate() {
+            self.lotes[i & 3].push(Ret {
+                x: x as i32 - 2,
+                y: y as i32 - 2,
+                w: 4,
+                h: 4,
+            });
+        }
+        for (l, c) in self.lotes.iter().zip(LOTES) {
+            if !l.is_empty() {
+                r.desenhar(c, l)?;
+            }
+        }
+        let esc = 2;
+        let larg = linhas
+            .iter()
+            .map(|l| fonte::largura(l, esc))
+            .max()
+            .unwrap_or(0)
+            + 12;
+        self.texto.clear();
+        for (i, l) in linhas.iter().enumerate() {
+            fonte::retangulos(l, 8, 8 + i as i32 * 8 * esc, esc, &mut self.texto);
+        }
+        r.desenhar(
+            FAIXAS,
+            &[Ret {
+                x: 4,
+                y: 4,
+                w: larg as u32,
+                h: linhas.len() as u32 * 8 * esc as u32 + 8,
+            }],
+        )?;
+        self.texto_ret.clear();
+        self.texto_ret
+            .extend(self.texto.iter().map(|&(x, y, w, h)| Ret { x, y, w, h }));
+        r.desenhar(if aviso { TEXTO_AVISO } else { TEXTO_OK }, &self.texto_ret)?;
+        r.apresentar();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[derive(Default)]
+    struct Falso {
+        chamadas: Vec<String>,
+        rects: usize,
+        cores: Vec<Cor>,
+    }
+
+    impl Renderer for Falso {
+        fn descricao(&self) -> String {
+            "falso".into()
+        }
+        fn tem_vsync(&self) -> bool {
+            true
+        }
+        fn redimensionou(&mut self) -> Result<(), String> {
+            self.chamadas.push("redimensionou".into());
+            Ok(())
+        }
+        fn limpar(&mut self, _: Cor) -> Result<(), String> {
+            self.chamadas.push("limpar".into());
+            Ok(())
+        }
+        fn desenhar(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {
+            self.chamadas.push("desenhar".into());
+            self.rects += rects.len();
+            self.cores.push(c);
+            Ok(())
+        }
+        fn apresentar(&mut self) {
+            self.chamadas.push("apresentar".into());
+        }
+    }
+
+    fn linhas() -> Vec<String> {
+        vec![
+            "FPS 60  N 10".into(),
+            "TEMPO 16.7 MS".into(),
+            "SEM ATRASO".into(),
+        ]
+    }
+
+    #[test]
+    fn quadro_limpa_desenha_e_apresenta_nessa_ordem() {
+        let mut f = Falso::default();
+        let mut d = Desenhista::default();
+        let pos = (0..10).map(|i| (i as f64 * 10.0, 20.0));
+        d.quadro(&mut f, pos, &linhas(), false, (800, 450)).unwrap();
+        assert_eq!(f.chamadas.first().map(String::as_str), Some("limpar"));
+        assert_eq!(f.chamadas.last().map(String::as_str), Some("apresentar"));
+        assert_eq!(f.chamadas.iter().filter(|c| *c == "limpar").count(), 1);
+        assert_eq!(f.chamadas.iter().filter(|c| *c == "apresentar").count(), 1);
+        // fundo (1) + 10 entidades + caixa do HUD (1) + pixels do texto (> 0)
+        assert!(f.rects > 12, "{}", f.rects);
+    }
+
+    #[test]
+    fn entidades_sao_divididas_em_4_cores() {
+        let mut f = Falso::default();
+        let mut d = Desenhista::default();
+        d.quadro(
+            &mut f,
+            (0..8).map(|i| (i as f64, 5.0)),
+            &linhas(),
+            false,
+            (800, 450),
+        )
+        .unwrap();
+        for c in LOTES {
+            assert!(f.cores.contains(&c));
+        }
+    }
+
+    #[test]
+    fn cena_vazia_nao_desenha_lotes_vazios() {
+        let mut f = Falso::default();
+        let mut d = Desenhista::default();
+        d.quadro(&mut f, std::iter::empty(), &linhas(), false, (800, 450))
+            .unwrap();
+        assert!(!f.cores.iter().any(|c| LOTES.contains(c)));
+    }
+
+    #[test]
+    fn aviso_muda_a_cor_do_texto() {
+        let mut d = Desenhista::default();
+        let mut a = Falso::default();
+        d.quadro(&mut a, std::iter::empty(), &linhas(), false, (800, 450))
+            .unwrap();
+        let mut b = Falso::default();
+        d.quadro(&mut b, std::iter::empty(), &linhas(), true, (800, 450))
+            .unwrap();
+        assert_eq!(a.cores.last(), Some(&TEXTO_OK));
+        assert_eq!(b.cores.last(), Some(&TEXTO_AVISO));
+    }
+
+    #[test]
+    fn erro_do_renderer_sobe_e_nao_apresenta() {
+        struct Quebrado;
+        impl Renderer for Quebrado {
+            fn descricao(&self) -> String {
+                String::new()
+            }
+            fn tem_vsync(&self) -> bool {
+                false
+            }
+            fn redimensionou(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn limpar(&mut self, _: Cor) -> Result<(), String> {
+                Err("falhou".into())
+            }
+            fn desenhar(&mut self, _: Cor, _: &[Ret]) -> Result<(), String> {
+                Ok(())
+            }
+            fn apresentar(&mut self) {
+                panic!("não devia apresentar");
+            }
+        }
+        let mut d = Desenhista::default();
+        let e = d.quadro(
+            &mut Quebrado,
+            std::iter::empty(),
+            &linhas(),
+            false,
+            (800, 450),
+        );
+        assert_eq!(e, Err("falhou".to_string()));
+    }
+}
