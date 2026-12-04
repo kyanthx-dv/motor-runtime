@@ -2,7 +2,7 @@
 use crate::fonte;
 use crate::relogio::Relogio;
 use runtime_core::Cena;
-use sdl2::event::Event;
+use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Keycode;
 use sdl2::pixels::Color;
 use sdl2::rect::Rect;
@@ -68,6 +68,8 @@ fn criar_cena(n: u32) -> Result<Cena, String> {
 }
 
 pub fn executar(op: Opcoes) -> Result<(), String> {
+    // Android: só horizontal (o SDL sobrepõe o manifest; este hint é o que vale). No computador não tem efeito.
+    sdl2::hint::set("SDL_IOS_ORIENTATIONS", "LandscapeLeft LandscapeRight");
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let janela = video
@@ -135,6 +137,13 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
                     keycode: Some(Keycode::Escape),
                     ..
                 } => break 'principal,
+                // A cena é sempre 16:9 (800x450 lógicos); o SDL escala sem deformar e deixa faixas nos lados ou em cima.
+                Event::Window {
+                    win_event: WindowEvent::SizeChanged(..),
+                    ..
+                } => canvas
+                    .set_logical_size(TELA.0 as u32, TELA.1 as u32)
+                    .map_err(|e| e.to_string())?,
                 Event::KeyDown {
                     keycode: Some(k),
                     repeat: false,
@@ -204,8 +213,11 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
         }
 
         // Desenho temporário: fundo + retângulos 4x4 em 4 cores + HUD.
-        canvas.set_draw_color(Color::RGB(16, 20, 24));
+        // Faixas fora do 16:9 em preto; a área da cena em cinza-azulado.
+        canvas.set_draw_color(Color::RGB(0, 0, 0));
         canvas.clear();
+        canvas.set_draw_color(Color::RGB(16, 20, 24));
+        canvas.fill_rect(Rect::new(0, 0, TELA.0 as u32, TELA.1 as u32))?;
         for r in rects.iter_mut() {
             r.clear();
         }
