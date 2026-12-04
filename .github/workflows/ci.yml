@@ -275,7 +275,9 @@ jobs:
           test -n "$HID"
           "$NDK/ndk-build" NDK_PROJECT_PATH=null APP_BUILD_SCRIPT="$HID" APP_PLATFORM=android-24 \
             APP_CFLAGS="-I$SDL/include" APP_CPPFLAGS="-I$SDL/include" \
-            APP_LDFLAGS="-L$PWD/ndklibs/${{ matrix.abi }} -lSDL2" APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout-hid" NDK_LIBS_OUT="$PWD/ndklibs"
+            APP_LDFLAGS="-L$PWD/ndklibs/${{ matrix.abi }} -lSDL2" APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout-hid" NDK_LIBS_OUT="$PWD/ndklibs-hid"
+          # (o ndk-build apaga libs que não são do seu próprio build, por isso a saída da hidapi vai para outra pasta)
+          cp ndklibs-hid/${{ matrix.abi }}/libhidapi.so ndklibs/${{ matrix.abi }}/
           ls -l ndklibs/${{ matrix.abi }}
           test -f ndklibs/${{ matrix.abi }}/libhidapi.so
           test -f ndklibs/${{ matrix.abi }}/libSDL2.so
