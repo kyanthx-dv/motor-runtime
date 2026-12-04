@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'demo.dart';
 import 'medicao.dart';
 
 void main() => runApp(const App());
@@ -12,7 +13,32 @@ class App extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Prova do runtime nativo',
         theme: ThemeData.dark(useMaterial3: true),
-        home: const Tela(),
+        home: const Menu(),
+      );
+}
+
+class Menu extends StatelessWidget {
+  const Menu({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Prova do runtime nativo (Rust + Flutter, sem WebView)'),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TelaDemo())),
+                child: const Text('Demo jogável'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const Tela())),
+                child: const Text('Medição completa'),
+              ),
+            ]),
+          ),
+        ),
       );
 }
 
