@@ -105,6 +105,8 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
     let mut desde_reinicio = 0.0f64;
+    let mut sat_antes = 0u64;
+    let mut ultima_sat: Option<Instant> = None;
 
     let mut rects: [Vec<Rect>; 4] = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     let cores = [
@@ -168,6 +170,10 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
             }
         }
 
+        // Cena nova (início, troca de carga, reinício): criá-la leva tempo e isso NÃO é atraso do jogo.
+        if desde_reinicio == 0.0 {
+            ultimo = Instant::now();
+        }
         let agora = Instant::now();
         let real = agora.duration_since(ultimo).as_secs_f64();
         ultimo = agora;
@@ -179,6 +185,12 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
         };
         for _ in 0..passos {
             cena.avancar(DT_CHAMADA, TELA).map_err(|e| e.detalhe)?;
+        }
+        if relogio.saturados != sat_antes {
+            if relogio.saturados > sat_antes {
+                ultima_sat = Some(agora);
+            }
+            sat_antes = relogio.saturados;
         }
         let ult_passos = passos;
         max_passos_visto = max_passos_visto.max(passos);
@@ -212,7 +224,7 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
             ),
             if pausado {
                 "PAUSA".to_string()
-            } else if relogio.saturados > 0 {
+            } else if recente(ultima_sat, agora) {
                 format!("SATURADO {}", relogio.saturados)
             } else {
                 "SEM ATRASO".to_string()
@@ -233,7 +245,7 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
         canvas.fill_rect(Rect::new(4, 4, larg as u32, 3 * 8 * esc as u32 + 8))?;
         texto_sdl.clear();
         texto_sdl.extend(texto.iter().map(|&(x, y, w, h)| Rect::new(x, y, w, h)));
-        let aviso = relogio.saturados > 0 && !pausado;
+        let aviso = recente(ultima_sat, agora) && !pausado;
         canvas.set_draw_color(if aviso {
             Color::RGB(255, 138, 128)
         } else {
@@ -282,4 +294,9 @@ fn trocar(cena: &mut Cena, relogio: &mut Relogio, n: u32, desde: &mut f64) -> Re
     relogio.zerar();
     *desde = 0.0;
     Ok(n)
+}
+
+/// O aviso fica vermelho só por 2 s depois da última saturação (o total continua no console).
+fn recente(ultima: Option<Instant>, agora: Instant) -> bool {
+    ultima.is_some_and(|t| agora.duration_since(t).as_secs_f64() < 2.0)
 }
