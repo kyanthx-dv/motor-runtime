@@ -1,2 +1,8 @@
 /target
 spikes/*/target
+examples/player_nativo/target
+examples/player_nativo/android/.gradle
+examples/player_nativo/android/build
+examples/player_nativo/android/app/build
+examples/player_nativo/android/app/src/main/jniLibs
+examples/player_nativo/android/app/src/main/java/org

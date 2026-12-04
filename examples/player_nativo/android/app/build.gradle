@@ -1,0 +1,36 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.motor.player'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'dev.motor.player'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.0.1'
+    }
+
+    buildTypes {
+        release {
+            // Spike: assina com a chave de depuração para o APK instalar direto no aparelho.
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            // libSDL2.so, libhidapi.so e libplayer_nativo.so são copiados aqui pelo CI.
+            jniLibs.srcDirs = ['src/main/jniLibs']
+        }
+    }
+}
