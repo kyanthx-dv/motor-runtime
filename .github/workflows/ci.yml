@@ -220,6 +220,23 @@ jobs:
           P=examples/player_nativo/target/release/player.exe
           ls -l "$P"
           for n in 1000 10000; do "$P" --carga $n --auto-sair 3 | tee saida-$n.txt; grep -q "saiu normalmente" saida-$n.txt; done
+      - name: Pacote de jogo (jogo/cena.json) sem tela e erros legíveis
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          P=examples/player_nativo/target/release/player.exe
+          "$P" --jogo examples/player_nativo/jogo --auto-sair 3 | tee saida-pacote.txt
+          grep -q "12 entidades, 12 desenháveis" saida-pacote.txt
+          grep -q "saiu normalmente" saida-pacote.txt
+          # JSON inválido: código de saída diferente de 0 e mensagem legível (arquivo, linha, coluna)
+          mkdir ruim && printf '{\n  "entidades": [,]\n}' > ruim/cena.json
+          if "$P" --jogo ruim --auto-sair 1 2> erro-json.txt; then echo "devia falhar"; exit 1; fi
+          cat erro-json.txt; grep -q "cena.json: JSON inválido na linha 2" erro-json.txt
+          # Pasta sem cena.json
+          mkdir vazia
+          if "$P" --jogo vazia --auto-sair 1 2> erro-pasta.txt; then echo "devia falhar"; exit 1; fi
+          cat erro-pasta.txt; grep -q "não foi possível ler" erro-pasta.txt
       - uses: actions/upload-artifact@v4
         with:
           name: player-nativo-windows-x64
@@ -300,11 +317,15 @@ jobs:
           cp "$SDL"/android-project/app/src/main/java/org/libsdl/app/*.java "$A/java/org/libsdl/app/"
           cp ndklibs/${{ matrix.abi }}/*.so "$A/jniLibs/${{ matrix.abi }}/"
           cp examples/player_nativo/target/${{ matrix.alvo }}/release/libplayer_nativo.so "$A/jniLibs/${{ matrix.abi }}/"
+          # O pacote de jogo vai DENTRO do APK (assets/jogo/...): o player lê dali, sem rede e sem arquivos externos.
+          mkdir -p "$A/assets"
+          cp -r examples/player_nativo/jogo "$A/assets/jogo"
           cd examples/player_nativo/android
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
           # Confere que as três bibliotecas que o SDLActivity carrega estão dentro do APK.
+          unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -q "assets/jogo/cena.json"
           for l in libhidapi.so libSDL2.so libplayer_nativo.so; do unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -q "/$l"; done
       - uses: actions/upload-artifact@v4
         with:

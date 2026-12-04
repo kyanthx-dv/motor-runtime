@@ -2,6 +2,7 @@
 //! O núcleo não conhece SDL2; tudo que é de janela fica aqui. Não é o renderer definitivo.
 
 pub mod fonte;
+pub mod pacote;
 pub mod relogio;
 pub mod render;
 
@@ -21,11 +22,13 @@ pub extern "C" fn SDL_main(
     _argc: std::os::raw::c_int,
     _argv: *mut *mut std::os::raw::c_char,
 ) -> std::os::raw::c_int {
-    match executar(Opcoes::padrao()) {
+    // No celular o jogo vem de dentro do APK (assets/jogo/cena.json), sem rede nem arquivos externos.
+    let op = Opcoes {
+        pacote: Some("jogo".to_string()),
+        ..Opcoes::padrao()
+    };
+    match executar(op) {
         Ok(()) => 0,
-        Err(e) => {
-            eprintln!("player: erro: {e}");
-            1
-        }
+        Err(_) => 1, // `executar` já mostrou o erro (log e caixa de mensagem)
     }
 }

@@ -1,6 +1,7 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
+use crate::pacote;
 use crate::relogio::Relogio;
-use crate::render::{ConfigJanela, Desenhista, Renderer};
+use crate::render::{ConfigJanela, Desenhista, Renderer, Ret};
 use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
 use sdl2::event::{Event, WindowEvent};
@@ -24,6 +25,9 @@ pub struct Opcoes {
     pub auto_sair: Option<f64>,
     /// Renderer por software (também escolhido se `SDL_VIDEODRIVER=dummy`).
     pub software: bool,
+    /// Pacote de jogo: no computador, a pasta com `cena.json`; no Android, o nome da pasta dentro dos assets do APK.
+    /// Sem pacote, roda a carga sintética de teste (1.000/5.000/10.000).
+    pub pacote: Option<String>,
 }
 
 impl Opcoes {
@@ -32,6 +36,7 @@ impl Opcoes {
             carga: 1000,
             auto_sair: None,
             software: false,
+            pacote: None,
         }
     }
 }
@@ -66,7 +71,46 @@ fn criar_cena(n: u32) -> Result<Cena, String> {
     Ok(cena)
 }
 
+/// Lê o texto do `cena.json`. Android: de dentro do APK (SDL lê os assets); computador: da pasta indicada.
+fn ler_cena(origem: &str) -> Result<String, String> {
+    #[cfg(target_os = "android")]
+    {
+        use std::io::Read;
+        let caminho = format!("{origem}/{}", pacote::ARQUIVO_CENA);
+        let mut f = sdl2::rwops::RWops::from_file(&caminho, "rb")
+            .map_err(|e| format!("não foi possível abrir {caminho} dentro do APK: {e}"))?;
+        let mut t = String::new();
+        f.read_to_string(&mut t)
+            .map_err(|e| format!("não foi possível ler {caminho} dentro do APK: {e}"))?;
+        Ok(t)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let caminho = std::path::Path::new(origem).join(pacote::ARQUIVO_CENA);
+        std::fs::read_to_string(&caminho)
+            .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))
+    }
+}
+
+/// Roda o player. Qualquer erro vira mensagem legível: no console (stderr) e, no Android, numa caixa de mensagem.
 pub fn executar(op: Opcoes) -> Result<(), String> {
+    let r = executar_interno(&op);
+    if let Err(e) = &r {
+        eprintln!("player: erro: {e}");
+        #[cfg(target_os = "android")]
+        {
+            let _ = sdl2::messagebox::show_simple_message_box(
+                sdl2::messagebox::MessageBoxFlag::ERROR,
+                "Erro no pacote do jogo",
+                e,
+                None,
+            );
+        }
+    }
+    r
+}
+
+fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Android: só horizontal (o SDL sobrepõe o manifest; este hint é o que vale). No computador não tem efeito.
     sdl2::hint::set("SDL_IOS_ORIENTATIONS", "LandscapeLeft LandscapeRight");
     let sdl = sdl2::init()?;
@@ -85,7 +129,20 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
     let mut eventos = sdl.event_pump()?;
 
     let mut carga = op.carga;
-    let mut cena = criar_cena(carga)?;
+    let modo_pacote = op.pacote.is_some();
+    // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
+    let (mut cena, visuais) = match &op.pacote {
+        Some(origem) => {
+            let pk = pacote::carregar_texto(&ler_cena(origem)?)?;
+            println!(
+                "player: pacote \"{origem}\": {} entidades, {} desenháveis",
+                pk.cena.len(),
+                pk.visuais.len()
+            );
+            (pk.cena, pk.visuais)
+        }
+        None => (criar_cena(carga)?, Vec::new()),
+    };
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
     let mut desde_reinicio = 0.0f64;
@@ -122,13 +179,13 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
                     ..
                 } => match k {
                     Keycode::Space | Keycode::P => pausado = !pausado,
-                    Keycode::Num1 => {
+                    Keycode::Num1 if !modo_pacote => {
                         carga = trocar(&mut cena, &mut relogio, 1000, &mut desde_reinicio)?
                     }
-                    Keycode::Num2 => {
+                    Keycode::Num2 if !modo_pacote => {
                         carga = trocar(&mut cena, &mut relogio, 5000, &mut desde_reinicio)?
                     }
-                    Keycode::Num3 => {
+                    Keycode::Num3 if !modo_pacote => {
                         carga = trocar(&mut cena, &mut relogio, 10000, &mut desde_reinicio)?
                     }
                     _ => {}
@@ -136,6 +193,9 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
                 // Toque: metade de cima troca a carga (1.000 -> 5.000 -> 10.000), metade de baixo pausa.
                 Event::FingerDown { y, .. } => {
                     if y < 0.5 {
+                        if modo_pacote {
+                            continue;
+                        }
                         let i = CARGAS.iter().position(|&c| c == carga).unwrap_or(0);
                         carga = trocar(
                             &mut cena,
@@ -179,13 +239,18 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
         total_quadros += 1;
         if !pausado {
             desde_reinicio += real.min(MAX_REAL);
-            if desde_reinicio > REINICIO_S {
+            if desde_reinicio > REINICIO_S && !modo_pacote {
                 carga = trocar(&mut cena, &mut relogio, carga, &mut desde_reinicio)?;
             }
         }
 
         let linhas = [
-            format!("FPS {:.0}  N {}", fps, cena.len()),
+            format!(
+                "FPS {:.0}  N {}{}",
+                fps,
+                cena.len(),
+                if modo_pacote { " PACOTE" } else { "" }
+            ),
             format!(
                 "TEMPO {:.1} MS  PASSOS {} MAX {}/{}",
                 quadro_ms, ult_passos, max_passos_visto, MAX_PASSOS
@@ -199,13 +264,29 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
             },
         ];
         let aviso = recente(ultima_sat, agora) && !pausado;
-        desenhista.quadro(
-            &mut render,
-            cena.posicoes().map(|(_, x, y)| (x, y)),
-            &linhas,
-            aviso,
-            (TELA.0 as u32, TELA.1 as u32),
-        )?;
+        let tela = (TELA.0 as u32, TELA.1 as u32);
+        if modo_pacote {
+            let itens = cena.posicoes().zip(visuais.iter()).map(|((_, x, y), v)| {
+                (
+                    v.cor,
+                    Ret {
+                        x: x as i32 - v.w as i32 / 2,
+                        y: y as i32 - v.h as i32 / 2,
+                        w: v.w,
+                        h: v.h,
+                    },
+                )
+            });
+            desenhista.quadro_coloridos(&mut render, itens, &linhas, aviso, tela)?;
+        } else {
+            desenhista.quadro(
+                &mut render,
+                cena.posicoes().map(|(_, x, y)| (x, y)),
+                &linhas,
+                aviso,
+                tela,
+            )?;
+        }
 
         quadros_janela += 1;
         let dj = agora.duration_since(inicio_janela).as_secs_f64();

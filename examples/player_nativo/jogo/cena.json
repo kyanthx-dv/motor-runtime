@@ -1,0 +1,18 @@
+{
+  "formato": 1,
+  "estado": { "vars": { "pontos": 0 } },
+  "entidades": [
+    { "id": 1, "nome": "bloco_a", "Transform": { "x": 200, "y": 330 }, "Retangulo": { "w": 60, "h": 40, "cor": [90, 110, 130] } },
+    { "id": 2, "nome": "bloco_b", "Transform": { "x": 400, "y": 360 }, "Retangulo": { "w": 80, "h": 30, "cor": [90, 110, 130] } },
+    { "id": 3, "nome": "bloco_c", "Transform": { "x": 620, "y": 320 }, "Retangulo": { "w": 50, "h": 60, "cor": [90, 110, 130] } },
+    { "id": 4, "nome": "sol", "Transform": { "x": 700, "y": 70 }, "Retangulo": { "w": 36, "h": 36, "cor": [255, 214, 64] } },
+    { "id": 5, "nome": "moeda_1", "Transform": { "x": 160, "y": 200 }, "Etiquetas": ["coletavel"], "Retangulo": { "w": 10, "h": 10, "cor": [255, 196, 64] } },
+    { "id": 6, "nome": "moeda_2", "Transform": { "x": 280, "y": 180 }, "Etiquetas": ["coletavel"], "Retangulo": { "w": 10, "h": 10, "cor": [255, 196, 64] } },
+    { "id": 7, "nome": "moeda_3", "Transform": { "x": 400, "y": 160 }, "Etiquetas": ["coletavel"], "Retangulo": { "w": 10, "h": 10, "cor": [255, 196, 64] } },
+    { "id": 8, "nome": "moeda_4", "Transform": { "x": 520, "y": 180 }, "Etiquetas": ["coletavel"], "Retangulo": { "w": 10, "h": 10, "cor": [255, 196, 64] } },
+    { "id": 9, "nome": "patrulha_a", "Transform": { "x": 300, "y": 40 }, "Velocity": { "vx": 0, "vy": 8 }, "Retangulo": { "w": 14, "h": 14, "cor": [240, 98, 146] } },
+    { "id": 10, "nome": "patrulha_b", "Transform": { "x": 600, "y": 240 }, "Velocity": { "vx": -10, "vy": 0 }, "Retangulo": { "w": 14, "h": 14, "cor": [129, 199, 132] } },
+    { "id": 11, "nome": "heroi", "Transform": { "x": 100, "y": 250 }, "Velocity": { "vx": 12, "vy": 0 }, "Attr": { "vida": 3 }, "Retangulo": { "w": 18, "h": 18, "cor": [64, 196, 255] } },
+    { "id": 12, "nome": "espada", "Transform": { "x": 118, "y": 250 }, "Pai": { "id": 11, "dx": 18, "dy": 0 }, "Retangulo": { "w": 12, "h": 4, "cor": [255, 255, 255] } }
+  ]
+}

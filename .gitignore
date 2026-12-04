@@ -6,3 +6,4 @@ examples/player_nativo/android/build
 examples/player_nativo/android/app/build
 examples/player_nativo/android/app/src/main/jniLibs
 examples/player_nativo/android/app/src/main/java/org
+examples/player_nativo/android/app/src/main/assets

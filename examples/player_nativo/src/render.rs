@@ -61,20 +61,11 @@ pub struct Desenhista {
     lotes: [Vec<Ret>; 4],
     texto: Vec<(i32, i32, u32, u32)>,
     texto_ret: Vec<Ret>,
+    sequencia: Vec<Ret>,
 }
 
 impl Desenhista {
-    pub fn quadro<I>(
-        &mut self,
-        r: &mut dyn Renderer,
-        posicoes: I,
-        linhas: &[String],
-        aviso: bool,
-        tela: (u32, u32),
-    ) -> Result<(), String>
-    where
-        I: Iterator<Item = (f64, f64)>,
-    {
+    fn fundo(&self, r: &mut dyn Renderer, tela: (u32, u32)) -> Result<(), String> {
         // Faixas fora do 16:9 em preto; a área da cena em cinza-azulado.
         r.limpar(FAIXAS)?;
         r.desenhar(
@@ -85,23 +76,10 @@ impl Desenhista {
                 w: tela.0,
                 h: tela.1,
             }],
-        )?;
-        for l in self.lotes.iter_mut() {
-            l.clear();
-        }
-        for (i, (x, y)) in posicoes.enumerate() {
-            self.lotes[i & 3].push(Ret {
-                x: x as i32 - 2,
-                y: y as i32 - 2,
-                w: 4,
-                h: 4,
-            });
-        }
-        for (l, c) in self.lotes.iter().zip(LOTES) {
-            if !l.is_empty() {
-                r.desenhar(c, l)?;
-            }
-        }
+        )
+    }
+
+    fn hud(&mut self, r: &mut dyn Renderer, linhas: &[String], aviso: bool) -> Result<(), String> {
         let esc = 2;
         let larg = linhas
             .iter()
@@ -125,7 +103,73 @@ impl Desenhista {
         self.texto_ret.clear();
         self.texto_ret
             .extend(self.texto.iter().map(|&(x, y, w, h)| Ret { x, y, w, h }));
-        r.desenhar(if aviso { TEXTO_AVISO } else { TEXTO_OK }, &self.texto_ret)?;
+        r.desenhar(if aviso { TEXTO_AVISO } else { TEXTO_OK }, &self.texto_ret)
+    }
+
+    /// Cena de teste (carga sintética): entidades em 4 cores por índice.
+    pub fn quadro<I>(
+        &mut self,
+        r: &mut dyn Renderer,
+        posicoes: I,
+        linhas: &[String],
+        aviso: bool,
+        tela: (u32, u32),
+    ) -> Result<(), String>
+    where
+        I: Iterator<Item = (f64, f64)>,
+    {
+        self.fundo(r, tela)?;
+        for l in self.lotes.iter_mut() {
+            l.clear();
+        }
+        for (i, (x, y)) in posicoes.enumerate() {
+            self.lotes[i & 3].push(Ret {
+                x: x as i32 - 2,
+                y: y as i32 - 2,
+                w: 4,
+                h: 4,
+            });
+        }
+        for (l, c) in self.lotes.iter().zip(LOTES) {
+            if !l.is_empty() {
+                r.desenhar(c, l)?;
+            }
+        }
+        self.hud(r, linhas, aviso)?;
+        r.apresentar();
+        Ok(())
+    }
+
+    /// Pacote de jogo: cada item traz a própria cor e retângulo. A ordem dos itens é a ordem de desenho
+    /// (sequências seguidas da mesma cor viram uma única chamada).
+    pub fn quadro_coloridos<I>(
+        &mut self,
+        r: &mut dyn Renderer,
+        itens: I,
+        linhas: &[String],
+        aviso: bool,
+        tela: (u32, u32),
+    ) -> Result<(), String>
+    where
+        I: Iterator<Item = (Cor, Ret)>,
+    {
+        self.fundo(r, tela)?;
+        self.sequencia.clear();
+        let mut atual: Option<Cor> = None;
+        for (cor, ret) in itens {
+            if atual != Some(cor) {
+                if let Some(c) = atual {
+                    r.desenhar(c, &self.sequencia)?;
+                    self.sequencia.clear();
+                }
+                atual = Some(cor);
+            }
+            self.sequencia.push(ret);
+        }
+        if let Some(c) = atual {
+            r.desenhar(c, &self.sequencia)?;
+        }
+        self.hud(r, linhas, aviso)?;
         r.apresentar();
         Ok(())
     }
@@ -214,6 +258,26 @@ mod testes {
         d.quadro(&mut f, std::iter::empty(), &linhas(), false, (800, 450))
             .unwrap();
         assert!(!f.cores.iter().any(|c| LOTES.contains(c)));
+    }
+
+    #[test]
+    fn coloridos_respeitam_a_ordem_e_agrupam_cores_seguidas() {
+        let mut f = Falso::default();
+        let mut d = Desenhista::default();
+        let r = |x| Ret {
+            x,
+            y: 0,
+            w: 1,
+            h: 1,
+        };
+        let (a, b) = (Cor(1, 1, 1), Cor(2, 2, 2));
+        let itens = vec![(a, r(0)), (a, r(1)), (b, r(2)), (a, r(3))];
+        d.quadro_coloridos(&mut f, itens.into_iter(), &linhas(), false, (800, 450))
+            .unwrap();
+        // fundo, [a a], [b], [a], caixa do HUD, texto
+        let cores_itens: Vec<Cor> = f.cores[1..f.cores.len() - 2].to_vec();
+        assert_eq!(cores_itens, vec![a, b, a]);
+        assert_eq!(f.chamadas.last().map(String::as_str), Some("apresentar"));
     }
 
     #[test]
