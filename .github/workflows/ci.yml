@@ -181,6 +181,121 @@ jobs:
           "$BIN/llvm-readelf" -h target/armv7-linux-androideabi/release/libruntime_ffi.so | grep -E "Class|Machine"
           "$BIN/llvm-nm" -D --defined-only target/armv7-linux-androideabi/release/libruntime_ffi.so | grep -c " motor_"
 
+  player-logica:
+    # Spike do player nativo (examples/player_nativo): só a parte sem SDL (relógio com acumulador, fonte do HUD).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/player_nativo
+      - run: cargo fmt --manifest-path examples/player_nativo/Cargo.toml --check
+      - run: cargo clippy --manifest-path examples/player_nativo/Cargo.toml --no-default-features --all-targets -- -D warnings
+      - run: cargo test --manifest-path examples/player_nativo/Cargo.toml --no-default-features
+
+  player-windows:
+    # Player nativo em Windows x64, SDL2 ligado dentro do .exe. Roda alguns segundos sem tela (driver "dummy"):
+    # prova que abre, simula com dt fixo e sai sozinho. Não é medição de desempenho.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/player_nativo
+      - name: Compilar player.exe
+        shell: bash
+        run: cargo build --release --manifest-path examples/player_nativo/Cargo.toml --features bundled
+      - name: Executar sem tela (1.000 e 10.000 entidades, 3 s cada)
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          P=examples/player_nativo/target/release/player.exe
+          ls -l "$P"
+          for n in 1000 10000; do "$P" --carga $n --auto-sair 3 | tee saida-$n.txt; grep -q "saiu normalmente" saida-$n.txt; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-nativo-windows-x64
+          path: examples/player_nativo/target/release/player.exe
+          retention-days: 14
+
+  player-android:
+    # APK do player nativo (SDL2 + Rust, sem Flutter). arm64 é o alvo; armv7 só informativo.
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.informativo }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            alvo: aarch64-linux-android
+            clang: aarch64-linux-android24-clang
+            informativo: false
+          - abi: armeabi-v7a
+            alvo: armv7-linux-androideabi
+            clang: armv7a-linux-androideabi24-clang
+            informativo: true
+    env:
+      SDL_VERSAO: "2.30.9"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.alvo }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/player_nativo
+          key: ${{ matrix.alvo }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Baixar o SDL2 e compilar libSDL2.so (ndk-build oficial)
+        run: |
+          set -euo pipefail
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          curl -fsSL -o sdl.tar.gz "https://github.com/libsdl-org/SDL/releases/download/release-${SDL_VERSAO}/SDL2-${SDL_VERSAO}.tar.gz"
+          tar xzf sdl.tar.gz
+          SDL="$PWD/SDL2-${SDL_VERSAO}"
+          "$NDK/ndk-build" NDK_PROJECT_PATH=null APP_BUILD_SCRIPT="$SDL/Android.mk" APP_PLATFORM=android-24 \
+            APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout" NDK_LIBS_OUT="$PWD/ndklibs"
+          ls -l ndklibs/${{ matrix.abi }}
+          echo "NDK=$NDK" >> "$GITHUB_ENV"
+          echo "SDL=$SDL" >> "$GITHUB_ENV"
+      - name: Compilar libplayer_nativo.so (Rust, ligando o libSDL2.so)
+        run: |
+          set -euo pipefail
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          VAR=$(echo "${{ matrix.alvo }}" | tr 'a-z-' 'A-Z_')
+          export "CARGO_TARGET_${VAR}_LINKER=$BIN/${{ matrix.clang }}"
+          export RUSTFLAGS="-L native=$PWD/ndklibs/${{ matrix.abi }}"
+          cargo build --release --manifest-path examples/player_nativo/Cargo.toml --lib --target ${{ matrix.alvo }}
+          "$BIN/llvm-nm" -D --defined-only examples/player_nativo/target/${{ matrix.alvo }}/release/libplayer_nativo.so | grep " SDL_main"
+      - name: Montar o projeto Android e gerar o APK
+        run: |
+          set -euo pipefail
+          A=examples/player_nativo/android/app/src/main
+          mkdir -p "$A/java/org/libsdl/app" "$A/jniLibs/${{ matrix.abi }}"
+          cp "$SDL"/android-project/app/src/main/java/org/libsdl/app/*.java "$A/java/org/libsdl/app/"
+          cp ndklibs/${{ matrix.abi }}/*.so "$A/jniLibs/${{ matrix.abi }}/"
+          cp examples/player_nativo/target/${{ matrix.alvo }}/release/libplayer_nativo.so "$A/jniLibs/${{ matrix.abi }}/"
+          cd examples/player_nativo/android
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk"
+          unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-nativo-android-${{ matrix.abi }}
+          path: player-nativo-${{ matrix.abi }}.apk
+          retention-days: 14
+
   vetores-em-dia:
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
     runs-on: ubuntu-latest
