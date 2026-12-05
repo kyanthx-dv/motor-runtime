@@ -73,7 +73,7 @@ mod testes {
     fn teleporte_nao_e_interpolado() {
         let (a, b) = ((0.0, 0.0), (500.0, 0.0));
         assert_eq!(misturar(a, b, 0.5), b);
-        assert_eq!(misturar(a, (f64::NAN, 0.0), 0.5).0.is_nan(), true);
+        assert!(misturar(a, (f64::NAN, 0.0), 0.5).0.is_nan());
     }
 
     #[test]
