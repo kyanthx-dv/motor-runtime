@@ -17,6 +17,15 @@ pub struct Ret {
     pub h: u32,
 }
 
+/// Retângulo com posição fracionária (pixels lógicos); o SDL desenha em subpixel e o movimento lento não "pula".
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RetF {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
 /// Pedido de janela (a implementação decide como criá-la).
 #[derive(Debug, Clone)]
 pub struct ConfigJanela {
@@ -39,6 +48,8 @@ pub trait Renderer {
     fn limpar(&mut self, cor: Cor) -> Result<(), String>;
     /// Preenche retângulos (coordenadas lógicas) com uma cor.
     fn desenhar(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String>;
+    /// Igual a `desenhar`, com retângulos de posição fracionária (entidades do jogo).
+    fn desenhar_f(&mut self, cor: Cor, rects: &[RetF]) -> Result<(), String>;
     /// Mostra o quadro.
     fn apresentar(&mut self);
 }
@@ -58,10 +69,10 @@ const TEXTO_AVISO: Cor = Cor(255, 138, 128);
 /// Reaproveita os vetores entre quadros (sem alocação por quadro depois do aquecimento).
 #[derive(Default)]
 pub struct Desenhista {
-    lotes: [Vec<Ret>; 4],
+    lotes: [Vec<RetF>; 4],
     texto: Vec<(i32, i32, u32, u32)>,
     texto_ret: Vec<Ret>,
-    sequencia: Vec<Ret>,
+    sequencia: Vec<RetF>,
 }
 
 impl Desenhista {
@@ -123,16 +134,16 @@ impl Desenhista {
             l.clear();
         }
         for (i, (x, y)) in posicoes.enumerate() {
-            self.lotes[i & 3].push(Ret {
-                x: x as i32 - 2,
-                y: y as i32 - 2,
-                w: 4,
-                h: 4,
+            self.lotes[i & 3].push(RetF {
+                x: x as f32 - 2.0,
+                y: y as f32 - 2.0,
+                w: 4.0,
+                h: 4.0,
             });
         }
         for (l, c) in self.lotes.iter().zip(LOTES) {
             if !l.is_empty() {
-                r.desenhar(c, l)?;
+                r.desenhar_f(c, l)?;
             }
         }
         self.hud(r, linhas, aviso)?;
@@ -151,7 +162,7 @@ impl Desenhista {
         tela: (u32, u32),
     ) -> Result<(), String>
     where
-        I: Iterator<Item = (Cor, Ret)>,
+        I: Iterator<Item = (Cor, RetF)>,
     {
         self.fundo(r, tela)?;
         self.sequencia.clear();
@@ -159,7 +170,7 @@ impl Desenhista {
         for (cor, ret) in itens {
             if atual != Some(cor) {
                 if let Some(c) = atual {
-                    r.desenhar(c, &self.sequencia)?;
+                    r.desenhar_f(c, &self.sequencia)?;
                     self.sequencia.clear();
                 }
                 atual = Some(cor);
@@ -167,7 +178,7 @@ impl Desenhista {
             self.sequencia.push(ret);
         }
         if let Some(c) = atual {
-            r.desenhar(c, &self.sequencia)?;
+            r.desenhar_f(c, &self.sequencia)?;
         }
         self.hud(r, linhas, aviso)?;
         r.apresentar();
@@ -202,6 +213,12 @@ mod testes {
             Ok(())
         }
         fn desenhar(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {
+            self.chamadas.push("desenhar".into());
+            self.rects += rects.len();
+            self.cores.push(c);
+            Ok(())
+        }
+        fn desenhar_f(&mut self, c: Cor, rects: &[RetF]) -> Result<(), String> {
             self.chamadas.push("desenhar".into());
             self.rects += rects.len();
             self.cores.push(c);
@@ -264,11 +281,11 @@ mod testes {
     fn coloridos_respeitam_a_ordem_e_agrupam_cores_seguidas() {
         let mut f = Falso::default();
         let mut d = Desenhista::default();
-        let r = |x| Ret {
-            x,
-            y: 0,
-            w: 1,
-            h: 1,
+        let r = |x: i32| RetF {
+            x: x as f32,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
         };
         let (a, b) = (Cor(1, 1, 1), Cor(2, 2, 2));
         let itens = vec![(a, r(0)), (a, r(1)), (b, r(2)), (a, r(3))];
@@ -310,6 +327,9 @@ mod testes {
                 Err("falhou".into())
             }
             fn desenhar(&mut self, _: Cor, _: &[Ret]) -> Result<(), String> {
+                Ok(())
+            }
+            fn desenhar_f(&mut self, _: Cor, _: &[RetF]) -> Result<(), String> {
                 Ok(())
             }
             fn apresentar(&mut self) {

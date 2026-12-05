@@ -1,7 +1,7 @@
 //! Única implementação de `Renderer` hoje: SDL2 (canvas acelerado com vsync; software sem tela ou se pedido).
-use crate::render::{ConfigJanela, Cor, Renderer, Ret};
+use crate::render::{ConfigJanela, Cor, Renderer, Ret, RetF};
 use sdl2::pixels::Color;
-use sdl2::rect::Rect;
+use sdl2::rect::{FRect, Rect};
 use sdl2::render::WindowCanvas;
 use sdl2::VideoSubsystem;
 
@@ -11,6 +11,7 @@ pub struct RendererSdl {
     vsync: bool,
     descricao: String,
     rects: Vec<Rect>,
+    frects: Vec<FRect>,
 }
 
 impl RendererSdl {
@@ -50,6 +51,7 @@ impl RendererSdl {
             vsync,
             descricao,
             rects: Vec::new(),
+            frects: Vec::new(),
         })
     }
 }
@@ -81,6 +83,14 @@ impl Renderer for RendererSdl {
         self.rects
             .extend(rects.iter().map(|r| Rect::new(r.x, r.y, r.w, r.h)));
         self.canvas.fill_rects(&self.rects)
+    }
+
+    fn desenhar_f(&mut self, c: Cor, rects: &[RetF]) -> Result<(), String> {
+        self.canvas.set_draw_color(Color::RGB(c.0, c.1, c.2));
+        self.frects.clear();
+        self.frects
+            .extend(rects.iter().map(|r| FRect::new(r.x, r.y, r.w, r.h)));
+        self.canvas.fill_frects(&self.frects)
     }
 
     fn apresentar(&mut self) {
