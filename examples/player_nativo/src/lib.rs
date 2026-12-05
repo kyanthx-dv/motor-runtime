@@ -2,6 +2,7 @@
 //! O núcleo não conhece SDL2; tudo que é de janela fica aqui. Não é o renderer definitivo.
 
 pub mod fonte;
+pub mod interpolacao;
 pub mod pacote;
 pub mod relogio;
 pub mod render;

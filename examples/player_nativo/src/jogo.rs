@@ -1,7 +1,8 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
+use crate::interpolacao::Anterior;
 use crate::pacote;
 use crate::relogio::Relogio;
-use crate::render::{ConfigJanela, Desenhista, Renderer, Ret};
+use crate::render::{ConfigJanela, Desenhista, Renderer, RetF};
 use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
 use sdl2::event::{Event, WindowEvent};
@@ -150,6 +151,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut ultima_sat: Option<Instant> = None;
 
     let mut desenhista = Desenhista::default();
+    let mut anterior = Anterior::default();
 
     let inicio = Instant::now();
     let mut ultimo = inicio;
@@ -214,6 +216,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         // Cena nova (início, troca de carga, reinício): criá-la leva tempo e isso NÃO é atraso do jogo.
         if desde_reinicio == 0.0 {
             ultimo = Instant::now();
+            anterior.limpar();
         }
         let agora = Instant::now();
         let real = agora.duration_since(ultimo).as_secs_f64();
@@ -225,6 +228,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             relogio.quadro(real).passos
         };
         for _ in 0..passos {
+            // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
+            anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
             cena.avancar(DT_CHAMADA, TELA).map_err(|e| e.detalhe)?;
         }
         if relogio.saturados != sat_antes {
@@ -264,24 +269,33 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             },
         ];
         let aviso = recente(ultima_sat, agora) && !pausado;
+        // Sobra do acumulador (0 a 1): só para o desenho; a simulação segue em passo fixo.
+        let alfa = relogio.fracao();
         let tela = (TELA.0 as u32, TELA.1 as u32);
         if modo_pacote {
-            let itens = cena.posicoes().zip(visuais.iter()).map(|((_, x, y), v)| {
-                (
-                    v.cor,
-                    Ret {
-                        x: x as i32 - v.w as i32 / 2,
-                        y: y as i32 - v.h as i32 / 2,
-                        w: v.w,
-                        h: v.h,
-                    },
-                )
-            });
+            let itens =
+                cena.posicoes()
+                    .zip(visuais.iter())
+                    .enumerate()
+                    .map(|(i, ((_, x, y), v))| {
+                        let (x, y) = anterior.posicao(i, (x, y), alfa);
+                        (
+                            v.cor,
+                            RetF {
+                                x: x as f32 - v.w as f32 / 2.0,
+                                y: y as f32 - v.h as f32 / 2.0,
+                                w: v.w as f32,
+                                h: v.h as f32,
+                            },
+                        )
+                    });
             desenhista.quadro_coloridos(&mut render, itens, &linhas, aviso, tela)?;
         } else {
             desenhista.quadro(
                 &mut render,
-                cena.posicoes().map(|(_, x, y)| (x, y)),
+                cena.posicoes()
+                    .enumerate()
+                    .map(|(i, (_, x, y))| anterior.posicao(i, (x, y), alfa)),
                 &linhas,
                 aviso,
                 tela,
