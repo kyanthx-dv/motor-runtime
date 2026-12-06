@@ -23,6 +23,43 @@ pub struct Visual {
     pub cor: Cor,
 }
 
+/// Retângulo de desenho `(x, y, w, h)` de uma entidade, em pixels lógicos: a posição do runtime é o CENTRO do
+/// retângulo, então o canto superior esquerdo fica meia largura/altura para trás. É a única regra de conversão:
+/// o player e o `--despejar` usam esta função, e o editor segue a mesma convenção.
+pub fn retangulo(x: f64, y: f64, v: &Visual) -> (f32, f32, f32, f32) {
+    (
+        x as f32 - v.w as f32 / 2.0,
+        y as f32 - v.h as f32 / 2.0,
+        v.w as f32,
+        v.h as f32,
+    )
+}
+
+/// Roda `passos` passos fixos (1/60 s) do pacote em `pasta` SEM janela e devolve uma linha por entidade desenhável:
+/// `ret x y w h r g b` (canto superior esquerdo, 2 casas). Serve para comparar, de forma determinística, o que o
+/// player desenharia com o que o editor mostra.
+pub fn despejar(pasta: &Path, passos: u32) -> Result<String, String> {
+    let mut pk = carregar_pasta(pasta)?;
+    for _ in 0..passos {
+        pk.cena.avancar(DT_PASSO, TELA).map_err(|e| e.detalhe)?;
+    }
+    let mut s = String::new();
+    for ((_, x, y), v) in pk.cena.posicoes().zip(pk.visuais.iter()) {
+        let (rx, ry, w, h) = retangulo(x, y, v);
+        s.push_str(&format!(
+            "ret {rx:.2} {ry:.2} {w:.2} {h:.2} {} {} {}\n",
+            v.cor.0, v.cor.1, v.cor.2
+        ));
+    }
+    Ok(s)
+}
+
+/// Tela lógica da cena (a mesma que a ABI usa).
+pub const TELA: (f64, f64) = (800.0, 450.0);
+/// Passo fixo do jogo e a chamada que o laço faz por passo (um fio acima, para o acumulador do núcleo não ficar curto).
+pub const DT_FIXO: f64 = 1.0 / 60.0;
+pub const DT_PASSO: f64 = DT_FIXO + 1e-9;
+
 /// Cena pronta para rodar. `visuais[i]` é o visual da i-ésima entidade que tem `Transform`, na mesma ordem de
 /// `Cena::posicoes()`.
 pub struct Pacote {
@@ -111,6 +148,47 @@ mod testes {
 
     fn pasta_jogo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("jogo")
+    }
+
+    #[test]
+    fn retangulo_e_centrado_na_posicao() {
+        let v = Visual {
+            w: 20,
+            h: 10,
+            cor: Cor(1, 2, 3),
+        };
+        assert_eq!(retangulo(100.0, 80.0, &v), (90.0, 75.0, 20.0, 10.0));
+    }
+
+    #[test]
+    fn despejar_parado_e_em_movimento() {
+        let d = std::env::temp_dir().join(format!("despejar_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let cena = |extra: &str| {
+            format!(
+                r#"{{"formato":1,"estado":{{}},"entidades":[{{"id":1,"Transform":{{"x":100,"y":80}},"Retangulo":{{"w":20,"h":20,"cor":[1,2,3]}}{extra}}}]}}"#
+            )
+        };
+        std::fs::write(d.join(ARQUIVO_CENA), cena("")).unwrap();
+        assert_eq!(
+            despejar(&d, 0).unwrap(),
+            "ret 90.00 70.00 20.00 20.00 1 2 3\n"
+        );
+        assert_eq!(
+            despejar(&d, 60).unwrap(),
+            "ret 90.00 70.00 20.00 20.00 1 2 3\n"
+        );
+        std::fs::write(
+            d.join(ARQUIVO_CENA),
+            cena(r#","Velocity":{"vx":60,"vy":0}"#),
+        )
+        .unwrap();
+        // 60 passos de 1/60 s a 60 px/s: o centro anda 60 px
+        assert_eq!(
+            despejar(&d, 60).unwrap(),
+            "ret 150.00 70.00 20.00 20.00 1 2 3\n"
+        );
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     fn comp(c: &Cena, nome: &str, campo: &str) -> f64 {

@@ -50,6 +50,15 @@ pub trait Renderer {
     fn desenhar(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String>;
     /// Igual a `desenhar`, com retângulos de posição fracionária (entidades do jogo).
     fn desenhar_f(&mut self, cor: Cor, rects: &[RetF]) -> Result<(), String>;
+    /// Preenche retângulos em pixels da JANELA (ignora a tela lógica): é o que deixa o HUD nítido e pequeno em
+    /// qualquer tamanho de janela. Sem janela de verdade (renderer falso), cai no `desenhar`.
+    fn desenhar_janela(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String> {
+        self.desenhar(cor, rects)
+    }
+    /// Tamanho da janela em pixels (para escolher a escala do HUD).
+    fn tamanho_janela(&self) -> (u32, u32) {
+        (800, 450)
+    }
     /// Mostra o quadro.
     fn apresentar(&mut self);
 }
@@ -62,8 +71,9 @@ const LOTES: [Cor; 4] = [
     Cor(129, 199, 132),
     Cor(240, 98, 146),
 ];
-const TEXTO_OK: Cor = Cor(185, 246, 202);
+const TEXTO_OK: Cor = Cor(168, 178, 172);
 const TEXTO_AVISO: Cor = Cor(255, 138, 128);
+const SOMBRA: Cor = Cor(0, 0, 0);
 
 /// Monta e desenha um quadro (fundo, entidades em 4 cores, HUD) por cima de qualquer `Renderer`.
 /// Reaproveita os vetores entre quadros (sem alocação por quadro depois do aquecimento).
@@ -90,31 +100,37 @@ impl Desenhista {
         )
     }
 
+    /// HUD discreto: texto pequeno (fonte legível), em pixels da janela, no canto, com sombra de 1 px. Sem linhas, nada.
     fn hud(&mut self, r: &mut dyn Renderer, linhas: &[String], aviso: bool) -> Result<(), String> {
-        let esc = 2;
-        let larg = linhas
-            .iter()
-            .map(|l| fonte::largura(l, esc))
-            .max()
-            .unwrap_or(0)
-            + 12;
+        if linhas.is_empty() {
+            return Ok(());
+        }
+        // 1x até 900 px de altura de janela, 2x a partir de 1.300 px... (telas muito grandes)
+        let esc = ((r.tamanho_janela().1 as i32) / 900).max(1);
         self.texto.clear();
         for (i, l) in linhas.iter().enumerate() {
-            fonte::retangulos(l, 8, 8 + i as i32 * 8 * esc, esc, &mut self.texto);
+            fonte::retangulos(
+                l,
+                8 * esc,
+                6 * esc + i as i32 * fonte::ALTURA_LINHA * esc,
+                esc,
+                &mut self.texto,
+            );
         }
-        r.desenhar(
-            FAIXAS,
-            &[Ret {
-                x: 4,
-                y: 4,
-                w: larg as u32,
-                h: linhas.len() as u32 * 8 * esc as u32 + 8,
-            }],
-        )?;
+        let cor = if aviso { TEXTO_AVISO } else { TEXTO_OK };
+        self.texto_ret.clear();
+        self.texto_ret
+            .extend(self.texto.iter().map(|&(x, y, w, h)| Ret {
+                x: x + esc,
+                y: y + esc,
+                w,
+                h,
+            }));
+        r.desenhar_janela(SOMBRA, &self.texto_ret)?;
         self.texto_ret.clear();
         self.texto_ret
             .extend(self.texto.iter().map(|&(x, y, w, h)| Ret { x, y, w, h }));
-        r.desenhar(if aviso { TEXTO_AVISO } else { TEXTO_OK }, &self.texto_ret)
+        r.desenhar_janela(cor, &self.texto_ret)
     }
 
     /// Cena de teste (carga sintética): entidades em 4 cores por índice.

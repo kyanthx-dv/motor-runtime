@@ -229,6 +229,12 @@ jobs:
           "$P" --jogo examples/player_nativo/jogo --auto-sair 3 | tee saida-pacote.txt
           grep -q "12 entidades, 12 desenháveis" saida-pacote.txt
           grep -q "saiu normalmente" saida-pacote.txt
+          # Posição = centro: bloco_a (x 200, y 330, 60x40) é desenhado com o canto em (170, 310)
+          "$P" --jogo examples/player_nativo/jogo --despejar 0 | tee despejo.txt
+          grep -q "^ret 170.00 310.00 60.00 40.00 90 110 130$" despejo.txt
+          # HUD ligado e desligado sem tela
+          "$P" --jogo examples/player_nativo/jogo --hud --auto-sair 1 | grep -q "saiu normalmente"
+          "$P" --jogo examples/player_nativo/jogo --sem-hud --auto-sair 1 | grep -q "saiu normalmente"
           # JSON inválido: código de saída diferente de 0 e mensagem legível (arquivo, linha, coluna)
           mkdir ruim && printf '{\n  "entidades": [,]\n}' > ruim/cena.json
           if "$P" --jogo ruim --auto-sair 1 2> erro-json.txt; then echo "devia falhar"; exit 1; fi

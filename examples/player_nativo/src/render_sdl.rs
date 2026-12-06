@@ -93,6 +93,22 @@ impl Renderer for RendererSdl {
         self.canvas.fill_frects(&self.frects)
     }
 
+    fn desenhar_janela(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {
+        // Desliga a tela lógica só para este desenho: coordenadas em pixels da janela (texto nítido).
+        self.canvas
+            .set_logical_size(0, 0)
+            .map_err(|e| e.to_string())?;
+        let r = self.desenhar(c, rects);
+        self.canvas
+            .set_logical_size(self.logico.0, self.logico.1)
+            .map_err(|e| e.to_string())?;
+        r
+    }
+
+    fn tamanho_janela(&self) -> (u32, u32) {
+        self.canvas.window().size()
+    }
+
     fn apresentar(&mut self) {
         self.canvas.present();
     }

@@ -10,10 +10,7 @@ use sdl2::keyboard::Keycode;
 use std::time::{Duration, Instant};
 
 /// Tela lógica da cena (a mesma que a ABI usa); o SDL escala para a janela.
-const TELA: (f64, f64) = (800.0, 450.0);
-const DT_FIXO: f64 = 1.0 / 60.0;
-/// Evita que a soma de dt de um passo fique um fio abaixo do necessário (o núcleo tem o próprio acumulador).
-const DT_CHAMADA: f64 = DT_FIXO + 1e-9;
+use crate::pacote::{DT_FIXO, DT_PASSO as DT_CHAMADA, TELA};
 const MAX_PASSOS: u32 = 4;
 const MAX_REAL: f64 = 0.25;
 const CARGAS: [u32; 3] = [1000, 5000, 10000];
@@ -29,6 +26,9 @@ pub struct Opcoes {
     /// Pacote de jogo: no computador, a pasta com `cena.json`; no Android, o nome da pasta dentro dos assets do APK.
     /// Sem pacote, roda a carga sintética de teste (1.000/5.000/10.000).
     pub pacote: Option<String>,
+    /// HUD de diagnóstico. `None` = padrão do modo: ligado na carga de teste, desligado no pacote (preview limpo).
+    /// A tecla H liga/desliga em qualquer modo.
+    pub hud: Option<bool>,
 }
 
 impl Opcoes {
@@ -38,6 +38,7 @@ impl Opcoes {
             auto_sair: None,
             software: false,
             pacote: None,
+            hud: None,
         }
     }
 }
@@ -146,6 +147,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     };
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
+    let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
     let mut sat_antes = 0u64;
     let mut ultima_sat: Option<Instant> = None;
@@ -181,6 +183,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     ..
                 } => match k {
                     Keycode::Space | Keycode::P => pausado = !pausado,
+                    Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::Num1 if !modo_pacote => {
                         carga = trocar(&mut cena, &mut relogio, 1000, &mut desde_reinicio)?
                     }
@@ -249,25 +252,29 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
 
-        let linhas = [
-            format!(
-                "FPS {:.0}  N {}{}",
-                fps,
-                cena.len(),
-                if modo_pacote { " PACOTE" } else { "" }
-            ),
-            format!(
-                "TEMPO {:.1} MS  PASSOS {} MAX {}/{}",
-                quadro_ms, ult_passos, max_passos_visto, MAX_PASSOS
-            ),
-            if pausado {
-                "PAUSA".to_string()
-            } else if recente(ultima_sat, agora) {
-                format!("SATURADO {}", relogio.saturados)
-            } else {
-                "SEM ATRASO".to_string()
-            },
-        ];
+        let linhas: Vec<String> = if hud_ligado {
+            vec![
+                format!(
+                    "fps {:.0}  n {}{}",
+                    fps,
+                    cena.len(),
+                    if modo_pacote { "  pacote" } else { "" }
+                ),
+                format!(
+                    "{:.1} ms  passos {} (max {}/{})",
+                    quadro_ms, ult_passos, max_passos_visto, MAX_PASSOS
+                ),
+                if pausado {
+                    "pausa".to_string()
+                } else if recente(ultima_sat, agora) {
+                    format!("SATURADO {}", relogio.saturados)
+                } else {
+                    "sem atraso".to_string()
+                },
+            ]
+        } else {
+            Vec::new()
+        };
         let aviso = recente(ultima_sat, agora) && !pausado;
         // Sobra do acumulador (0 a 1): só para o desenho; a simulação segue em passo fixo.
         let alfa = relogio.fracao();
@@ -279,15 +286,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     .enumerate()
                     .map(|(i, ((_, x, y), v))| {
                         let (x, y) = anterior.posicao(i, (x, y), alfa);
-                        (
-                            v.cor,
-                            RetF {
-                                x: x as f32 - v.w as f32 / 2.0,
-                                y: y as f32 - v.h as f32 / 2.0,
-                                w: v.w as f32,
-                                h: v.h as f32,
-                            },
-                        )
+                        let (rx, ry, w, h) = pacote::retangulo(x, y, v);
+                        (v.cor, RetF { x: rx, y: ry, w, h })
                     });
             desenhista.quadro_coloridos(&mut render, itens, &linhas, aviso, tela)?;
         } else {
