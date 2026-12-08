@@ -119,6 +119,49 @@ pub(crate) fn validar(
         }
     }
 
+    // O motor JS legado usava `Sprite` como componente aberto com outras formas.
+    // Para preservar os vetores antigos, só aplicamos a validação v1 quando há
+    // um descritor de arquivo; o player de pacote valida Sprite estritamente.
+    if let Some(Value::Object(m)) = comp.get("Sprite") {
+        if m.contains_key("arquivo") {
+            let Some(arquivo) = m.get("arquivo").and_then(Value::as_str) else {
+                return Err(e(
+                    Codigo::SpriteInvalido,
+                    "Sprite.arquivo precisa ser texto",
+                ));
+            };
+            crate::sprite::validar_caminho(arquivo).map_err(|d| e(Codigo::SpriteInvalido, &d))?;
+            if let Some(o) = m.get("origem") {
+                let Some(o) = o.as_object() else {
+                    return Err(e(
+                        Codigo::SpriteInvalido,
+                        "Sprite.origem precisa ser um objeto",
+                    ));
+                };
+                for k in ["x", "y"] {
+                    if !o
+                        .get(k)
+                        .and_then(Value::as_f64)
+                        .is_some_and(|v| (0.0..=1.0).contains(&v))
+                    {
+                        return Err(e(
+                            Codigo::SpriteInvalido,
+                            &format!("Sprite.origem.{k} precisa estar entre 0 e 1"),
+                        ));
+                    }
+                }
+            }
+            for k in ["flip_x", "flip_y"] {
+                if m.get(k).is_some_and(|v| !v.is_boolean()) {
+                    return Err(e(
+                        Codigo::SpriteInvalido,
+                        &format!("Sprite.{k} precisa ser verdadeiro/falso"),
+                    ));
+                }
+            }
+        }
+    }
+
     if let Some(a) = comp.get("Attr") {
         let Value::Object(m) = a else {
             return Err(e(Codigo::AttrInvalido, "Attr precisa ser um objeto"));
