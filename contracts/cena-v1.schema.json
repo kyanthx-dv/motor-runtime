@@ -53,6 +53,20 @@
             "girar": { "type": "boolean" }
           }
         },
+        "Sprite": {
+          "type": "object",
+          "required": ["arquivo"],
+          "properties": {
+            "arquivo": { "type": "string", "minLength": 1 },
+            "origem": {
+              "type": "object", "required": ["x", "y"],
+              "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "additionalProperties": true
+            },
+            "flip_x": { "type": "boolean" }, "flip_y": { "type": "boolean" }
+          },
+          "additionalProperties": true
+        },
         "Modelo": { "type": ["object", "array"] }
       },
       "additionalProperties": true

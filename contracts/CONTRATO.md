@@ -121,3 +121,16 @@ Cadência por passo (padrão para scripts, igual ao JS): `preparar_quadro(delta)
 - O prazo é por tempo real, portanto não é determinístico: replays gravam os comandos, não reexecutam o script. Contagem de instruções (fuel) fica reservada para o interpretador/bytecode dentro do núcleo, onde dá para contar de forma nativa e determinística; instrumentar módulos wasm é uma opção futura, não uma premissa.
 - Limites de três níveis (script por passo, passo, quadro visual), de memória, de eventos recebidos, de bytes lidos das colunas, de comandos e de tamanho da saída continuam como no desenho; os de tempo ficam no hospedeiro, os de comandos e saída já valem em `aplicar_comandos`.
 - O protótipo do Worker com prazo está em `examples/convidado/` (Node `worker_threads`; no navegador é o mesmo desenho com `Worker`) e roda no CI. O custo das mensagens por passo ainda será medido no Redmi.
+
+
+## Sprite v1 (aprovado)
+
+O componente `Sprite` descreve uma imagem real e é opcional. `arquivo` é obrigatório no descritor v1 e aponta para um caminho relativo dentro de `assets/`. O caminho recusa absoluto, `..`, `\`, `:`, NUL e qualquer forma equivalente de sair da raiz; a resolução é exata e diferencia maiúsculas de minúsculas.
+
+O ponto `Sprite.origem.x/y` é a origem do desenho, normalizado entre 0 e 1, com padrão `(0.5, 0.5)`. `Transform.escala` é uniforme, padrão `1`, não é herdada e não altera `Pai.dx/dy`; rotação continua em `Transform.rot`. `flip_x` e `flip_y` são booleanos opcionais, ambos falsos por padrão.
+
+O primeiro player aceita PNG RGB ou RGBA de 8 bits por canal, até 4096×4096 e até 16 MiB por arquivo. O core lê somente a assinatura e o IHDR para validar dimensões/formato; a decodificação de pixels e a textura pertencem ao player. O player carrega cada asset uma vez, compartilha texturas por caminho exato e não acessa arquivos no laço por quadro.
+
+A ordem das entidades no array continua sendo a ordem de desenho. `Retangulo` continua funcionando sem `Sprite`; se ambos existirem, o player usa `Sprite`. Um player sem suporte a `Sprite` deve falhar explicitamente, identificando entidade e asset, e não ignorar silenciosamente o componente.
+
+O core preserva componentes abertos legados do motor JS. A validação estrita do descritor e a falha por ausência de asset são obrigatórias no carregador de pacote do player.

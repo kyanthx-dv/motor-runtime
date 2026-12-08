@@ -18,6 +18,7 @@ mod listas;
 mod passo;
 pub mod quadro;
 pub mod serializador;
+pub mod sprite;
 mod tempo;
 mod tiles;
 mod validar;
