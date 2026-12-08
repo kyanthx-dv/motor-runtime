@@ -9,9 +9,24 @@
 use crate::render::Cor;
 use runtime_core::{serializador, Cena};
 use serde_json::Value;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub const ARQUIVO_CENA: &str = "cena.json";
+
+pub type AssetBytes = Arc<Vec<u8>>;
+
+#[derive(Debug, Default, Clone)]
+pub struct AssetCache {
+    pub png: BTreeMap<String, (runtime_core::sprite::PngInfo, AssetBytes)>,
+}
+
+impl AssetCache {
+    pub fn obter(&self, caminho: &str) -> Option<&(runtime_core::sprite::PngInfo, AssetBytes)> {
+        self.png.get(caminho)
+    }
+}
 const LADO_PADRAO: u32 = 6;
 const LADO_MAX: u32 = 1000;
 const COR_PADRAO: Cor = Cor(200, 200, 200);
@@ -65,6 +80,7 @@ pub const DT_PASSO: f64 = DT_FIXO + 1e-9;
 pub struct Pacote {
     pub cena: Cena,
     pub visuais: Vec<Visual>,
+    pub assets: AssetCache,
 }
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
@@ -85,7 +101,11 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
             .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id} sumiu durante o carregamento"))?;
         visuais.push(visual_de(id, ent.componente("Retangulo"))?);
     }
-    Ok(Pacote { cena, visuais })
+    Ok(Pacote {
+        cena,
+        visuais,
+        assets: AssetCache::default(),
+    })
 }
 
 /// Lê `<pasta>/cena.json` do disco (computador).
@@ -93,7 +113,65 @@ pub fn carregar_pasta(pasta: &Path) -> Result<Pacote, String> {
     let caminho = pasta.join(ARQUIVO_CENA);
     let texto = std::fs::read_to_string(&caminho)
         .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
-    carregar_texto(&texto)
+    let mut pacote = carregar_texto(&texto)?;
+    pacote.assets = carregar_assets(pasta, &pacote.cena)?;
+    Ok(pacote)
+}
+
+/// Carrega todos os Sprite v1 antes do primeiro quadro. A chave é o caminho JSON
+/// exato; não há normalização que permita trocar maiúsculas ou atravessar assets/.
+pub fn carregar_assets(pasta: &Path, cena: &Cena) -> Result<AssetCache, String> {
+    let mut cache = AssetCache::default();
+    for id in cena.ids() {
+        let Some(ent) = cena.get(id) else { continue };
+        let Some(sprite) = ent.componente("Sprite") else {
+            continue;
+        };
+        let Some(m) = sprite.as_object() else {
+            return Err(format!(
+                "cena.json: entidade {id}: Sprite não é um descritor v1"
+            ));
+        };
+        let Some(caminho) = m.get("arquivo").and_then(Value::as_str) else {
+            return Err(format!("cena.json: entidade {id}: Sprite.arquivo ausente"));
+        };
+        runtime_core::sprite::validar_caminho(caminho)
+            .map_err(|e| format!("cena.json: entidade {id}: {e}"))?;
+        if cache.png.contains_key(caminho) {
+            continue;
+        }
+        let real = resolver_exato(&pasta.join("assets"), caminho)
+            .map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
+        let info = runtime_core::sprite::inspecionar_png(&real)
+            .map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
+        let bytes = std::fs::read(&real)
+            .map_err(|e| format!("não foi possível ler asset {caminho}: {e}"))?;
+        cache
+            .png
+            .insert(caminho.to_string(), (info, Arc::new(bytes)));
+    }
+    Ok(cache)
+}
+
+fn resolver_exato(raiz: &Path, caminho: &str) -> Result<PathBuf, String> {
+    let mut atual = raiz.to_path_buf();
+    for parte in caminho.split('/') {
+        let mut encontrado = None;
+        let entradas = std::fs::read_dir(&atual)
+            .map_err(|e| format!("não foi possível acessar assets: {e}"))?;
+        for entrada in entradas {
+            let entrada = entrada.map_err(|e| e.to_string())?;
+            if entrada.file_name().to_str() == Some(parte) {
+                encontrado = Some(entrada.path());
+                break;
+            }
+        }
+        atual = encontrado.ok_or_else(|| format!("asset não encontrado: assets/{caminho}"))?;
+    }
+    if !atual.is_file() {
+        return Err("asset não é um arquivo regular".into());
+    }
+    Ok(atual)
 }
 
 fn visual_de(id: u64, comp: Option<Value>) -> Result<Visual, String> {
@@ -209,6 +287,7 @@ mod testes {
         let p = carregar_pasta(&pasta_jogo()).unwrap();
         assert_eq!(p.cena.len(), 12);
         assert_eq!(p.visuais.len(), 12); // todas as 12 têm Transform
+        assert!(p.assets.png.is_empty());
         assert_eq!(p.cena.find("heroi").map(|e| e.id), Some(11));
         assert_eq!(p.cena.find("espada").map(|e| e.id), Some(12));
         assert_eq!(
@@ -292,6 +371,37 @@ mod testes {
         assert_eq!(p.cena.len(), 2);
         assert_eq!(p.visuais.len(), 1);
         assert_eq!(p.visuais[0].w, 6);
+    }
+
+    #[test]
+    fn sprite_carrega_uma_vez_e_respeita_maiusculas() {
+        let d = std::env::temp_dir().join(format!("sprite_cache_{}", std::process::id()));
+        std::fs::create_dir_all(d.join("assets/personagens")).unwrap();
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&2u32.to_be_bytes());
+        png.extend_from_slice(&3u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png.extend_from_slice(&[0; 4]);
+        std::fs::write(d.join("assets/personagens/Heroi.PNG"), png).unwrap();
+        std::fs::write(
+            d.join(ARQUIVO_CENA),
+            r#"{"formato":1,"entidades":[
+            {"id":1,"Transform":{"x":1,"y":2},"Sprite":{"arquivo":"personagens/Heroi.PNG"}},
+            {"id":2,"Transform":{"x":3,"y":4},"Sprite":{"arquivo":"personagens/Heroi.PNG"}}
+        ]}"#,
+        )
+        .unwrap();
+        let p = carregar_pasta(&d).unwrap();
+        assert_eq!(p.assets.png.len(), 1);
+        assert_eq!(p.assets.png["personagens/Heroi.PNG"].0.largura, 2);
+        let mut ruim = std::fs::read_to_string(d.join(ARQUIVO_CENA)).unwrap();
+        ruim = ruim.replace("Heroi.PNG", "heroi.PNG");
+        std::fs::write(d.join(ARQUIVO_CENA), ruim).unwrap();
+        let e = carregar_pasta(&d).unwrap_err();
+        assert!(e.contains("asset não encontrado"), "{e}");
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
