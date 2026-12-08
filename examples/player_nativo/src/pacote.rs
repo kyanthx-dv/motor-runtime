@@ -399,7 +399,10 @@ mod testes {
         let mut ruim = std::fs::read_to_string(d.join(ARQUIVO_CENA)).unwrap();
         ruim = ruim.replace("Heroi.PNG", "heroi.PNG");
         std::fs::write(d.join(ARQUIVO_CENA), ruim).unwrap();
-        let e = carregar_pasta(&d).unwrap_err();
+        let e = match carregar_pasta(&d) {
+            Ok(_) => panic!("o caminho com maiúsculas diferentes devia falhar"),
+            Err(e) => e,
+        };
         assert!(e.contains("asset não encontrado"), "{e}");
         std::fs::remove_dir_all(d).unwrap();
     }
