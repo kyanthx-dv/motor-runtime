@@ -153,8 +153,8 @@ where
         if cache.png.contains_key(caminho) {
             continue;
         }
-        let bytes = ler(caminho)
-            .map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
+        let bytes =
+            ler(caminho).map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
         let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
             .map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
         cache
