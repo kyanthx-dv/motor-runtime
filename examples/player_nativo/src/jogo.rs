@@ -94,6 +94,18 @@ fn ler_cena(origem: &str) -> Result<String, String> {
     }
 }
 
+#[cfg(target_os = "android")]
+fn ler_asset(origem: &str, rel: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let caminho = format!("{origem}/assets/{rel}");
+    let mut f = sdl2::rwops::RWops::from_file(&caminho, "rb")
+        .map_err(|e| format!("não foi possível abrir {caminho} dentro do APK: {e}"))?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes)
+        .map_err(|e| format!("não foi possível ler {caminho} dentro do APK: {e}"))?;
+    Ok(bytes)
+}
+
 /// Roda o player. Qualquer erro vira mensagem legível: no console (stderr) e, no Android, numa caixa de mensagem.
 pub fn executar(op: Opcoes) -> Result<(), String> {
     let r = executar_interno(&op);
@@ -135,7 +147,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
     let (mut cena, visuais) = match &op.pacote {
         Some(origem) => {
-            let pk = pacote::carregar_texto(&ler_cena(origem)?)?;
+            #[cfg(target_os = "android")]
+            let pk = {
+                let texto = ler_cena(origem)?;
+                pacote::carregar_texto_com_assets(&texto, |rel| ler_asset(origem, rel))?
+            };
+            #[cfg(not(target_os = "android"))]
+            let pk = pacote::carregar_pasta(std::path::Path::new(origem))?;
             println!(
                 "player: pacote \"{origem}\": {} entidades, {} desenháveis",
                 pk.cena.len(),

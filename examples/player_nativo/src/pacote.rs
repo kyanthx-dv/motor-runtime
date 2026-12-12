@@ -113,14 +113,27 @@ pub fn carregar_pasta(pasta: &Path) -> Result<Pacote, String> {
     let caminho = pasta.join(ARQUIVO_CENA);
     let texto = std::fs::read_to_string(&caminho)
         .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
-    let mut pacote = carregar_texto(&texto)?;
-    pacote.assets = carregar_assets(pasta, &pacote.cena)?;
-    Ok(pacote)
+    carregar_texto_com_assets(&texto, |rel| {
+        let real = resolver_exato(&pasta.join("assets"), rel)?;
+        std::fs::read(&real).map_err(|e| format!("não foi possível ler asset {rel}: {e}"))
+    })
 }
 
 /// Carrega todos os Sprite v1 antes do primeiro quadro. A chave é o caminho JSON
 /// exato; não há normalização que permita trocar maiúsculas ou atravessar assets/.
-pub fn carregar_assets(pasta: &Path, cena: &Cena) -> Result<AssetCache, String> {
+pub fn carregar_texto_com_assets<F>(texto: &str, mut ler: F) -> Result<Pacote, String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+{
+    let mut pacote = carregar_texto(texto)?;
+    pacote.assets = carregar_assets(&pacote.cena, |caminho| ler(caminho))?;
+    Ok(pacote)
+}
+
+fn carregar_assets<F>(cena: &Cena, mut ler: F) -> Result<AssetCache, String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+{
     let mut cache = AssetCache::default();
     for id in cena.ids() {
         let Some(ent) = cena.get(id) else { continue };
@@ -140,12 +153,10 @@ pub fn carregar_assets(pasta: &Path, cena: &Cena) -> Result<AssetCache, String> 
         if cache.png.contains_key(caminho) {
             continue;
         }
-        let real = resolver_exato(&pasta.join("assets"), caminho)
+        let bytes = ler(caminho)
             .map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
-        let info = runtime_core::sprite::inspecionar_png(&real)
+        let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
             .map_err(|e| format!("cena.json: entidade {id} ({caminho}): {e}"))?;
-        let bytes = std::fs::read(&real)
-            .map_err(|e| format!("não foi possível ler asset {caminho}: {e}"))?;
         cache
             .png
             .insert(caminho.to_string(), (info, Arc::new(bytes)));
@@ -162,6 +173,12 @@ fn resolver_exato(raiz: &Path, caminho: &str) -> Result<PathBuf, String> {
         for entrada in entradas {
             let entrada = entrada.map_err(|e| e.to_string())?;
             if entrada.file_name().to_str() == Some(parte) {
+                let tipo = entrada
+                    .file_type()
+                    .map_err(|e| format!("não foi possível ler asset: {e}"))?;
+                if tipo.is_symlink() {
+                    return Err(format!("asset passa por link simbólico: assets/{caminho}"));
+                }
                 encontrado = Some(entrada.path());
                 break;
             }

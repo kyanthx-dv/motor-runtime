@@ -53,12 +53,18 @@ pub fn inspecionar_png(path: &Path) -> Result<PngInfo, String> {
     if meta.len() > PNG_MAX_BYTES {
         return Err(format!("PNG excede o limite de {} bytes", PNG_MAX_BYTES));
     }
-    let mut f =
-        std::fs::File::open(path).map_err(|e| format!("não foi possível abrir PNG: {e}"))?;
-    let mut h = [0u8; 33];
-    use std::io::Read;
-    f.read_exact(&mut h)
-        .map_err(|_| "PNG não contém um IHDR completo".to_string())?;
+    let bytes = std::fs::read(path).map_err(|e| format!("não foi possível abrir PNG: {e}"))?;
+    inspecionar_png_bytes(&bytes)
+}
+
+/// Lê os mesmos metadados quando o asset veio de uma fonte sem caminho de arquivo, como um APK.
+pub fn inspecionar_png_bytes(bytes: &[u8]) -> Result<PngInfo, String> {
+    if bytes.len() as u64 > PNG_MAX_BYTES {
+        return Err(format!("PNG excede o limite de {} bytes", PNG_MAX_BYTES));
+    }
+    let h = bytes
+        .get(..33)
+        .ok_or_else(|| "PNG não contém um IHDR completo".to_string())?;
     const SIG: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
     if h[..8] != SIG
         || u32::from_be_bytes(h[8..12].try_into().unwrap()) != 13
