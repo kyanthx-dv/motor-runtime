@@ -1,9 +1,13 @@
 //! Única implementação de `Renderer` hoje: SDL2 (canvas acelerado com vsync; software sem tela ou se pedido).
-use crate::render::{ConfigJanela, Cor, Renderer, Ret, RetF};
+use crate::render::{ConfigJanela, Cor, Renderer, Ret, RetF, SpriteHandle};
+use png::ColorType;
 use sdl2::pixels::Color;
 use sdl2::rect::{FRect, Rect};
-use sdl2::render::WindowCanvas;
+use sdl2::render::{Texture, TextureCreator, WindowCanvas};
+use sdl2::video::WindowContext;
 use sdl2::VideoSubsystem;
+use std::collections::HashMap;
+use std::io::Cursor;
 
 pub struct RendererSdl {
     canvas: WindowCanvas,
@@ -12,6 +16,9 @@ pub struct RendererSdl {
     descricao: String,
     rects: Vec<Rect>,
     frects: Vec<FRect>,
+    texture_creator: &'static TextureCreator<WindowContext>,
+    textures: HashMap<u32, Texture<'static>>,
+    proximo_sprite: u32,
 }
 
 impl RendererSdl {
@@ -45,6 +52,9 @@ impl RendererSdl {
             info.name,
             vsync
         );
+        // O TextureCreator só contém o contexto SDL. Ele vive até ao fim do processo, como as texturas cacheadas.
+        let texture_creator: &'static TextureCreator<WindowContext> =
+            Box::leak(Box::new(canvas.texture_creator()));
         Ok(Self {
             canvas,
             logico: (cfg.largura, cfg.altura),
@@ -52,6 +62,9 @@ impl RendererSdl {
             descricao,
             rects: Vec::new(),
             frects: Vec::new(),
+            texture_creator,
+            textures: HashMap::new(),
+            proximo_sprite: 0,
         })
     }
 }
@@ -91,6 +104,72 @@ impl Renderer for RendererSdl {
         self.frects
             .extend(rects.iter().map(|r| FRect::new(r.x, r.y, r.w, r.h)));
         self.canvas.fill_frects(&self.frects)
+    }
+
+    fn carregar_sprite(&mut self, bytes: &[u8]) -> Result<SpriteHandle, String> {
+        let decoder = png::Decoder::new(Cursor::new(bytes));
+        let mut reader = decoder
+            .read_info()
+            .map_err(|e| format!("não foi possível decodificar Sprite: {e}"))?;
+        let tamanho = reader.output_buffer_size();
+        let mut bruto = vec![0u8; tamanho];
+        let info = reader
+            .next_frame(&mut bruto)
+            .map_err(|e| format!("não foi possível ler pixels do Sprite: {e}"))?;
+        let rgba = match info.color_type {
+            ColorType::Rgba => bruto[..info.buffer_size()].to_vec(),
+            ColorType::Rgb => bruto[..info.buffer_size()]
+                .chunks_exact(3)
+                .flat_map(|p| [p[0], p[1], p[2], 255])
+                .collect(),
+            _ => return Err("Sprite precisa ser PNG RGB ou RGBA".into()),
+        };
+        let mut textura = self
+            .texture_creator
+            .create_texture_streaming(
+                sdl2::pixels::PixelFormatEnum::RGBA8888,
+                info.width,
+                info.height,
+            )
+            .map_err(|e| format!("não foi possível criar textura do Sprite: {e}"))?;
+        textura
+            .update(None, &rgba, info.width as usize * 4)
+            .map_err(|e| format!("não foi possível enviar pixels do Sprite: {e}"))?;
+        let handle = SpriteHandle(self.proximo_sprite);
+        self.proximo_sprite = self.proximo_sprite.wrapping_add(1);
+        self.textures.insert(handle.0, textura);
+        Ok(handle)
+    }
+
+    fn desenhar_sprite(
+        &mut self,
+        handle: SpriteHandle,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        let textura = self
+            .textures
+            .get(&handle.0)
+            .ok_or_else(|| format!("handle de Sprite inexistente: {}", handle.0))?;
+        let rect = Rect::new(
+            destino.x.round() as i32,
+            destino.y.round() as i32,
+            destino.w.max(1.0).round() as u32,
+            destino.h.max(1.0).round() as u32,
+        );
+        self.canvas
+            .copy_ex(
+                textura,
+                None,
+                rect,
+                rotacao.to_degrees(),
+                None,
+                flip_x,
+                flip_y,
+            )
+            .map_err(|e| format!("não foi possível desenhar Sprite: {e}"))
     }
 
     fn desenhar_janela(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {

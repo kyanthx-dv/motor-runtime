@@ -38,6 +38,17 @@ pub struct Visual {
     pub cor: Cor,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteVisual {
+    pub arquivo: String,
+    pub origem_x: f32,
+    pub origem_y: f32,
+    pub flip_x: bool,
+    pub flip_y: bool,
+    pub escala: f32,
+    pub rotacao: f64,
+}
+
 /// Retângulo de desenho `(x, y, w, h)` de uma entidade, em pixels lógicos: a posição do runtime é o CENTRO do
 /// retângulo, então o canto superior esquerdo fica meia largura/altura para trás. É a única regra de conversão:
 /// o player e o `--despejar` usam esta função, e o editor segue a mesma convenção.
@@ -80,6 +91,7 @@ pub const DT_PASSO: f64 = DT_FIXO + 1e-9;
 pub struct Pacote {
     pub cena: Cena,
     pub visuais: Vec<Visual>,
+    pub sprites: Vec<Option<SpriteVisual>>,
     pub assets: AssetCache,
 }
 
@@ -95,17 +107,66 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     let mut visuais = Vec::with_capacity(cena.len());
+    let mut sprites = Vec::with_capacity(cena.len());
     for (id, _, _) in cena.posicoes() {
         let ent = cena
             .get(id)
             .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id} sumiu durante o carregamento"))?;
         visuais.push(visual_de(id, ent.componente("Retangulo"))?);
+        sprites.push(sprite_visual_de(id, ent)?);
     }
     Ok(Pacote {
         cena,
         visuais,
+        sprites,
         assets: AssetCache::default(),
     })
+}
+
+fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<SpriteVisual>, String> {
+    let Some(comp) = ent.componente("Sprite") else {
+        return Ok(None);
+    };
+    let Some(m) = comp.as_object() else {
+        return Err(format!(
+            "{ARQUIVO_CENA}: entidade {id}: Sprite não é um descritor v1"
+        ));
+    };
+    let arquivo = m
+        .get("arquivo")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id}: Sprite.arquivo ausente"))?;
+    let origem = m.get("origem").and_then(Value::as_object);
+    let numero = |obj: Option<&serde_json::Map<String, Value>>, chave: &str, padrao: f64| {
+        obj.and_then(|o| o.get(chave))
+            .and_then(Value::as_f64)
+            .unwrap_or(padrao)
+    };
+    let ox = numero(origem, "x", 0.5);
+    let oy = numero(origem, "y", 0.5);
+    if !(0.0..=1.0).contains(&ox) || !(0.0..=1.0).contains(&oy) {
+        return Err(format!(
+            "{ARQUIVO_CENA}: entidade {id}: Sprite.origem fora de 0..1"
+        ));
+    }
+    let transform_value = ent.componente("Transform");
+    let transform = transform_value.as_ref().and_then(Value::as_object);
+    let escala = numero(transform, "escala", 1.0);
+    let rotacao = numero(transform, "rot", 0.0);
+    if !escala.is_finite() || escala <= 0.0 || !rotacao.is_finite() {
+        return Err(format!(
+            "{ARQUIVO_CENA}: entidade {id}: Transform.escala ou rot inválida"
+        ));
+    }
+    Ok(Some(SpriteVisual {
+        arquivo: arquivo.to_string(),
+        origem_x: ox as f32,
+        origem_y: oy as f32,
+        flip_x: m.get("flip_x").and_then(Value::as_bool).unwrap_or(false),
+        flip_y: m.get("flip_y").and_then(Value::as_bool).unwrap_or(false),
+        escala: escala as f32,
+        rotacao,
+    }))
 }
 
 /// Lê `<pasta>/cena.json` do disco (computador).
@@ -422,6 +483,44 @@ mod testes {
         };
         assert!(e.contains("asset não encontrado"), "{e}");
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn sprite_visual_preserva_origem_flip_escala_e_cache() {
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&4u32.to_be_bytes());
+        png.extend_from_slice(&6u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png.extend_from_slice(&[0; 4]);
+        let texto = r#"{"formato":1,"entidades":[
+            {"id":1,"Transform":{"x":10,"y":20,"escala":2,"rot":0.25},
+             "Sprite":{"arquivo":"Heroi.PNG","origem":{"x":0,"y":1},"flip_x":true,"flip_y":false}},
+            {"id":2,"Transform":{"x":30,"y":40},"Sprite":{"arquivo":"Heroi.PNG"}}
+        ]}"#;
+        let mut leituras = 0;
+        let p = carregar_texto_com_assets(texto, |rel| {
+            leituras += 1;
+            assert_eq!(rel, "Heroi.PNG");
+            Ok(png.clone())
+        })
+        .unwrap();
+        assert_eq!(leituras, 1);
+        assert_eq!(p.assets.png["Heroi.PNG"].0.largura, 4);
+        assert_eq!(p.sprites.len(), 2);
+        assert_eq!(
+            p.sprites[0],
+            Some(SpriteVisual {
+                arquivo: "Heroi.PNG".into(),
+                origem_x: 0.0,
+                origem_y: 1.0,
+                flip_x: true,
+                flip_y: false,
+                escala: 2.0,
+                rotacao: 0.25,
+            })
+        );
     }
 
     #[test]
