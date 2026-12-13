@@ -26,6 +26,22 @@ pub struct RetF {
     pub h: f32,
 }
 
+/// Handle opaco de uma textura carregada antes do primeiro quadro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpriteHandle(pub u32);
+
+#[derive(Debug, Clone, Copy)]
+pub enum ItemDesenho {
+    Cor(Cor, RetF),
+    Sprite {
+        handle: SpriteHandle,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    },
+}
+
 /// Pedido de janela (a implementação decide como criá-la).
 #[derive(Debug, Clone)]
 pub struct ConfigJanela {
@@ -50,6 +66,23 @@ pub trait Renderer {
     fn desenhar(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String>;
     /// Igual a `desenhar`, com retângulos de posição fracionária (entidades do jogo).
     fn desenhar_f(&mut self, cor: Cor, rects: &[RetF]) -> Result<(), String>;
+    /// Decodifica e guarda uma textura. O chamador deve fazê-lo fora do laço por quadro.
+    fn carregar_sprite(&mut self, png: &[u8]) -> Result<SpriteHandle, String> {
+        let _ = png;
+        Err("este renderer não suporta Sprite".into())
+    }
+    /// Desenha uma textura já carregada, sem acessar o pacote ou o disco.
+    fn desenhar_sprite(
+        &mut self,
+        handle: SpriteHandle,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        let _ = (handle, destino, rotacao, flip_x, flip_y);
+        Err("este renderer não suporta Sprite".into())
+    }
     /// Preenche retângulos em pixels da JANELA (ignora a tela lógica): é o que deixa o HUD nítido e pequeno em
     /// qualquer tamanho de janela. Sem janela de verdade (renderer falso), cai no `desenhar`.
     fn desenhar_janela(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String> {
@@ -195,6 +228,35 @@ impl Desenhista {
         }
         if let Some(c) = atual {
             r.desenhar_f(c, &self.sequencia)?;
+        }
+        self.hud(r, linhas, aviso)?;
+        r.apresentar();
+        Ok(())
+    }
+
+    pub fn quadro_misto<I>(
+        &mut self,
+        r: &mut dyn Renderer,
+        itens: I,
+        linhas: &[String],
+        aviso: bool,
+        tela: (u32, u32),
+    ) -> Result<(), String>
+    where
+        I: Iterator<Item = ItemDesenho>,
+    {
+        self.fundo(r, tela)?;
+        for item in itens {
+            match item {
+                ItemDesenho::Cor(cor, rect) => r.desenhar_f(cor, &[rect])?,
+                ItemDesenho::Sprite {
+                    handle,
+                    destino,
+                    rotacao,
+                    flip_x,
+                    flip_y,
+                } => r.desenhar_sprite(handle, destino, rotacao, flip_x, flip_y)?,
+            }
         }
         self.hud(r, linhas, aviso)?;
         r.apresentar();

@@ -2,7 +2,7 @@
 use crate::interpolacao::Anterior;
 use crate::pacote;
 use crate::relogio::Relogio;
-use crate::render::{ConfigJanela, Desenhista, Renderer, RetF};
+use crate::render::{ConfigJanela, Desenhista, ItemDesenho, Renderer, RetF, SpriteHandle};
 use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
 use sdl2::event::{Event, WindowEvent};
@@ -15,6 +15,19 @@ const MAX_PASSOS: u32 = 4;
 const MAX_REAL: f64 = 0.25;
 const CARGAS: [u32; 3] = [1000, 5000, 10000];
 const REINICIO_S: f64 = 45.0;
+
+#[derive(Clone, Copy)]
+struct SpritePronto {
+    handle: SpriteHandle,
+    largura: f32,
+    altura: f32,
+    origem_x: f32,
+    origem_y: f32,
+    escala: f32,
+    rotacao: f64,
+    flip_x: bool,
+    flip_y: bool,
+}
 
 #[derive(Debug, Clone)]
 pub struct Opcoes {
@@ -74,24 +87,16 @@ fn criar_cena(n: u32) -> Result<Cena, String> {
 }
 
 /// Lê o texto do `cena.json`. Android: de dentro do APK (SDL lê os assets); computador: da pasta indicada.
+#[cfg(target_os = "android")]
 fn ler_cena(origem: &str) -> Result<String, String> {
-    #[cfg(target_os = "android")]
-    {
-        use std::io::Read;
-        let caminho = format!("{origem}/{}", pacote::ARQUIVO_CENA);
-        let mut f = sdl2::rwops::RWops::from_file(&caminho, "rb")
-            .map_err(|e| format!("não foi possível abrir {caminho} dentro do APK: {e}"))?;
-        let mut t = String::new();
-        f.read_to_string(&mut t)
-            .map_err(|e| format!("não foi possível ler {caminho} dentro do APK: {e}"))?;
-        Ok(t)
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let caminho = std::path::Path::new(origem).join(pacote::ARQUIVO_CENA);
-        std::fs::read_to_string(&caminho)
-            .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))
-    }
+    use std::io::Read;
+    let caminho = format!("{origem}/{}", pacote::ARQUIVO_CENA);
+    let mut f = sdl2::rwops::RWops::from_file(&caminho, "rb")
+        .map_err(|e| format!("não foi possível abrir {caminho} dentro do APK: {e}"))?;
+    let mut t = String::new();
+    f.read_to_string(&mut t)
+        .map_err(|e| format!("não foi possível ler {caminho} dentro do APK: {e}"))?;
+    Ok(t)
 }
 
 #[cfg(target_os = "android")]
@@ -145,7 +150,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
-    let (mut cena, visuais) = match &op.pacote {
+    let (mut cena, visuais, sprites, assets) = match &op.pacote {
         Some(origem) => {
             #[cfg(target_os = "android")]
             let pk = {
@@ -159,10 +164,42 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 pk.cena.len(),
                 pk.visuais.len()
             );
-            (pk.cena, pk.visuais)
+            (pk.cena, pk.visuais, pk.sprites, pk.assets)
         }
-        None => (criar_cena(carga)?, Vec::new()),
+        None => (
+            criar_cena(carga)?,
+            Vec::new(),
+            Vec::new(),
+            pacote::AssetCache::default(),
+        ),
     };
+    let sprites_prontos: Vec<Option<SpritePronto>> = sprites
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let Some(s) = s else { return Ok(None) };
+            let (info, bytes) = assets.obter(&s.arquivo).ok_or_else(|| {
+                format!(
+                    "cena.json: entidade na posição {i}: asset ausente {}",
+                    s.arquivo
+                )
+            })?;
+            let handle = render
+                .carregar_sprite(bytes)
+                .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?;
+            Ok(Some(SpritePronto {
+                handle,
+                largura: info.largura as f32,
+                altura: info.altura as f32,
+                origem_x: s.origem_x,
+                origem_y: s.origem_y,
+                escala: s.escala,
+                rotacao: s.rotacao,
+                flip_x: s.flip_x,
+                flip_y: s.flip_y,
+            }))
+        })
+        .collect::<Result<_, String>>()?;
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
@@ -298,16 +335,34 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let alfa = relogio.fracao();
         let tela = (TELA.0 as u32, TELA.1 as u32);
         if modo_pacote {
-            let itens =
-                cena.posicoes()
-                    .zip(visuais.iter())
-                    .enumerate()
-                    .map(|(i, ((_, x, y), v))| {
-                        let (x, y) = anterior.posicao(i, (x, y), alfa);
+            let itens = cena
+                .posicoes()
+                .zip(visuais.iter())
+                .zip(sprites_prontos.iter())
+                .enumerate()
+                .map(|(i, (((_, x, y), v), sprite))| {
+                    let (x, y) = anterior.posicao(i, (x, y), alfa);
+                    if let Some(s) = sprite {
+                        let w = s.largura * s.escala;
+                        let h = s.altura * s.escala;
+                        ItemDesenho::Sprite {
+                            handle: s.handle,
+                            destino: RetF {
+                                x: x as f32 - s.origem_x * w,
+                                y: y as f32 - s.origem_y * h,
+                                w,
+                                h,
+                            },
+                            rotacao: s.rotacao,
+                            flip_x: s.flip_x,
+                            flip_y: s.flip_y,
+                        }
+                    } else {
                         let (rx, ry, w, h) = pacote::retangulo(x, y, v);
-                        (v.cor, RetF { x: rx, y: ry, w, h })
-                    });
-            desenhista.quadro_coloridos(&mut render, itens, &linhas, aviso, tela)?;
+                        ItemDesenho::Cor(v.cor, RetF { x: rx, y: ry, w, h })
+                    }
+                });
+            desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela)?;
         } else {
             desenhista.quadro(
                 &mut render,
