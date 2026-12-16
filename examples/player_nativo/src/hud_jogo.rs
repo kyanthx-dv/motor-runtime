@@ -1,0 +1,324 @@
+//! HUD de jogo (`estado.hud` do `cena.json`): textos em coordenadas de tela (não seguem a câmera), desenhados
+//! depois do mundo. Sem SDL: a leitura, a validação e a conversão em retângulos são testáveis sozinhas.
+//!
+//! Contrato v1: `[{ "id", "tipo":"texto", "texto":"Pontos: {pontos}", "x", "y", "escala":1..8, "cor":[r,g,b],
+//! "visivel":true }]`. Só marcadores simples `{variavel}` (nome com letras, dígitos e `_`) lidos de `estado.vars`;
+//! sem expressões e sem escape de chaves. Variável ausente aparece como `?`.
+use crate::fonte;
+use crate::render::{Cor, RetF};
+use serde_json::Value;
+use std::collections::HashSet;
+
+pub const MAX_TEXTO: usize = 200;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Parte {
+    Fixo(String),
+    Var(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ElementoHud {
+    pub id: String,
+    partes: Vec<Parte>,
+    pub x: f32,
+    pub y: f32,
+    pub escala: i32,
+    pub cor: Cor,
+    pub visivel: bool,
+}
+
+/// Texto pronto para desenhar: cor e retângulos em pixels lógicos da tela.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextoPronto {
+    pub cor: Cor,
+    pub rects: Vec<RetF>,
+}
+
+fn analisar_texto(t: &str) -> Result<Vec<Parte>, String> {
+    if t.chars().count() > MAX_TEXTO {
+        return Err(format!("texto passa de {MAX_TEXTO} caracteres"));
+    }
+    let mut partes = Vec::new();
+    let mut fixo = String::new();
+    let mut it = t.chars();
+    while let Some(c) = it.next() {
+        match c {
+            '{' => {
+                let mut nome = String::new();
+                let mut fechou = false;
+                for d in it.by_ref() {
+                    if d == '}' {
+                        fechou = true;
+                        break;
+                    }
+                    nome.push(d);
+                }
+                if !fechou
+                    || nome.is_empty()
+                    || !nome.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    return Err(format!("marcador inválido em \"{t}\" (use {{variavel}})"));
+                }
+                if !fixo.is_empty() {
+                    partes.push(Parte::Fixo(std::mem::take(&mut fixo)));
+                }
+                partes.push(Parte::Var(nome));
+            }
+            '}' => return Err(format!("'}}' sem '{{' em \"{t}\"")),
+            _ => fixo.push(c),
+        }
+    }
+    if !fixo.is_empty() {
+        partes.push(Parte::Fixo(fixo));
+    }
+    Ok(partes)
+}
+
+fn numero(v: &Value, campo: &str, id: &str) -> Result<f32, String> {
+    v.as_f64()
+        .filter(|n| n.is_finite())
+        .map(|n| n as f32)
+        .ok_or_else(|| format!("hud \"{id}\": `{campo}` precisa ser número finito"))
+}
+
+/// Lê e valida `estado.hud`. Ausente = sem HUD. Qualquer erro é explícito (o player não adivinha).
+pub fn ler(estado: &Value) -> Result<Vec<ElementoHud>, String> {
+    let Some(lista) = estado.get("hud") else {
+        return Ok(Vec::new());
+    };
+    let lista = lista.as_array().ok_or("estado.hud precisa ser uma lista")?;
+    let mut ids = HashSet::new();
+    let mut saida = Vec::with_capacity(lista.len());
+    for (i, e) in lista.iter().enumerate() {
+        let id = e
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("hud[{i}]: `id` é obrigatório (texto não vazio)"))?
+            .to_string();
+        if !ids.insert(id.clone()) {
+            return Err(format!("hud: id \"{id}\" repetido"));
+        }
+        match e.get("tipo").and_then(Value::as_str) {
+            Some("texto") => {}
+            other => {
+                return Err(format!(
+                    "hud \"{id}\": tipo {:?} não suportado (só \"texto\")",
+                    other
+                ))
+            }
+        }
+        let texto = e
+            .get("texto")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("hud \"{id}\": `texto` é obrigatório"))?;
+        let partes = analisar_texto(texto).map_err(|m| format!("hud \"{id}\": {m}"))?;
+        let x = numero(e.get("x").unwrap_or(&Value::Null), "x", &id)?;
+        let y = numero(e.get("y").unwrap_or(&Value::Null), "y", &id)?;
+        let escala = match e.get("escala") {
+            None => 1,
+            Some(v) => v
+                .as_i64()
+                .filter(|n| (1..=8).contains(n))
+                .ok_or_else(|| format!("hud \"{id}\": `escala` precisa ser inteiro de 1 a 8"))?
+                as i32,
+        };
+        let cor = match e.get("cor") {
+            None => Cor(255, 255, 255),
+            Some(v) => {
+                let a = v
+                    .as_array()
+                    .filter(|a| a.len() == 3)
+                    .ok_or_else(|| format!("hud \"{id}\": `cor` precisa ser [r,g,b]"))?;
+                let c = |k: usize| {
+                    a[k].as_u64()
+                        .filter(|n| *n <= 255)
+                        .map(|n| n as u8)
+                        .ok_or_else(|| {
+                            format!("hud \"{id}\": `cor` precisa ter inteiros de 0 a 255")
+                        })
+                };
+                Cor(c(0)?, c(1)?, c(2)?)
+            }
+        };
+        let visivel = match e.get("visivel") {
+            None => true,
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| format!("hud \"{id}\": `visivel` precisa ser true/false"))?,
+        };
+        saida.push(ElementoHud {
+            id,
+            partes,
+            x,
+            y,
+            escala,
+            cor,
+            visivel,
+        });
+    }
+    Ok(saida)
+}
+
+fn formatar(v: &Value) -> String {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e15 => {
+                format!("{}", f as i64)
+            }
+            Some(f) if f.is_finite() => {
+                let s = format!("{f:.2}");
+                s.trim_end_matches('0').trim_end_matches('.').to_string()
+            }
+            _ => "?".into(),
+        },
+        Value::Bool(b) => b.to_string(),
+        Value::String(s) => s.clone(),
+        _ => "?".into(),
+    }
+}
+
+impl ElementoHud {
+    /// Texto final, com os marcadores trocados pelos valores de `estado.vars`.
+    pub fn texto(&self, estado: &Value) -> String {
+        let vars = estado.get("vars");
+        let mut s = String::new();
+        for p in &self.partes {
+            match p {
+                Parte::Fixo(t) => s.push_str(t),
+                Parte::Var(n) => {
+                    s.push_str(&vars.and_then(|v| v.get(n)).map_or("?".into(), formatar))
+                }
+            }
+        }
+        s
+    }
+}
+
+/// Monta os textos visíveis do quadro. `buf` é reaproveitado entre quadros para não alocar à toa.
+pub fn montar(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoPronto> {
+    let mut saida = Vec::new();
+    let mut tmp = Vec::new();
+    for e in elementos.iter().filter(|e| e.visivel) {
+        tmp.clear();
+        fonte::retangulos(&e.texto(estado), 0, 0, e.escala, &mut tmp);
+        saida.push(TextoPronto {
+            cor: e.cor,
+            rects: tmp
+                .iter()
+                .map(|&(x, y, w, h)| RetF {
+                    x: e.x + x as f32,
+                    y: e.y + y as f32,
+                    w: w as f32,
+                    h: h as f32,
+                })
+                .collect(),
+        });
+    }
+    saida
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use serde_json::json;
+
+    fn est(hud: Value, vars: Value) -> Value {
+        json!({ "hud": hud, "vars": vars })
+    }
+
+    #[test]
+    fn sem_hud_e_lista_vazia() {
+        assert!(ler(&json!({})).unwrap().is_empty());
+        assert!(ler(&json!({"hud": []})).unwrap().is_empty());
+    }
+
+    #[test]
+    fn le_com_padroes_e_troca_marcadores() {
+        let e = est(
+            json!([{"id":"p","tipo":"texto","texto":"Pontos: {pontos}/{max}","x":16,"y":8}]),
+            json!({"pontos": 3, "max": 10.5}),
+        );
+        let h = ler(&e).unwrap();
+        assert_eq!(h[0].escala, 1);
+        assert_eq!(h[0].cor, Cor(255, 255, 255));
+        assert!(h[0].visivel);
+        assert_eq!(h[0].texto(&e), "Pontos: 3/10.5");
+    }
+
+    #[test]
+    fn variavel_ausente_vira_interrogacao_e_formata_tipos() {
+        let e = est(
+            json!([{"id":"a","tipo":"texto","texto":"{x} {b} {s} {n}","x":0,"y":0}]),
+            json!({"b": true, "s": "oi", "n": 2.0}),
+        );
+        assert_eq!(ler(&e).unwrap()[0].texto(&e), "? true oi 2");
+    }
+
+    #[test]
+    fn rejeita_dados_invalidos() {
+        let base = |extra: Value| {
+            let mut o = json!({"id":"a","tipo":"texto","texto":"t","x":0,"y":0});
+            for (k, v) in extra.as_object().unwrap() {
+                o[k] = v.clone();
+            }
+            json!({"hud":[o]})
+        };
+        assert!(ler(&json!({"hud": 1})).is_err());
+        assert!(ler(&base(json!({"id": ""}))).is_err());
+        assert!(ler(&base(json!({"tipo": "barra"}))).is_err());
+        assert!(ler(&base(json!({"escala": 0}))).is_err());
+        assert!(ler(&base(json!({"escala": 9}))).is_err());
+        assert!(ler(&base(json!({"escala": 1.5}))).is_err());
+        assert!(ler(&base(json!({"cor": [1, 2]}))).is_err());
+        assert!(ler(&base(json!({"cor": [1, 2, 256]}))).is_err());
+        assert!(ler(&base(json!({"visivel": "sim"}))).is_err());
+        assert!(ler(&base(json!({"x": "a"}))).is_err());
+        assert!(ler(&base(json!({"texto": "a{b"}))).is_err());
+        assert!(ler(&base(json!({"texto": "a{}"}))).is_err());
+        assert!(ler(&base(json!({"texto": "a{1+1}"}))).is_err());
+        assert!(ler(&base(json!({"texto": "a}"}))).is_err());
+        assert!(ler(&base(json!({"texto": "x".repeat(201)}))).is_err());
+        assert!(ler(&base(json!({"texto": "x".repeat(200)}))).is_ok());
+    }
+
+    #[test]
+    fn rejeita_id_repetido() {
+        let o = json!({"id":"a","tipo":"texto","texto":"t","x":0,"y":0});
+        assert!(ler(&json!({"hud":[o.clone(), o]})).is_err());
+    }
+
+    #[test]
+    fn montar_posiciona_na_tela_e_pula_invisiveis() {
+        let e = est(
+            json!([
+                {"id":"a","tipo":"texto","texto":"I","x":100,"y":50,"escala":2,"cor":[1,2,3]},
+                {"id":"b","tipo":"texto","texto":"I","x":0,"y":0,"visivel":false}
+            ]),
+            json!({}),
+        );
+        let h = ler(&e).unwrap();
+        let m = montar(&h, &e);
+        assert_eq!(m.len(), 1);
+        assert_eq!(m[0].cor, Cor(1, 2, 3));
+        assert!(!m[0].rects.is_empty());
+        for r in &m[0].rects {
+            assert!(r.x >= 100.0 && r.x + r.w <= 100.0 + 14.0);
+            assert!(r.y >= 50.0 && r.y + r.h <= 50.0 + 24.0);
+        }
+    }
+
+    #[test]
+    fn camera_nao_mexe_no_hud() {
+        // O HUD não lê `estado.camera`: mesmo texto, mesma posição com ou sem câmera.
+        let mut e = est(
+            json!([{"id":"a","tipo":"texto","texto":"Ola","x":10,"y":10}]),
+            json!({}),
+        );
+        let h = ler(&e).unwrap();
+        let sem = montar(&h, &e);
+        e["camera"] = json!({"x": 999.0, "y": -50.0, "zoom": 3.0});
+        assert_eq!(sem, montar(&h, &e));
+    }
+}

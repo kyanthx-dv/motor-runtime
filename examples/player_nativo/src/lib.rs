@@ -3,6 +3,7 @@
 
 pub mod camera_vista;
 pub mod fonte;
+pub mod hud_jogo;
 pub mod interpolacao;
 pub mod pacote;
 pub mod relogio;

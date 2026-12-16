@@ -1,5 +1,6 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
 use crate::camera_vista::VistaCamera;
+use crate::hud_jogo;
 use crate::interpolacao::Anterior;
 use crate::pacote;
 use crate::relogio::Relogio;
@@ -203,6 +204,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         .collect::<Result<_, String>>()?;
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
+    // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
+    let hud_elementos = if modo_pacote {
+        hud_jogo::ler(&cena.estado)?
+    } else {
+        Vec::new()
+    };
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
     let mut sat_antes = 0u64;
@@ -365,7 +372,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
                     }
                 });
-            desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela)?;
+            let textos = hud_jogo::montar(&hud_elementos, &cena.estado);
+            desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela, &textos)?;
         } else {
             desenhista.quadro(
                 &mut render,

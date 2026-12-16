@@ -3,6 +3,7 @@
 //! Sem SDL aqui: dá para testar com um renderer falso. Hoje a única implementação é SDL2; não é uma arquitetura gráfica.
 
 use crate::fonte;
+use crate::hud_jogo::TextoPronto;
 
 /// Cor RGB de 8 bits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,6 +242,7 @@ impl Desenhista {
         linhas: &[String],
         aviso: bool,
         tela: (u32, u32),
+        hud_jogo: &[TextoPronto],
     ) -> Result<(), String>
     where
         I: Iterator<Item = ItemDesenho>,
@@ -257,6 +259,10 @@ impl Desenhista {
                     flip_y,
                 } => r.desenhar_sprite(handle, destino, rotacao, flip_x, flip_y)?,
             }
+        }
+        // HUD de jogo (coordenadas de tela, depois do mundo) e por cima o HUD de diagnóstico.
+        for t in hud_jogo.iter().filter(|t| !t.rects.is_empty()) {
+            r.desenhar_f(t.cor, &t.rects)?;
         }
         self.hud(r, linhas, aviso)?;
         r.apresentar();
