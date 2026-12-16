@@ -1,6 +1,7 @@
 //! Spike do player nativo: janela, input e desenho temporário em SDL2 sobre o `runtime-core`.
 //! O núcleo não conhece SDL2; tudo que é de janela fica aqui. Não é o renderer definitivo.
 
+pub mod camera_vista;
 pub mod fonte;
 pub mod interpolacao;
 pub mod pacote;

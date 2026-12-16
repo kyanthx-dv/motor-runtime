@@ -1,4 +1,5 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
+use crate::camera_vista::VistaCamera;
 use crate::interpolacao::Anterior;
 use crate::pacote;
 use crate::relogio::Relogio;
@@ -335,6 +336,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let alfa = relogio.fracao();
         let tela = (TELA.0 as u32, TELA.1 as u32);
         if modo_pacote {
+            // A câmera vale só para o mundo (sprites e retângulos); o HUD fica em coordenadas de tela.
+            let cam = VistaCamera::ler(&cena.estado, alfa, TELA);
             let itens = cena
                 .posicoes()
                 .zip(visuais.iter())
@@ -347,19 +350,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         let h = s.altura * s.escala;
                         ItemDesenho::Sprite {
                             handle: s.handle,
-                            destino: RetF {
+                            destino: cam.retangulo(RetF {
                                 x: x as f32 - s.origem_x * w,
                                 y: y as f32 - s.origem_y * h,
                                 w,
                                 h,
-                            },
+                            }),
                             rotacao: s.rotacao,
                             flip_x: s.flip_x,
                             flip_y: s.flip_y,
                         }
                     } else {
                         let (rx, ry, w, h) = pacote::retangulo(x, y, v);
-                        ItemDesenho::Cor(v.cor, RetF { x: rx, y: ry, w, h })
+                        ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
                     }
                 });
             desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela)?;
