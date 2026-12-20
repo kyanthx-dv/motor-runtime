@@ -63,7 +63,7 @@ fn partida_longa_nao_quebra_e_respeita_os_limites() {
         numero(&mut pk.cena, "vidas"),
     );
     assert!((0.0..=10.0).contains(&p), "pontos {p}");
-    assert!(v <= 3.0 && v >= -6.0, "vidas {v}");
+    assert!((-6.0..=3.0).contains(&v), "vidas {v}");
     assert!(pk.cena.len() <= antes);
     // câmera segue e fica dentro da arena
     let cam = &pk.cena.estado["camera"];
