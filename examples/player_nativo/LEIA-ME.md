@@ -27,7 +27,7 @@ player --jogo caminho\para\jogo
 
 ### Android
 
-A CI copia a mesma pasta `jogo/` para `assets/jogo/` dentro do APK e o player lê `jogo/cena.json` dali (SDL lê os assets do APK),
+A CI copia `jogos/recolhe-e-desvia/` (o jogo de exemplo) para `assets/jogo/` dentro do APK e o player lê `jogo/cena.json` dali (SDL lê os assets do APK),
 sem rede e sem arquivos externos. O HUD mostra `N` (entidades) e `PACOTE`; a cena manual tem 12 entidades.
 
 Toque na metade de baixo (ou Espaço) pausa; Esc ou Voltar fecha. Com pacote, a troca de carga (teclas 1/2/3, toque em cima) fica desligada.
@@ -35,3 +35,10 @@ Toque na metade de baixo (ou Espaço) pausa; Esc ou Voltar fecha. Com pacote, a 
 ## Sem pacote
 
 `player` sem `--jogo` roda a carga sintética de teste (1.000/5.000/10.000 entidades) usada na prova de desempenho.
+
+## Jogo de exemplo: Recolhe e Desvia
+
+`jogos/recolhe-e-desvia/` é a fatia vertical do Jogo v1: câmera que segue o jogador, entrada (setas/WASD ou direcional de toque na metade
+esquerda), moedas (sensores, `gatilho`), perigos que quicam (`colisao`), regras em `estado.regras` e HUD em `estado.hud`.
+O artefato `player-nativo-windows-x64` da CI traz `player.exe`, `jogo/` e `JOGAR.bat` (duplo clique). Limite conhecido da v1: as regras ainda
+não têm condição (`se`), então a partida não tem tela de fim.
