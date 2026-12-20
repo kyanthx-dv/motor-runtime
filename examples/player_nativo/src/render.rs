@@ -27,6 +27,13 @@ pub struct RetF {
     pub h: f32,
 }
 
+/// Tudo o que o HUD de jogo desenha num quadro: texto de pixels (retângulos) e letras de fonte TTF (sprites).
+#[derive(Clone, Copy)]
+pub struct HudJogo<'a> {
+    pub textos: &'a [TextoPronto],
+    pub glifos: &'a [(SpriteHandle, RetF)],
+}
+
 /// Handle opaco de uma textura carregada antes do primeiro quadro.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpriteHandle(pub u32);
@@ -242,8 +249,7 @@ impl Desenhista {
         linhas: &[String],
         aviso: bool,
         tela: (u32, u32),
-        hud_jogo: &[TextoPronto],
-        glifos: &[(SpriteHandle, RetF)],
+        hud_jogo: &HudJogo,
     ) -> Result<(), String>
     where
         I: Iterator<Item = ItemDesenho>,
@@ -262,11 +268,11 @@ impl Desenhista {
             }
         }
         // HUD de jogo (coordenadas de tela, depois do mundo) e por cima o HUD de diagnóstico.
-        for t in hud_jogo.iter().filter(|t| !t.rects.is_empty()) {
+        for t in hud_jogo.textos.iter().filter(|t| !t.rects.is_empty()) {
             r.desenhar_f(t.cor, &t.rects)?;
         }
         // Texto com fonte TTF: uma textura por letra.
-        for (h, destino) in glifos {
+        for (h, destino) in hud_jogo.glifos {
             r.desenhar_sprite(*h, *destino, 0.0, false, false)?;
         }
         self.hud(r, linhas, aviso)?;

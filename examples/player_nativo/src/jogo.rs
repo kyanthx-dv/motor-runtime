@@ -7,7 +7,7 @@ use crate::interpolacao::Anterior;
 use crate::pacote;
 use crate::regras;
 use crate::relogio::Relogio;
-use crate::render::{ConfigJanela, Desenhista, ItemDesenho, Renderer, RetF, SpriteHandle};
+use crate::render::{ConfigJanela, Desenhista, HudJogo, ItemDesenho, Renderer, RetF, SpriteHandle};
 use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
 use sdl2::audio::{AudioCallback, AudioSpecDesired};
@@ -528,7 +528,17 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             let textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
             let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, TELA)?;
-            desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela, &textos, &glifos)?;
+            desenhista.quadro_misto(
+                &mut render,
+                itens,
+                &linhas,
+                aviso,
+                tela,
+                &HudJogo {
+                    textos: &textos,
+                    glifos: &glifos,
+                },
+            )?;
         } else {
             desenhista.quadro(
                 &mut render,
