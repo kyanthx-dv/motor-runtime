@@ -38,11 +38,22 @@ pub struct HudJogo<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpriteHandle(pub u32);
 
+/// Pedaço da imagem a desenhar, em pixels da textura (folha de sprites: um quadro da animação).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Recorte {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum ItemDesenho {
     Cor(Cor, RetF),
     Sprite {
         handle: SpriteHandle,
+        /// `None` desenha a imagem inteira.
+        recorte: Option<Recorte>,
         destino: RetF,
         rotacao: f64,
         flip_x: bool,
@@ -83,12 +94,13 @@ pub trait Renderer {
     fn desenhar_sprite(
         &mut self,
         handle: SpriteHandle,
+        recorte: Option<Recorte>,
         destino: RetF,
         rotacao: f64,
         flip_x: bool,
         flip_y: bool,
     ) -> Result<(), String> {
-        let _ = (handle, destino, rotacao, flip_x, flip_y);
+        let _ = (handle, recorte, destino, rotacao, flip_x, flip_y);
         Err("este renderer não suporta Sprite".into())
     }
     /// Preenche retângulos em pixels da JANELA (ignora a tela lógica): é o que deixa o HUD nítido e pequeno em
@@ -260,11 +272,12 @@ impl Desenhista {
                 ItemDesenho::Cor(cor, rect) => r.desenhar_f(cor, &[rect])?,
                 ItemDesenho::Sprite {
                     handle,
+                    recorte,
                     destino,
                     rotacao,
                     flip_x,
                     flip_y,
-                } => r.desenhar_sprite(handle, destino, rotacao, flip_x, flip_y)?,
+                } => r.desenhar_sprite(handle, recorte, destino, rotacao, flip_x, flip_y)?,
             }
         }
         // HUD de jogo (coordenadas de tela, depois do mundo) e por cima o HUD de diagnóstico.
@@ -273,7 +286,7 @@ impl Desenhista {
         }
         // Texto com fonte TTF: uma textura por letra.
         for (h, destino) in hud_jogo.glifos {
-            r.desenhar_sprite(*h, *destino, 0.0, false, false)?;
+            r.desenhar_sprite(*h, None, *destino, 0.0, false, false)?;
         }
         self.hud(r, linhas, aviso)?;
         r.apresentar();

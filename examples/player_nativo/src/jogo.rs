@@ -1,4 +1,5 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
+use crate::animacao_sprite::{self, Folha};
 use crate::audio::{Mixer, Som};
 use crate::camera_vista::VistaCamera;
 use crate::hud_jogo;
@@ -45,6 +46,8 @@ struct SpritePronto {
     rotacao: f64,
     flip_x: bool,
     flip_y: bool,
+    /// Folha de sprites animada: `largura`/`altura` valem para UM quadro.
+    folha: Option<Folha>,
 }
 
 #[derive(Debug, Clone)]
@@ -219,10 +222,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let handle = render
                 .carregar_sprite(bytes)
                 .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?;
+            let folha = match s.quadro {
+                Some((qw, qh)) => Some(
+                    Folha::nova(info.largura, info.altura, qw, qh)
+                        .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?,
+                ),
+                None => None,
+            };
+            let (largura, altura) = match folha {
+                Some(f) => (f.quadro_w as f32, f.quadro_h as f32),
+                None => (info.largura as f32, info.altura as f32),
+            };
             Ok(Some(SpritePronto {
                 handle,
-                largura: info.largura as f32,
-                altura: info.altura as f32,
+                largura,
+                altura,
+                folha,
                 origem_x: s.origem_x,
                 origem_y: s.origem_y,
                 escala: s.escala,
@@ -500,13 +515,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 .zip(visuais.iter())
                 .zip(sprites_prontos.iter())
                 .enumerate()
-                .map(|(i, (((_, x, y), v), sprite))| {
+                .map(|(i, (((id, x, y), v), sprite))| {
                     let (x, y) = anterior.posicao(i, (x, y), alfa);
                     if let Some(s) = sprite {
                         let w = s.largura * s.escala;
                         let h = s.altura * s.escala;
+                        let recorte = s.folha.map(|f| {
+                            let (coluna, linha) = cena
+                                .get(id)
+                                .map_or((0.0, 0.0), animacao_sprite::quadro_atual);
+                            f.recorte(coluna, linha)
+                        });
                         ItemDesenho::Sprite {
                             handle: s.handle,
+                            recorte,
                             destino: cam.retangulo(RetF {
                                 x: x as f32 - s.origem_x * w,
                                 y: y as f32 - s.origem_y * h,

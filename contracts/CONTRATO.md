@@ -131,6 +131,8 @@ O ponto `Sprite.origem.x/y` é a origem do desenho, normalizado entre 0 e 1, com
 
 O primeiro player aceita PNG RGB ou RGBA de 8 bits por canal, até 4096×4096 e até 16 MiB por arquivo. O core lê somente a assinatura e o IHDR para validar dimensões/formato; a decodificação de pixels e a textura pertencem ao player. O player carrega cada asset uma vez, compartilha texturas por caminho exato e não acessa arquivos no laço por quadro.
 
+`Sprite.quadro {w, h}` (opcional, inteiros de 1 a 4096) transforma a imagem numa folha de sprites animada: `w`×`h` é o tamanho de UM quadro em pixels da imagem (sobras na borda são ignoradas) e o tamanho de desenho é o do quadro × `Transform.escala`. O quadro mostrado vem do componente `Animacao` da mesma entidade: coluna = `Animacao.quadro`, linha = `Animacao.linha` (ambos calculados por `Cena::animacao`). Sem `Animacao`, mostra o quadro `(0, 0)`. Valores fora da folha ficam presos no último quadro. Sem `quadro`, a imagem inteira é desenhada, como antes.
+
 A ordem das entidades no array continua sendo a ordem de desenho. `Retangulo` continua funcionando sem `Sprite`; se ambos existirem, o player usa `Sprite`. Um player sem suporte a `Sprite` deve falhar explicitamente, identificando entidade e asset, e não ignorar silenciosamente o componente.
 
 O core preserva componentes abertos legados do motor JS. A validação estrita do descritor e a falha por ausência de asset são obrigatórias no carregador de pacote do player.

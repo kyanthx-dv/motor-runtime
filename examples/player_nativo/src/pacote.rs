@@ -47,6 +47,8 @@ pub struct SpriteVisual {
     pub flip_y: bool,
     pub escala: f32,
     pub rotacao: f64,
+    /// Tamanho de um quadro (folha de sprites animada); `None` = a imagem inteira.
+    pub quadro: Option<(u32, u32)>,
 }
 
 /// Retângulo de desenho `(x, y, w, h)` de uma entidade, em pixels lógicos: a posição do runtime é o CENTRO do
@@ -155,6 +157,26 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
             "{ARQUIVO_CENA}: entidade {id}: Sprite.origem fora de 0..1"
         ));
     }
+    let quadro = match m.get("quadro") {
+        None => None,
+        Some(q) => {
+            let o = q.as_object().ok_or_else(|| {
+                format!("{ARQUIVO_CENA}: entidade {id}: Sprite.quadro precisa ser {{w, h}}")
+            })?;
+            let lado = |k: &str| -> Result<u32, String> {
+                o.get(k)
+                    .and_then(Value::as_u64)
+                    .filter(|v| (1..=4096).contains(v))
+                    .map(|v| v as u32)
+                    .ok_or_else(|| {
+                        format!(
+                            "{ARQUIVO_CENA}: entidade {id}: Sprite.quadro.{k} precisa ser inteiro de 1 a 4096"
+                        )
+                    })
+            };
+            Some((lado("w")?, lado("h")?))
+        }
+    };
     let transform_value = ent.componente("Transform");
     let transform = transform_value.as_ref().and_then(Value::as_object);
     let escala = numero(transform, "escala", 1.0);
@@ -172,6 +194,7 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
         flip_y: m.get("flip_y").and_then(Value::as_bool).unwrap_or(false),
         escala: escala as f32,
         rotacao,
+        quadro,
     }))
 }
 
@@ -542,6 +565,7 @@ mod testes {
                 flip_y: false,
                 escala: 2.0,
                 rotacao: 0.25,
+                quadro: None,
             })
         );
     }
@@ -555,5 +579,21 @@ mod testes {
             e.contains("cena.json") && e.contains("não foi possível ler"),
             "{e}"
         );
+    }
+
+    #[test]
+    fn sprite_quadro_invalido_e_recusado() {
+        let cena = |quadro: &str| {
+            format!(
+                r#"{{"formato":1,"estado":{{}},"entidades":[{{"id":1,"nome":"a","Transform":{{"x":0,"y":0}},"Retangulo":{{"w":4,"h":4,"cor":[1,2,3]}},"Sprite":{{"arquivo":"a.png","quadro":{quadro}}}}}]}}"#
+            )
+        };
+        for ruim in [r#"{"w":0,"h":8}"#, r#"{"w":8}"#, r#"{"w":8,"h":9999}"#, "5"] {
+            let r = carregar_texto_com_assets(&cena(ruim), |_| Ok(Vec::new()));
+            let Err(e) = r else {
+                panic!("devia recusar {ruim}")
+            };
+            assert!(e.contains("Sprite.quadro"), "{ruim}: {e}");
+        }
     }
 }

@@ -1,4 +1,5 @@
 //! O pacote de exemplo "Recolhe e Desvia" carrega, passa pelas regras e é jogável sem SDL.
+use player_nativo::animacao_sprite::{quadro_atual, Folha};
 use player_nativo::{hud_jogo, pacote, regras};
 use runtime_core::Cena;
 use std::path::Path;
@@ -114,4 +115,25 @@ fn juntar_dez_moedas_vence_e_para() {
     }
     assert!(parou, "a 10ª moeda devia parar o jogo");
     assert_eq!(pk.cena.var_ler("venceu").unwrap(), serde_json::json!(true));
+}
+
+#[test]
+fn moedas_e_jogador_usam_folhas_de_sprites_animadas() {
+    let mut pk = pacote::carregar_pasta(Path::new(PASTA)).unwrap();
+    let com_folha: Vec<_> = pk.sprites.iter().flatten().collect();
+    assert_eq!(com_folha.len(), 11, "10 moedas + jogador");
+    for s in &com_folha {
+        let (qw, qh) = s.quadro.expect("cada sprite da demo é uma folha");
+        let (info, _) = pk.assets.obter(&s.arquivo).expect("asset");
+        let f = Folha::nova(info.largura, info.altura, qw, qh).expect("folha");
+        assert!(f.colunas >= 4, "{}", s.arquivo);
+    }
+    // A animação avança sozinha: depois de meio segundo o quadro do jogador mudou.
+    let id = pk.cena.find("jogador").expect("jogador").id;
+    let inicio = quadro_atual(pk.cena.get(id).unwrap());
+    for _ in 0..30 {
+        pk.cena.avancar(pacote::DT_PASSO, TELA).unwrap();
+    }
+    let depois = quadro_atual(pk.cena.get(id).unwrap());
+    assert_ne!(inicio, depois, "quadro devia ter avançado");
 }
