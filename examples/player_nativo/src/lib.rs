@@ -7,6 +7,7 @@ pub mod hud_jogo;
 pub mod input;
 pub mod interpolacao;
 pub mod pacote;
+pub mod regras;
 pub mod relogio;
 pub mod render;
 
