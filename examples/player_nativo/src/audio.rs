@@ -34,7 +34,7 @@ pub fn decodificar_wav(b: &[u8]) -> Result<Som, String> {
         return Err("não é um arquivo WAV (RIFF/WAVE)".into());
     }
     let (mut fmt, mut dados): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None);
-    let mut i = 12;
+    let mut i: usize = 12;
     while i.checked_add(8).is_some_and(|f| f <= b.len()) {
         let id = &b[i..i + 4];
         let n = u32_le(b, i + 4).ok_or("WAV truncado")? as usize;
