@@ -159,6 +159,19 @@ pub(crate) fn validar(
                     ));
                 }
             }
+            if let Some(q) = m.get("quadro") {
+                let lado_ok = |k: &str| {
+                    q.get(k)
+                        .and_then(Value::as_u64)
+                        .is_some_and(|v| (1..=4096).contains(&v))
+                };
+                if !q.is_object() || !lado_ok("w") || !lado_ok("h") {
+                    return Err(e(
+                        Codigo::SpriteInvalido,
+                        "Sprite.quadro precisa ser {w, h} com inteiros de 1 a 4096",
+                    ));
+                }
+            }
         }
     }
 

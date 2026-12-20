@@ -1,5 +1,5 @@
 //! Única implementação de `Renderer` hoje: SDL2 (canvas acelerado com vsync; software sem tela ou se pedido).
-use crate::render::{ConfigJanela, Cor, Renderer, Ret, RetF, SpriteHandle};
+use crate::render::{ConfigJanela, Cor, Recorte, Renderer, Ret, RetF, SpriteHandle};
 use png::ColorType;
 use sdl2::pixels::Color;
 use sdl2::rect::{FRect, Rect};
@@ -146,6 +146,7 @@ impl Renderer for RendererSdl {
     fn desenhar_sprite(
         &mut self,
         handle: SpriteHandle,
+        recorte: Option<Recorte>,
         destino: RetF,
         rotacao: f64,
         flip_x: bool,
@@ -163,10 +164,11 @@ impl Renderer for RendererSdl {
             destino.w.max(0.01),
             destino.h.max(0.01),
         );
+        let origem = recorte.map(|r| Rect::new(r.x, r.y, r.w, r.h));
         self.canvas
             .copy_ex_f(
                 textura,
-                None,
+                origem,
                 rect,
                 rotacao.to_degrees(),
                 None,
