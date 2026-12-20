@@ -15,6 +15,9 @@ pub struct Som {
     pub amostras: Vec<i16>,
 }
 
+/// (formato, canais, taxa, bits) do bloco `fmt `.
+type Formato = (u16, u16, u32, u16);
+
 fn u16_le(b: &[u8], i: usize) -> Option<u16> {
     Some(u16::from_le_bytes([*b.get(i)?, *b.get(i + 1)?]))
 }
@@ -33,7 +36,8 @@ pub fn decodificar_wav(b: &[u8]) -> Result<Som, String> {
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
         return Err("não é um arquivo WAV (RIFF/WAVE)".into());
     }
-    let (mut fmt, mut dados): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None);
+    let mut fmt: Option<Formato> = None;
+    let mut dados: Option<&[u8]> = None;
     let mut i: usize = 12;
     while i.checked_add(8).is_some_and(|f| f <= b.len()) {
         let id = &b[i..i + 4];
