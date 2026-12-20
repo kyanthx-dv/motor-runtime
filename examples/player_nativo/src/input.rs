@@ -27,6 +27,9 @@ struct Dedo {
 pub struct Entrada {
     teclas: [bool; 4],
     dedo: Option<Dedo>,
+    /// Botão de ação: tecla Espaço ou um dedo na metade direita da tela.
+    acao_tecla: bool,
+    acao_dedo: Option<i64>,
 }
 
 fn indice(d: Direcao) -> usize {
@@ -43,15 +46,30 @@ impl Entrada {
         self.teclas[indice(d)] = apertada;
     }
 
+    pub fn acao_tecla(&mut self, apertada: bool) {
+        self.acao_tecla = apertada;
+    }
+
+    /// Botão de ação apertado agora (teclado ou toque).
+    pub fn acao(&self) -> bool {
+        self.acao_tecla || self.acao_dedo.is_some()
+    }
+
     /// Janela perdeu o foco etc.: nada fica "preso" apertado.
     pub fn soltar_tudo(&mut self) {
         self.teclas = [false; 4];
         self.dedo = None;
+        self.acao_tecla = false;
+        self.acao_dedo = None;
     }
 
-    /// Toque começou em (x, y) normalizados 0..1. Só a metade esquerda comanda o direcional (um dedo por vez).
-    /// Devolve `true` se o toque foi usado como direcional.
+    /// Toque começou em (x, y) normalizados 0..1. A metade esquerda comanda o direcional (um dedo por vez); a
+    /// direita é o botão de ação. Devolve `true` se o toque foi usado como direcional.
     pub fn dedo_baixo(&mut self, id: i64, x: f32, y: f32) -> bool {
+        if x >= 0.5 && self.acao_dedo.is_none() {
+            self.acao_dedo = Some(id);
+            return false;
+        }
         if self.dedo.is_none() && x < 0.5 {
             self.dedo = Some(Dedo {
                 id,
@@ -70,6 +88,9 @@ impl Entrada {
     }
 
     pub fn dedo_cima(&mut self, id: i64) {
+        if self.acao_dedo == Some(id) {
+            self.acao_dedo = None;
+        }
         if self.dedo.is_some_and(|d| d.id == id) {
             self.dedo = None;
         }
@@ -251,5 +272,24 @@ mod testes {
         e.dedo_baixo(1, 0.2, 0.5);
         e.dedo_move(1, 0.45, 0.5);
         assert!(perto(e.eixos(), (1.0, 0.0)));
+    }
+
+    #[test]
+    fn acao_por_tecla_e_por_toque_na_metade_direita() {
+        let mut e = Entrada::default();
+        assert!(!e.acao());
+        e.acao_tecla(true);
+        assert!(e.acao());
+        e.acao_tecla(false);
+        assert!(!e.acao());
+        assert!(!e.dedo_baixo(7, 0.8, 0.5), "a direita não é direcional");
+        assert!(e.acao());
+        e.dedo_cima(8); // dedo alheio não solta
+        assert!(e.acao());
+        e.dedo_cima(7);
+        assert!(!e.acao());
+        e.dedo_baixo(9, 0.9, 0.5);
+        e.soltar_tudo();
+        assert!(!e.acao());
     }
 }
