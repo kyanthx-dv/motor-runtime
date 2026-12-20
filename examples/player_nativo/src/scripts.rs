@@ -529,7 +529,7 @@ mod testes {
         let mut s = scripts(
             r#"fn a_cada_passo(e, dt) {
                    let n = e.obter("n");
-                   if n == () { n = 0; }
+                   if type_of(n) == "()" { n = 0; }
                    e.salvar("n", n + 1);
                    e.definir("pontos", n + 1);
                }"#,
@@ -555,9 +555,16 @@ mod testes {
 
     #[test]
     fn eval_fica_desligado() {
-        let mut c = cena();
-        let mut s = scripts(r#"fn a_cada_passo(e, dt) { eval("1 + 1"); }"#, &c);
-        assert_eq!(s.passo(&mut c, 0.1, &[]).erros.len(), 1);
+        let c = cena();
+        let src = r#"fn a_cada_passo(e, dt) { eval("1 + 1"); }"#;
+        // Com `eval` desligado ele vira nome comum: falha ao compilar ou ao rodar, nunca executa texto.
+        match Scripts::novo(&[("scripts/a.rhai".to_string(), src.to_string())], &c) {
+            Err(_) => {}
+            Ok(mut s) => {
+                let mut c = cena();
+                assert_eq!(s.passo(&mut c, 0.1, &[]).erros.len(), 1);
+            }
+        }
     }
 
     #[test]
