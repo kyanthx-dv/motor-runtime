@@ -11,6 +11,7 @@ pub mod pacote;
 pub mod regras;
 pub mod relogio;
 pub mod render;
+pub mod texto_ttf;
 
 #[cfg(feature = "sdl")]
 mod render_sdl;

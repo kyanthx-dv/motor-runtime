@@ -95,6 +95,8 @@ pub struct Pacote {
     pub assets: AssetCache,
     /// `estado.sons` decodificados (nome do `emitir` → som), na ordem do JSON.
     pub sons: Vec<(String, Arc<crate::audio::Som>)>,
+    /// Fontes TTF/OTF usadas pelo HUD (caminho em `assets/` → fonte).
+    pub fontes: Vec<(String, Arc<crate::texto_ttf::Fonte>)>,
 }
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
@@ -123,6 +125,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         sprites,
         assets: AssetCache::default(),
         sons: Vec::new(),
+        fontes: Vec::new(),
     })
 }
 
@@ -196,6 +199,17 @@ where
         let som = crate::audio::decodificar_wav(&bytes)
             .map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
         pacote.sons.push((nome, Arc::new(som)));
+    }
+    let mut vistas = std::collections::HashSet::new();
+    for e in crate::hud_jogo::ler(&pacote.cena.estado)? {
+        let Some(arq) = e.fonte else { continue };
+        if !vistas.insert(arq.clone()) {
+            continue;
+        }
+        let bytes = ler(&arq).map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
+        let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
+            .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
+        pacote.fontes.push((arq, Arc::new(fonte)));
     }
     Ok(pacote)
 }
