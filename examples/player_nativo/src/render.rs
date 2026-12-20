@@ -243,6 +243,7 @@ impl Desenhista {
         aviso: bool,
         tela: (u32, u32),
         hud_jogo: &[TextoPronto],
+        glifos: &[(SpriteHandle, RetF)],
     ) -> Result<(), String>
     where
         I: Iterator<Item = ItemDesenho>,
@@ -263,6 +264,10 @@ impl Desenhista {
         // HUD de jogo (coordenadas de tela, depois do mundo) e por cima o HUD de diagnóstico.
         for t in hud_jogo.iter().filter(|t| !t.rects.is_empty()) {
             r.desenhar_f(t.cor, &t.rects)?;
+        }
+        // Texto com fonte TTF: uma textura por letra.
+        for (h, destino) in glifos {
+            r.desenhar_sprite(*h, *destino, 0.0, false, false)?;
         }
         self.hud(r, linhas, aviso)?;
         r.apresentar();

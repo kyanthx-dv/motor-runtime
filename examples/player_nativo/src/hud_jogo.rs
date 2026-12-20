@@ -7,6 +7,7 @@
 use crate::fonte;
 use crate::regras::{avaliar, ler_condicoes, Condicao};
 use crate::render::{Cor, RetF};
+use crate::texto_ttf::{TextoTtf, TAMANHO_MAX, TAMANHO_MIN, TAMANHO_PADRAO};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -29,6 +30,10 @@ pub struct ElementoHud {
     pub visivel: bool,
     /// Só aparece quando todas valem (ex.: tela de fim).
     se: Vec<Condicao>,
+    /// Fonte TrueType/OpenType em `assets/` (ex.: `fontes/Titulo.ttf`); sem ela, usa a fonte de pixels.
+    pub fonte: Option<String>,
+    /// Tamanho da fonte TTF em pixels da tela lógica (6 a 200).
+    pub tamanho: f32,
 }
 
 /// Texto pronto para desenhar: cor e retângulos em pixels lógicos da tela.
@@ -151,10 +156,37 @@ pub fn ler(estado: &Value) -> Result<Vec<ElementoHud>, String> {
                 .as_bool()
                 .ok_or_else(|| format!("hud \"{id}\": `visivel` precisa ser true/false"))?,
         };
+        let fonte = match e.get("fonte") {
+            None => None,
+            Some(v) => {
+                let f = v.as_str().ok_or_else(|| {
+                    format!("hud \"{id}\": `fonte` precisa ser o caminho de um .ttf/.otf")
+                })?;
+                runtime_core::sprite::validar_caminho(f)
+                    .map_err(|m| format!("hud \"{id}\": fonte: {m}"))?;
+                let minus = f.to_ascii_lowercase();
+                if !(minus.ends_with(".ttf") || minus.ends_with(".otf")) {
+                    return Err(format!(
+                        "hud \"{id}\": `fonte` precisa terminar em .ttf ou .otf"
+                    ));
+                }
+                Some(f.to_string())
+            }
+        };
+        let tamanho = match e.get("tamanho") {
+            None => TAMANHO_PADRAO,
+            Some(v) => v
+                .as_f64()
+                .filter(|n| (TAMANHO_MIN as f64..=TAMANHO_MAX as f64).contains(n))
+                .ok_or_else(|| format!("hud \"{id}\": `tamanho` precisa ser número de {TAMANHO_MIN} a {TAMANHO_MAX}"))?
+                as f32,
+        };
         let vars = estado.get("vars").cloned().unwrap_or(Value::Null);
         let se = ler_condicoes(e.get("se"), &format!("hud \"{id}\""), &vars)?;
         saida.push(ElementoHud {
             se,
+            fonte,
+            tamanho,
             id,
             partes,
             x,
@@ -208,7 +240,7 @@ pub fn montar(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoPronto> {
     let mut tmp = Vec::new();
     for e in elementos
         .iter()
-        .filter(|e| e.visivel && avaliar(&e.se, estado))
+        .filter(|e| e.visivel && e.fonte.is_none() && avaliar(&e.se, estado))
     {
         tmp.clear();
         fonte::retangulos(&e.texto(estado), 0, 0, e.escala, &mut tmp);
@@ -226,6 +258,24 @@ pub fn montar(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoPronto> {
         });
     }
     saida
+}
+
+/// Textos com fonte TTF visíveis neste quadro (os de pixels saem em `montar`).
+pub fn montar_ttf(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoTtf> {
+    elementos
+        .iter()
+        .filter(|e| e.visivel && avaliar(&e.se, estado))
+        .filter_map(|e| {
+            Some(TextoTtf {
+                fonte: e.fonte.clone()?,
+                texto: e.texto(estado),
+                x: e.x,
+                y: e.y,
+                tamanho: e.tamanho,
+                cor: e.cor,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -310,6 +360,38 @@ mod testes {
             json!({}),
         );
         assert!(ler(&ruim).is_err());
+    }
+
+    #[test]
+    fn fonte_ttf_separa_do_texto_de_pixels_e_valida() {
+        let e = est(
+            json!([
+                {"id":"a","tipo":"texto","texto":"Pontos {p}","x":1,"y":2,"fonte":"fontes/x.ttf","tamanho":30,"cor":[1,2,3]},
+                {"id":"b","tipo":"texto","texto":"pix","x":0,"y":0}
+            ]),
+            json!({"p": 4}),
+        );
+        let h = ler(&e).unwrap();
+        assert_eq!(montar(&h, &e).len(), 1); // só o de pixels
+        let t = montar_ttf(&h, &e);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            (t[0].fonte.as_str(), t[0].texto.as_str(), t[0].tamanho),
+            ("fontes/x.ttf", "Pontos 4", 30.0)
+        );
+        let ruim = |extra: Value| {
+            let mut o = json!({"id":"a","tipo":"texto","texto":"t","x":0,"y":0,"fonte":"f.ttf"});
+            for (k, v) in extra.as_object().unwrap() {
+                o[k] = v.clone();
+            }
+            ler(&json!({"hud":[o]}))
+        };
+        assert!(ruim(json!({"fonte": "f.png"})).is_err());
+        assert!(ruim(json!({"fonte": "../f.ttf"})).is_err());
+        assert!(ruim(json!({"fonte": 3})).is_err());
+        assert!(ruim(json!({"tamanho": 3})).is_err());
+        assert!(ruim(json!({"tamanho": 500})).is_err());
+        assert!(ruim(json!({"tamanho": 40})).is_ok());
     }
 
     #[test]

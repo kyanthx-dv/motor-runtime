@@ -33,6 +33,7 @@ fn carrega_com_regras_e_hud_validos() {
         assert!(nomes.contains(&esperado), "falta som {esperado}");
     }
     assert!(pk.sons.iter().all(|(_, s)| !s.amostras.is_empty()));
+    assert_eq!(pk.fontes.len(), 1, "o HUD da demo usa uma fonte TTF");
 }
 
 #[test]

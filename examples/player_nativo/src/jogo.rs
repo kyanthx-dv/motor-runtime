@@ -184,7 +184,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
-    let (mut cena, mut visuais, sprites, assets, sons) = match &op.pacote {
+    let (mut cena, mut visuais, sprites, assets, sons, fontes) = match &op.pacote {
         Some(origem) => {
             let pk = carregar_pacote(origem)?;
             println!(
@@ -192,13 +192,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 pk.cena.len(),
                 pk.visuais.len()
             );
-            (pk.cena, pk.visuais, pk.sprites, pk.assets, pk.sons)
+            (
+                pk.cena, pk.visuais, pk.sprites, pk.assets, pk.sons, pk.fontes,
+            )
         }
         None => (
             criar_cena(carga)?,
             Vec::new(),
             Vec::new(),
             pacote::AssetCache::default(),
+            Vec::new(),
             Vec::new(),
         ),
     };
@@ -229,6 +232,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }))
         })
         .collect::<Result<_, String>>()?;
+    let fontes: HashMap<String, Arc<crate::texto_ttf::Fonte>> = fontes.into_iter().collect();
+    let mut cache_glifos = crate::texto_ttf::CacheGlifos::default();
     // Áudio: se não houver dispositivo (CI, aparelho sem som) o jogo segue mudo, sem erro.
     let sons: HashMap<String, Arc<Som>> = sons.into_iter().collect();
     let mut audio = if sons.is_empty() {
@@ -521,7 +526,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             if let Some(p) = crate::input::desenho_direcional(&entrada, TELA) {
                 textos.push(p);
             }
-            desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela, &textos)?;
+            let textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
+            let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, TELA)?;
+            desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela, &textos, &glifos)?;
         } else {
             desenhista.quadro(
                 &mut render,
