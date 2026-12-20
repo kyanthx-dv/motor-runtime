@@ -1,6 +1,7 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
 use crate::camera_vista::VistaCamera;
 use crate::hud_jogo;
+use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
 use crate::pacote;
 use crate::relogio::Relogio;
@@ -210,6 +211,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let mut entrada = Entrada::default();
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
     let mut sat_antes = 0u64;
@@ -245,6 +247,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     repeat: false,
                     ..
                 } => match k {
+                    Keycode::Left | Keycode::A => entrada.tecla(Direcao::Esquerda, true),
+                    Keycode::Right | Keycode::D => entrada.tecla(Direcao::Direita, true),
+                    Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, true),
+                    Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, true),
                     Keycode::Space | Keycode::P => pausado = !pausado,
                     Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::Num1 if !modo_pacote => {
@@ -258,7 +264,30 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                     _ => {}
                 },
-                // Toque: metade de cima troca a carga (1.000 -> 5.000 -> 10.000), metade de baixo pausa.
+                Event::KeyUp {
+                    keycode: Some(k), ..
+                } => match k {
+                    Keycode::Left | Keycode::A => entrada.tecla(Direcao::Esquerda, false),
+                    Keycode::Right | Keycode::D => entrada.tecla(Direcao::Direita, false),
+                    Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, false),
+                    Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, false),
+                    _ => {}
+                },
+                Event::Window {
+                    win_event: WindowEvent::FocusLost,
+                    ..
+                } => entrada.soltar_tudo(),
+                // Pacote: a metade esquerda da tela é o direcional virtual (cena.entrada).
+                Event::FingerDown {
+                    finger_id, x, y, ..
+                } if modo_pacote => {
+                    entrada.dedo_baixo(finger_id, x, y);
+                }
+                Event::FingerMotion {
+                    finger_id, x, y, ..
+                } if modo_pacote => entrada.dedo_move(finger_id, x, y),
+                Event::FingerUp { finger_id, .. } if modo_pacote => entrada.dedo_cima(finger_id),
+                // Toque (carga sintética): metade de cima troca a carga (1.000 -> 5.000 -> 10.000), metade de baixo pausa.
                 Event::FingerDown { y, .. } => {
                     if y < 0.5 {
                         if modo_pacote {
@@ -294,6 +323,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             relogio.quadro(real).passos
         };
         for _ in 0..passos {
+            cena.entrada = entrada.eixos();
             // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
             cena.avancar(DT_CHAMADA, TELA).map_err(|e| e.detalhe)?;
@@ -372,7 +402,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
                     }
                 });
-            let textos = hud_jogo::montar(&hud_elementos, &cena.estado);
+            let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
+            if let Some(p) = crate::input::desenho_direcional(&entrada, TELA) {
+                textos.push(p);
+            }
             desenhista.quadro_misto(&mut render, itens, &linhas, aviso, tela, &textos)?;
         } else {
             desenhista.quadro(
