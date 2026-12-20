@@ -228,6 +228,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     };
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let sprites_iniciais = sprites_prontos.clone();
+    let visuais_iniciais = visuais.clone();
     // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
     let mut fim = false;
     let mut reiniciar = false;
@@ -339,7 +340,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             if let Some(origem) = &op.pacote {
                 let pk = carregar_pacote(origem)?;
                 cena = pk.cena;
-                visuais = pk.visuais;
+                visuais = visuais_iniciais.clone();
                 ids_visuais = cena.posicoes().map(|(id, _, _)| id).collect();
                 sprites_prontos = sprites_iniciais.clone();
                 etiquetas = regras::Etiquetas::de_cena(&cena);
@@ -384,6 +385,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     regras::filtrar(&mut ids_visuais, &m);
                     anterior.limpar();
                 }
+            }
+            // Fim de partida: os passos que sobraram deste quadro não rodam.
+            if fim {
+                break;
             }
         }
         if relogio.saturados != sat_antes {

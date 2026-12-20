@@ -323,7 +323,9 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             .enumerate()
             .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars))
             .collect::<Result<Vec<_>, _>>()?;
+        let se = ler_condicoes(r.get("se"), &onde, &vars)?;
         saida.push(Regra {
+            se,
             evento,
             a,
             b,
@@ -348,6 +350,10 @@ pub fn aplicar(
     let mut disparou: HashSet<(usize, u64, u64)> = HashSet::new();
     let mut mortos: HashSet<u64> = HashSet::new();
     for (nome, dados) in eventos {
+        // Depois de `parar` o resto do lote não vale mais (evita vitória e derrota no mesmo passo).
+        if saida.parar {
+            break;
+        }
         let tipo = match nome.as_str() {
             "gatilho" => Gatilho::Gatilho,
             "colisao" => Gatilho::Colisao,
