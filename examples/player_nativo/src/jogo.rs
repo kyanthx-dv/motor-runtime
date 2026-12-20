@@ -115,6 +115,19 @@ fn ler_asset(origem: &str, rel: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Lê o pacote da pasta (PC) ou de dentro do APK (Android). Usado na carga e ao reiniciar a partida.
+fn carregar_pacote(origem: &str) -> Result<pacote::Pacote, String> {
+    #[cfg(target_os = "android")]
+    {
+        let texto = ler_cena(origem)?;
+        pacote::carregar_texto_com_assets(&texto, |rel| ler_asset(origem, rel))
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        pacote::carregar_pasta(std::path::Path::new(origem))
+    }
+}
+
 /// Roda o player. Qualquer erro vira mensagem legível: no console (stderr) e, no Android, numa caixa de mensagem.
 pub fn executar(op: Opcoes) -> Result<(), String> {
     let r = executar_interno(&op);
@@ -156,13 +169,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
     let (mut cena, mut visuais, sprites, assets) = match &op.pacote {
         Some(origem) => {
-            #[cfg(target_os = "android")]
-            let pk = {
-                let texto = ler_cena(origem)?;
-                pacote::carregar_texto_com_assets(&texto, |rel| ler_asset(origem, rel))?
-            };
-            #[cfg(not(target_os = "android"))]
-            let pk = pacote::carregar_pasta(std::path::Path::new(origem))?;
+            let pk = carregar_pacote(origem)?;
             println!(
                 "player: pacote \"{origem}\": {} entidades, {} desenháveis",
                 pk.cena.len(),
@@ -219,7 +226,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
-    let etiquetas = regras::Etiquetas::de_cena(&cena);
+    let mut etiquetas = regras::Etiquetas::de_cena(&cena);
+    let sprites_iniciais = sprites_prontos.clone();
+    // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
+    let mut fim = false;
+    let mut reiniciar = false;
     let mut ids_visuais: Vec<u64> = cena.posicoes().map(|(id, _, _)| id).collect();
     let mut entrada = Entrada::default();
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
@@ -261,6 +272,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Right | Keycode::D => entrada.tecla(Direcao::Direita, true),
                     Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, true),
                     Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, true),
+                    Keycode::R if modo_pacote => reiniciar = true,
                     Keycode::Space | Keycode::P => pausado = !pausado,
                     Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::Num1 if !modo_pacote => {
@@ -291,7 +303,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::FingerDown {
                     finger_id, x, y, ..
                 } if modo_pacote => {
-                    entrada.dedo_baixo(finger_id, x, y);
+                    if fim {
+                        reiniciar = true;
+                    } else {
+                        entrada.dedo_baixo(finger_id, x, y);
+                    }
                 }
                 Event::FingerMotion {
                     finger_id, x, y, ..
@@ -318,6 +334,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
 
+        if reiniciar {
+            reiniciar = false;
+            if let Some(origem) = &op.pacote {
+                let pk = carregar_pacote(origem)?;
+                cena = pk.cena;
+                visuais = pk.visuais;
+                ids_visuais = cena.posicoes().map(|(id, _, _)| id).collect();
+                sprites_prontos = sprites_iniciais.clone();
+                etiquetas = regras::Etiquetas::de_cena(&cena);
+                entrada.soltar_tudo();
+                relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
+                (fim, pausado, desde_reinicio) = (false, false, 0.0);
+            }
+        }
+
         // Cena nova (início, troca de carga, reinício): criá-la leva tempo e isso NÃO é atraso do jogo.
         if desde_reinicio == 0.0 {
             ultimo = Instant::now();
@@ -327,7 +358,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let real = agora.duration_since(ultimo).as_secs_f64();
         ultimo = agora;
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
-        let passos = if pausado {
+        let passos = if pausado || fim {
             0
         } else {
             relogio.quadro(real).passos
@@ -341,6 +372,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let evs = cena.eventos_pendentes();
             if !regras_jogo.is_empty() {
                 let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
+                if saida.parar {
+                    fim = true;
+                    entrada.soltar_tudo();
+                }
                 if !saida.destruidos.is_empty() {
                     cena.flush();
                     let m = regras::mascara_vivos(&ids_visuais, |id| cena.get(id).is_some());
