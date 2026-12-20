@@ -99,6 +99,8 @@ pub struct Pacote {
     pub sons: Vec<(String, Arc<crate::audio::Som>)>,
     /// Fontes TTF/OTF usadas pelo HUD (caminho em `assets/` → fonte).
     pub fontes: Vec<(String, Arc<crate::texto_ttf::Fonte>)>,
+    /// Scripts Rhai usados pelas entidades (caminho em `assets/` → texto), sem repetição.
+    pub scripts: Vec<(String, String)>,
 }
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
@@ -128,6 +130,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         assets: AssetCache::default(),
         sons: Vec::new(),
         fontes: Vec::new(),
+        scripts: Vec::new(),
     })
 }
 
@@ -233,6 +236,37 @@ where
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
+    }
+    let mut caminhos: Vec<String> = Vec::new();
+    for id in pacote.cena.ids() {
+        let Some(comp) = pacote.cena.get(id).and_then(|e| e.componente("Script")) else {
+            continue;
+        };
+        let arq = comp
+            .get("arquivo")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo ausente"))?;
+        runtime_core::sprite::validar_caminho(arq)
+            .map_err(|e| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo: {e}"))?;
+        if !arq.ends_with(".rhai") {
+            return Err(format!(
+                "{ARQUIVO_CENA}: entidade {id}: Script.arquivo precisa terminar em .rhai"
+            ));
+        }
+        if !caminhos.iter().any(|c| c == arq) {
+            caminhos.push(arq.to_string());
+        }
+    }
+    for arq in caminhos {
+        let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
+        if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {
+            return Err(format!(
+                "script {arq}: passa de {} bytes",
+                crate::scripts::MAX_BYTES_SCRIPT
+            ));
+        }
+        let texto = String::from_utf8(bytes).map_err(|_| format!("script {arq}: não é UTF-8"))?;
+        pacote.scripts.push((arq, texto));
     }
     Ok(pacote)
 }

@@ -187,7 +187,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
-    let (mut cena, mut visuais, sprites, assets, sons, fontes) = match &op.pacote {
+    let (mut cena, mut visuais, sprites, assets, sons, fontes, fontes_script) = match &op.pacote {
         Some(origem) => {
             let pk = carregar_pacote(origem)?;
             println!(
@@ -196,7 +196,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 pk.visuais.len()
             );
             (
-                pk.cena, pk.visuais, pk.sprites, pk.assets, pk.sons, pk.fontes,
+                pk.cena, pk.visuais, pk.sprites, pk.assets, pk.sons, pk.fontes, pk.scripts,
             )
         }
         None => (
@@ -204,6 +204,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             Vec::new(),
             Vec::new(),
             pacote::AssetCache::default(),
+            Vec::new(),
             Vec::new(),
             Vec::new(),
         ),
@@ -289,6 +290,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         Vec::new()
     };
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
+    let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
     let sprites_iniciais = sprites_prontos.clone();
     let visuais_iniciais = visuais.clone();
     // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
@@ -402,6 +404,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             if let Some(origem) = &op.pacote {
                 let pk = carregar_pacote(origem)?;
                 cena = pk.cena;
+                scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
                 visuais = visuais_iniciais.clone();
                 ids_visuais = cena.posicoes().map(|(id, _, _)| id).collect();
                 sprites_prontos = sprites_iniciais.clone();
@@ -450,6 +453,32 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     entrada.soltar_tudo();
                 }
                 if !saida.destruidos.is_empty() {
+                    cena.flush();
+                    let m = regras::mascara_vivos(&ids_visuais, |id| cena.get(id).is_some());
+                    regras::filtrar(&mut visuais, &m);
+                    regras::filtrar(&mut sprites_prontos, &m);
+                    regras::filtrar(&mut ids_visuais, &m);
+                    anterior.limpar();
+                }
+            }
+            // Scripts (Rhai) das entidades: depois da física e das regras do passo.
+            if !scripts.vazio() {
+                let s = scripts.passo(&mut cena, DT_CHAMADA, &evs);
+                for erro in &s.erros {
+                    eprintln!("player: {erro}");
+                }
+                if let Some(d) = &mut audio {
+                    for n in &s.emitidos {
+                        if let Some(som) = sons.get(n) {
+                            d.lock().0.tocar(som.clone());
+                        }
+                    }
+                }
+                if s.parar {
+                    fim = true;
+                    entrada.soltar_tudo();
+                }
+                if s.destruiu {
                     cena.flush();
                     let m = regras::mascara_vivos(&ids_visuais, |id| cena.get(id).is_some());
                     regras::filtrar(&mut visuais, &m);

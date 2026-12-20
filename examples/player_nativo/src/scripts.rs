@@ -1,0 +1,581 @@
+//! Scripts em Rhai (linguagem parecida com JavaScript, 100% Rust, sem acesso a arquivos, rede ou sistema).
+//!
+//! Uma entidade ganha comportamento com o componente `Script {"arquivo": "scripts/x.rhai"}`. O arquivo só define
+//! funções; todas opcionais:
+//!
+//! - `fn ao_iniciar(e) { }`: uma vez, antes do primeiro passo da entidade;
+//! - `fn a_cada_passo(e, dt) { }`: a cada passo fixo (`dt` em segundos);
+//! - `fn ao_colidir(e, outro) { }`: a cada `gatilho`/`colisao` em que a entidade participa; `outro` tem
+//!   `id`, `nome` e `etiquetas`.
+//!
+//! `e` é a entidade: `e.x`, `e.y`, `e.vx`, `e.vy` (ler e escrever), `e.id`, `e.nome`, `e.tempo`, `e.entrada_x`,
+//! `e.entrada_y`, `e.ler("var")`, `e.definir("var", valor)`, `e.somar("var", n)`, `e.emitir("som")`,
+//! `e.destruir()`, `e.parar()` (fim de partida) e `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
+//! entidade entre passos).
+//!
+//! Segurança: cada chamada tem limite de operações, de profundidade e de tamanho de texto/lista; `eval` e `import`
+//! ficam desligados. Um script que dá erro é desligado e o jogo continua (o erro vai para a lista `erros`).
+//! As escritas só valem DEPOIS que a função termina, na ordem dos comandos.
+
+use rhai::{CallFnOptions, Dynamic, Engine, ImmutableString, Scope, AST, INT};
+use runtime_core::Cena;
+use serde_json::Value;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+const MAX_OPERACOES: u64 = 20_000;
+const MAX_CHAMADAS: usize = 32;
+/// Tamanho máximo do arquivo de script (texto), em bytes.
+pub const MAX_BYTES_SCRIPT: usize = 64 * 1024;
+
+#[derive(Debug)]
+enum Cmd {
+    Definir(String, Value),
+    Somar(String, f64),
+    Emitir(String),
+    Destruir,
+    Parar,
+}
+
+struct Dados {
+    id: u64,
+    nome: String,
+    x: f64,
+    y: f64,
+    vx: f64,
+    vy: f64,
+    mudou_pos: bool,
+    mudou_vel: bool,
+    entrada: (f64, f64),
+    tempo: f64,
+    vars: serde_json::Map<String, Value>,
+    mem: HashMap<String, Value>,
+    cmds: Vec<Cmd>,
+}
+
+/// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
+#[derive(Clone)]
+struct Ent(Rc<RefCell<Dados>>);
+
+fn numero(v: &Dynamic) -> Option<f64> {
+    if let Ok(f) = v.as_float() {
+        Some(f)
+    } else {
+        v.as_int().ok().map(|i| i as f64)
+    }
+}
+
+fn dyn_para_json(v: &Dynamic) -> Option<Value> {
+    if let Ok(b) = v.as_bool() {
+        return Some(Value::Bool(b));
+    }
+    if let Some(n) = numero(v) {
+        return serde_json::Number::from_f64(n).map(Value::Number);
+    }
+    v.clone().into_string().ok().map(Value::String)
+}
+
+fn json_para_dyn(v: Option<&Value>) -> Dynamic {
+    match v {
+        Some(Value::Bool(b)) => Dynamic::from(*b),
+        Some(Value::Number(n)) => Dynamic::from(n.as_f64().unwrap_or(0.0)),
+        Some(Value::String(s)) => Dynamic::from(s.clone()),
+        _ => Dynamic::UNIT,
+    }
+}
+
+fn criar_engine() -> Engine {
+    let mut e = Engine::new();
+    e.set_max_operations(MAX_OPERACOES);
+    e.set_max_call_levels(MAX_CHAMADAS);
+    e.set_max_expr_depths(64, 32);
+    e.set_max_string_size(4096);
+    e.set_max_array_size(1024);
+    e.set_max_map_size(256);
+    e.disable_symbol("eval");
+    e.set_module_resolver(rhai::module_resolvers::DummyModuleResolver::new());
+    e.on_print(|texto| eprintln!("[script] {texto}"));
+
+    e.register_type_with_name::<Ent>("Entidade");
+    e.register_get("id", |e: &mut Ent| e.0.borrow().id as INT);
+    e.register_get("nome", |e: &mut Ent| e.0.borrow().nome.clone());
+    e.register_get("tempo", |e: &mut Ent| e.0.borrow().tempo);
+    e.register_get("entrada_x", |e: &mut Ent| e.0.borrow().entrada.0);
+    e.register_get("entrada_y", |e: &mut Ent| e.0.borrow().entrada.1);
+    e.register_get("x", |e: &mut Ent| e.0.borrow().x);
+    e.register_get("y", |e: &mut Ent| e.0.borrow().y);
+    e.register_get("vx", |e: &mut Ent| e.0.borrow().vx);
+    e.register_get("vy", |e: &mut Ent| e.0.borrow().vy);
+    e.register_set("x", |e: &mut Ent, v: Dynamic| {
+        if let Some(n) = numero(&v) {
+            let mut d = e.0.borrow_mut();
+            d.x = n;
+            d.mudou_pos = true;
+        }
+    });
+    e.register_set("y", |e: &mut Ent, v: Dynamic| {
+        if let Some(n) = numero(&v) {
+            let mut d = e.0.borrow_mut();
+            d.y = n;
+            d.mudou_pos = true;
+        }
+    });
+    e.register_set("vx", |e: &mut Ent, v: Dynamic| {
+        if let Some(n) = numero(&v) {
+            let mut d = e.0.borrow_mut();
+            d.vx = n;
+            d.mudou_vel = true;
+        }
+    });
+    e.register_set("vy", |e: &mut Ent, v: Dynamic| {
+        if let Some(n) = numero(&v) {
+            let mut d = e.0.borrow_mut();
+            d.vy = n;
+            d.mudou_vel = true;
+        }
+    });
+    e.register_fn("ler", |e: &mut Ent, nome: ImmutableString| -> Dynamic {
+        json_para_dyn(e.0.borrow().vars.get(nome.as_str()))
+    });
+    e.register_fn(
+        "definir",
+        |e: &mut Ent, nome: ImmutableString, v: Dynamic| {
+            if let Some(j) = dyn_para_json(&v) {
+                e.0.borrow_mut()
+                    .cmds
+                    .push(Cmd::Definir(nome.to_string(), j));
+            }
+        },
+    );
+    e.register_fn("somar", |e: &mut Ent, nome: ImmutableString, v: Dynamic| {
+        if let Some(n) = numero(&v) {
+            e.0.borrow_mut().cmds.push(Cmd::Somar(nome.to_string(), n));
+        }
+    });
+    e.register_fn("emitir", |e: &mut Ent, nome: ImmutableString| {
+        e.0.borrow_mut().cmds.push(Cmd::Emitir(nome.to_string()));
+    });
+    e.register_fn("destruir", |e: &mut Ent| {
+        e.0.borrow_mut().cmds.push(Cmd::Destruir);
+    });
+    e.register_fn("parar", |e: &mut Ent| {
+        e.0.borrow_mut().cmds.push(Cmd::Parar);
+    });
+    e.register_fn(
+        "salvar",
+        |e: &mut Ent, chave: ImmutableString, v: Dynamic| {
+            if let Some(j) = dyn_para_json(&v) {
+                let mut d = e.0.borrow_mut();
+                // Memória pequena de propósito: um script não pode encher a RAM.
+                if d.mem.len() < 64 || d.mem.contains_key(chave.as_str()) {
+                    d.mem.insert(chave.to_string(), j);
+                }
+            }
+        },
+    );
+    e.register_fn("obter", |e: &mut Ent, chave: ImmutableString| -> Dynamic {
+        json_para_dyn(e.0.borrow().mem.get(chave.as_str()))
+    });
+    e
+}
+
+struct Compilado {
+    caminho: String,
+    ast: AST,
+    tem_iniciar: bool,
+    tem_passo: bool,
+    tem_colidir: bool,
+    ativo: bool,
+}
+
+struct Instancia {
+    script: usize,
+    iniciado: bool,
+    mem: HashMap<String, Value>,
+}
+
+/// O que os scripts pediram num passo; quem chama aplica som, fim de partida e a limpeza das entidades mortas.
+#[derive(Debug, Default)]
+pub struct SaidaScripts {
+    pub emitidos: Vec<String>,
+    pub parar: bool,
+    /// Alguma entidade foi marcada para destruição (o chamador deve dar `flush`).
+    pub destruiu: bool,
+    pub erros: Vec<String>,
+}
+
+pub struct Scripts {
+    engine: Engine,
+    scripts: Vec<Compilado>,
+    instancias: BTreeMap<u64, Instancia>,
+    tempo: f64,
+}
+
+fn tem_funcao(ast: &AST, nome: &str, params: usize) -> bool {
+    ast.iter_functions()
+        .any(|f| f.name == nome && f.params.len() == params)
+}
+
+impl Scripts {
+    /// `fontes`: `(caminho, texto)` de cada script do pacote. Erro de sintaxe falha já aqui, com o caminho.
+    pub fn novo(fontes: &[(String, String)], cena: &Cena) -> Result<Scripts, String> {
+        let engine = criar_engine();
+        let mut scripts = Vec::new();
+        let mut indice: HashMap<&str, usize> = HashMap::new();
+        for (caminho, texto) in fontes {
+            let ast = engine
+                .compile(texto)
+                .map_err(|e| format!("script {caminho}: {e}"))?;
+            indice.insert(caminho.as_str(), scripts.len());
+            scripts.push(Compilado {
+                caminho: caminho.clone(),
+                tem_iniciar: tem_funcao(&ast, "ao_iniciar", 1),
+                tem_passo: tem_funcao(&ast, "a_cada_passo", 2),
+                tem_colidir: tem_funcao(&ast, "ao_colidir", 2),
+                ast,
+                ativo: true,
+            });
+        }
+        let mut instancias = BTreeMap::new();
+        for id in cena.ids() {
+            let Some(ent) = cena.get(id) else { continue };
+            let Some(comp) = ent.componente("Script") else {
+                continue;
+            };
+            let caminho = comp
+                .get("arquivo")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("entidade {id}: Script.arquivo ausente"))?;
+            let script = *indice.get(caminho).ok_or_else(|| {
+                format!("entidade {id}: o script {caminho} não foi carregado do pacote")
+            })?;
+            instancias.insert(
+                id,
+                Instancia {
+                    script,
+                    iniciado: false,
+                    mem: HashMap::new(),
+                },
+            );
+        }
+        Ok(Scripts {
+            engine,
+            scripts,
+            instancias,
+            tempo: 0.0,
+        })
+    }
+
+    pub fn vazio(&self) -> bool {
+        self.instancias.is_empty()
+    }
+
+    /// Roda os scripts de um passo (depois da física e das regras). `eventos` são os `gatilho`/`colisao` do passo.
+    pub fn passo(&mut self, cena: &mut Cena, dt: f64, eventos: &[(String, Value)]) -> SaidaScripts {
+        let mut saida = SaidaScripts::default();
+        self.tempo += dt;
+        let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
+        for (nome, dados) in eventos {
+            if nome != "gatilho" && nome != "colisao" {
+                continue;
+            }
+            if let (Some(para), Some(outro)) = (
+                dados.get("para").and_then(Value::as_u64),
+                dados.get("outro").and_then(Value::as_u64),
+            ) {
+                por_entidade.entry(para).or_default().push(outro);
+            }
+        }
+        let ids: Vec<u64> = self.instancias.keys().copied().collect();
+        let mut mortos: HashSet<u64> = HashSet::new();
+        for id in ids {
+            if mortos.contains(&id) || cena.get(id).is_none() {
+                continue;
+            }
+            let (idx, iniciado) = {
+                let i = &self.instancias[&id];
+                (i.script, i.iniciado)
+            };
+            if !self.scripts[idx].ativo {
+                continue;
+            }
+            if !iniciado {
+                if let Some(i) = self.instancias.get_mut(&id) {
+                    i.iniciado = true;
+                }
+                if self.scripts[idx].tem_iniciar {
+                    self.chamar(cena, id, "ao_iniciar", Vec::new(), &mut saida, &mut mortos);
+                }
+            }
+            if mortos.contains(&id) || !self.scripts[idx].ativo {
+                continue;
+            }
+            if self.scripts[idx].tem_passo {
+                self.chamar(
+                    cena,
+                    id,
+                    "a_cada_passo",
+                    vec![Dynamic::from(dt)],
+                    &mut saida,
+                    &mut mortos,
+                );
+            }
+            if !self.scripts[idx].tem_colidir {
+                continue;
+            }
+            for outro in por_entidade.get(&id).into_iter().flatten() {
+                if mortos.contains(&id) || !self.scripts[idx].ativo {
+                    break;
+                }
+                let Some(info) = info_do_outro(cena, *outro) else {
+                    continue;
+                };
+                self.chamar(cena, id, "ao_colidir", vec![info], &mut saida, &mut mortos);
+            }
+        }
+        saida
+    }
+
+    /// Uma chamada de função do script, com a entidade como primeiro argumento; depois aplica os comandos.
+    fn chamar(
+        &mut self,
+        cena: &mut Cena,
+        id: u64,
+        funcao: &str,
+        extra: Vec<Dynamic>,
+        saida: &mut SaidaScripts,
+        mortos: &mut HashSet<u64>,
+    ) {
+        let Some(inst) = self.instancias.get(&id) else {
+            return;
+        };
+        let idx = inst.script;
+        let dados = Dados {
+            id,
+            nome: cena.get(id).map(|e| e.nome.clone()).unwrap_or_default(),
+            x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
+            y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
+            vx: cena.numero(id, "Velocity", "vx").unwrap_or(0.0),
+            vy: cena.numero(id, "Velocity", "vy").unwrap_or(0.0),
+            mudou_pos: false,
+            mudou_vel: false,
+            entrada: cena.entrada,
+            tempo: self.tempo,
+            vars: match cena.var_todas() {
+                Value::Object(m) => m,
+                _ => serde_json::Map::new(),
+            },
+            mem: inst.mem.clone(),
+            cmds: Vec::new(),
+        };
+        let ent = Ent(Rc::new(RefCell::new(dados)));
+        let comp = &self.scripts[idx];
+        let mut args: Vec<Dynamic> = vec![Dynamic::from(ent.clone())];
+        args.extend(extra);
+        let opcoes = CallFnOptions::new().eval_ast(false);
+        let mut escopo = Scope::new();
+        let r = self.engine.call_fn_with_options::<Dynamic>(
+            opcoes,
+            &mut escopo,
+            &comp.ast,
+            funcao,
+            args,
+        );
+        if let Err(e) = r {
+            let msg = format!("script {} ({funcao}, entidade {id}): {e}", comp.caminho);
+            saida.erros.push(msg);
+            // Um script quebrado é desligado: o jogo continua, sem repetir o mesmo erro a cada passo.
+            self.scripts[idx].ativo = false;
+            return;
+        }
+        let mut d = ent.0.borrow_mut();
+        if d.mudou_pos {
+            cena.definir_numero(id, "Transform", "x", d.x);
+            cena.definir_numero(id, "Transform", "y", d.y);
+        }
+        if d.mudou_vel {
+            cena.definir_numero(id, "Velocity", "vx", d.vx);
+            cena.definir_numero(id, "Velocity", "vy", d.vy);
+        }
+        if let Some(i) = self.instancias.get_mut(&id) {
+            i.mem = std::mem::take(&mut d.mem);
+        }
+        for c in std::mem::take(&mut d.cmds) {
+            match c {
+                Cmd::Definir(nome, v) => {
+                    if let Err(e) = cena.var_definir(&nome, &v) {
+                        saida
+                            .erros
+                            .push(format!("script: definir \"{nome}\": {e:?}"));
+                    }
+                }
+                Cmd::Somar(nome, n) => {
+                    if let Err(e) = cena.var_somar(&nome, n) {
+                        saida.erros.push(format!("script: somar \"{nome}\": {e:?}"));
+                    }
+                }
+                Cmd::Emitir(nome) => saida.emitidos.push(nome),
+                Cmd::Destruir => {
+                    cena.destroy(id);
+                    mortos.insert(id);
+                    saida.destruiu = true;
+                }
+                Cmd::Parar => saida.parar = true,
+            }
+        }
+    }
+}
+
+/// `{id, nome, etiquetas}` da outra entidade de uma colisão, ou `None` se ela já não existe.
+fn info_do_outro(cena: &Cena, outro: u64) -> Option<Dynamic> {
+    let ent = cena.get(outro)?;
+    let mut m = rhai::Map::new();
+    m.insert("id".into(), Dynamic::from(outro as INT));
+    m.insert("nome".into(), Dynamic::from(ent.nome.clone()));
+    let etiquetas: rhai::Array = ent
+        .componente("Etiquetas")
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|v| v.as_str().map(|s| Dynamic::from(s.to_string())))
+        .collect();
+    m.insert("etiquetas".into(), Dynamic::from(etiquetas));
+    Some(Dynamic::from(m))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::pacote;
+    use serde_json::json;
+
+    fn cena() -> Cena {
+        let texto = json!({
+            "formato": 1,
+            "estado": {"vars": {"pontos": 0, "fim": false}},
+            "entidades": [
+                {"id": 1, "nome": "a", "Transform": {"x": 10, "y": 20}, "Velocity": {"vx": 0, "vy": 0},
+                 "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}, "Script": {"arquivo": "scripts/a.rhai"}},
+                {"id": 2, "nome": "b", "Etiquetas": ["moeda"], "Transform": {"x": 0, "y": 0},
+                 "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}}
+            ]
+        })
+        .to_string();
+        pacote::carregar_texto(&texto).expect("cena").cena
+    }
+
+    fn scripts(src: &str, cena: &Cena) -> Scripts {
+        Scripts::novo(&[("scripts/a.rhai".to_string(), src.to_string())], cena).expect("script")
+    }
+
+    #[test]
+    fn a_cada_passo_move_a_entidade_e_aceita_inteiro_com_decimal() {
+        let mut c = cena();
+        let mut s = scripts("fn a_cada_passo(e, dt) { e.x += 10 * dt; e.vy = 5; }", &c);
+        let saida = s.passo(&mut c, 0.5, &[]);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert!((c.numero(1, "Transform", "x").unwrap() - 15.0).abs() < 1e-9);
+        assert_eq!(c.numero(1, "Velocity", "vy"), Some(5.0));
+    }
+
+    #[test]
+    fn variaveis_som_e_destruir() {
+        let mut c = cena();
+        let mut s = scripts(
+            r#"fn ao_iniciar(e) { e.definir("fim", false); }
+               fn a_cada_passo(e, dt) {
+                   e.somar("pontos", 2);
+                   e.emitir("moeda");
+                   if e.ler("pontos") >= 2 { e.destruir(); e.parar(); }
+               }"#,
+            &c,
+        );
+        let s1 = s.passo(&mut c, 0.1, &[]);
+        assert!(s1.erros.is_empty(), "{:?}", s1.erros);
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(2.0));
+        assert_eq!(s1.emitidos, vec!["moeda".to_string()]);
+        assert!(
+            !s1.destruiu && !s1.parar,
+            "ler vê o valor de antes do passo"
+        );
+        let s2 = s.passo(&mut c, 0.1, &[]);
+        assert!(s2.destruiu && s2.parar);
+        c.flush();
+        assert!(c.get(1).is_none());
+        // Entidade morta: o script não roda mais e não dá erro.
+        let s3 = s.passo(&mut c, 0.1, &[]);
+        assert!(s3.erros.is_empty() && !s3.destruiu);
+    }
+
+    #[test]
+    fn ao_colidir_recebe_o_outro_com_etiquetas() {
+        let mut c = cena();
+        let mut s = scripts(
+            r#"fn ao_colidir(e, outro) {
+                   if outro.etiquetas.contains("moeda") { e.somar("pontos", 1); }
+               }"#,
+            &c,
+        );
+        let ev = vec![("gatilho".to_string(), json!({"para": 1, "outro": 2}))];
+        let saida = s.passo(&mut c, 0.1, &ev);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(1.0));
+    }
+
+    #[test]
+    fn memoria_da_entidade_persiste_entre_passos() {
+        let mut c = cena();
+        let mut s = scripts(
+            r#"fn a_cada_passo(e, dt) {
+                   let n = e.obter("n");
+                   if n == () { n = 0; }
+                   e.salvar("n", n + 1);
+                   e.definir("pontos", n + 1);
+               }"#,
+            &c,
+        );
+        for _ in 0..3 {
+            let saida = s.passo(&mut c, 0.1, &[]);
+            assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        }
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(3.0));
+    }
+
+    #[test]
+    fn laco_infinito_vira_erro_e_desliga_so_esse_script() {
+        let mut c = cena();
+        let mut s = scripts("fn a_cada_passo(e, dt) { loop { } }", &c);
+        let s1 = s.passo(&mut c, 0.1, &[]);
+        assert_eq!(s1.erros.len(), 1, "{:?}", s1.erros);
+        assert!(s1.erros[0].contains("scripts/a.rhai"), "{:?}", s1.erros);
+        let s2 = s.passo(&mut c, 0.1, &[]);
+        assert!(s2.erros.is_empty(), "script desligado não repete o erro");
+    }
+
+    #[test]
+    fn eval_fica_desligado() {
+        let mut c = cena();
+        let mut s = scripts(r#"fn a_cada_passo(e, dt) { eval("1 + 1"); }"#, &c);
+        assert_eq!(s.passo(&mut c, 0.1, &[]).erros.len(), 1);
+    }
+
+    #[test]
+    fn erro_de_sintaxe_cita_o_arquivo() {
+        let c = cena();
+        let Err(e) = Scripts::novo(&[("scripts/a.rhai".to_string(), "fn ( {".to_string())], &c)
+        else {
+            panic!("devia falhar");
+        };
+        assert!(e.contains("scripts/a.rhai"), "{e}");
+    }
+
+    #[test]
+    fn script_que_o_pacote_nao_trouxe_e_recusado() {
+        let c = cena();
+        let Err(e) = Scripts::novo(&[], &c) else {
+            panic!("devia falhar");
+        };
+        assert!(e.contains("scripts/a.rhai"), "{e}");
+    }
+}

@@ -1,6 +1,6 @@
 //! O pacote de exemplo "Recolhe e Desvia" carrega, passa pelas regras e é jogável sem SDL.
 use player_nativo::animacao_sprite::{quadro_atual, Folha};
-use player_nativo::{hud_jogo, pacote, regras};
+use player_nativo::{hud_jogo, pacote, regras, scripts::Scripts};
 use runtime_core::Cena;
 use std::path::Path;
 
@@ -136,4 +136,23 @@ fn moedas_e_jogador_usam_folhas_de_sprites_animadas() {
     }
     let depois = quadro_atual(pk.cena.get(id).unwrap());
     assert_ne!(inicio, depois, "quadro devia ter avançado");
+}
+
+#[test]
+fn moedas_flutuam_por_script_sem_erro() {
+    let mut pk = pacote::carregar_pasta(Path::new(PASTA)).unwrap();
+    assert_eq!(pk.scripts.len(), 1, "um único arquivo serve às 10 moedas");
+    let mut sc = Scripts::novo(&pk.scripts, &pk.cena).expect("scripts");
+    let moeda = pk.cena.find("moeda_1").expect("moeda").id;
+    let y0 = pk.cena.numero(moeda, "Transform", "y").unwrap();
+    let mut mudou = false;
+    for _ in 0..60 {
+        pk.cena.avancar(pacote::DT_PASSO, TELA).unwrap();
+        let s = sc.passo(&mut pk.cena, pacote::DT_PASSO, &[]);
+        assert!(s.erros.is_empty(), "{:?}", s.erros);
+        let y = pk.cena.numero(moeda, "Transform", "y").unwrap();
+        assert!((y - y0).abs() <= 3.01, "y {y} saiu da faixa de y0 {y0}");
+        mudou |= (y - y0).abs() > 0.5;
+    }
+    assert!(mudou, "a moeda devia ter se mexido");
 }
