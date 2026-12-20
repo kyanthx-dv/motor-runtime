@@ -414,7 +414,7 @@ mod testes {
         let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1)]).unwrap();
         assert_eq!(s.destruidos, vec![2]);
         assert_eq!(s.emitidos, vec!["moeda".to_string()]);
-        assert_eq!(c.var_ler("pontos").unwrap(), json!(1));
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(1.0));
         c.flush();
         assert!(c.get(2).is_none());
         assert!(c.get(3).is_some());
@@ -429,7 +429,7 @@ mod testes {
         let r = ler(&e).unwrap();
         let et = Etiquetas::de_cena(&c);
         aplicar(&r, &mut c, &et, &[ev("colisao", 1, 2), ev("colisao", 2, 1)]).unwrap();
-        assert_eq!(c.var_ler("pontos").unwrap(), json!(1));
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(1.0));
     }
 
     #[test]
@@ -439,7 +439,7 @@ mod testes {
         let r = ler(&e).unwrap();
         let et = Etiquetas::de_cena(&c);
         aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1), ev("gatilho", 3, 1)]).unwrap();
-        assert_eq!(c.var_ler("pontos").unwrap(), json!(2));
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(2.0));
     }
 
     #[test]
@@ -457,7 +457,7 @@ mod testes {
         ];
         let s = aplicar(&r, &mut c, &et, &evs).unwrap();
         assert_eq!(s.destruidos, vec![2]);
-        assert_eq!(c.var_ler("pontos").unwrap(), json!(1));
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(1.0));
     }
 
     #[test]
