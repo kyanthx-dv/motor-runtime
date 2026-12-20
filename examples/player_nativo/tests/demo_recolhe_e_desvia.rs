@@ -27,6 +27,12 @@ fn carrega_com_regras_e_hud_validos() {
     assert_eq!(r.len(), 4);
     assert_eq!(hud_jogo::ler(&pk.cena.estado).expect("hud").len(), 5);
     assert_eq!(pk.visuais.len(), pk.cena.len());
+    // Todo `emitir` da demo tem som cadastrado e decodificável.
+    let nomes: Vec<&str> = pk.sons.iter().map(|(n, _)| n.as_str()).collect();
+    for esperado in ["moeda", "dano", "vitoria", "derrota"] {
+        assert!(nomes.contains(&esperado), "falta som {esperado}");
+    }
+    assert!(pk.sons.iter().all(|(_, s)| !s.amostras.is_empty()));
 }
 
 #[test]

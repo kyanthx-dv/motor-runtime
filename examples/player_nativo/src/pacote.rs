@@ -93,6 +93,8 @@ pub struct Pacote {
     pub visuais: Vec<Visual>,
     pub sprites: Vec<Option<SpriteVisual>>,
     pub assets: AssetCache,
+    /// `estado.sons` decodificados (nome do `emitir` → som), na ordem do JSON.
+    pub sons: Vec<(String, Arc<crate::audio::Som>)>,
 }
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
@@ -120,6 +122,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         visuais,
         sprites,
         assets: AssetCache::default(),
+        sons: Vec::new(),
     })
 }
 
@@ -188,6 +191,12 @@ where
 {
     let mut pacote = carregar_texto(texto)?;
     pacote.assets = carregar_assets(&pacote.cena, |caminho| ler(caminho))?;
+    for (nome, arquivo) in crate::audio::ler_sons(&pacote.cena.estado)? {
+        let bytes = ler(&arquivo).map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
+        let som = crate::audio::decodificar_wav(&bytes)
+            .map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
+        pacote.sons.push((nome, Arc::new(som)));
+    }
     Ok(pacote)
 }
 
