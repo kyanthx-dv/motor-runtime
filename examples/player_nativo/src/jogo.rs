@@ -228,7 +228,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         .collect::<Result<_, String>>()?;
     // Áudio: se não houver dispositivo (CI, aparelho sem som) o jogo segue mudo, sem erro.
     let sons: HashMap<String, Arc<Som>> = sons.into_iter().collect();
-    let audio = if sons.is_empty() {
+    let mut audio = if sons.is_empty() {
         None
     } else {
         let aberto = sdl.audio().and_then(|a| {
@@ -384,7 +384,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 sprites_prontos = sprites_iniciais.clone();
                 etiquetas = regras::Etiquetas::de_cena(&cena);
                 entrada.soltar_tudo();
-                if let Some(d) = &audio {
+                if let Some(d) = &mut audio {
                     d.lock().0.parar_tudo();
                 }
                 relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
@@ -415,7 +415,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let evs = cena.eventos_pendentes();
             if !regras_jogo.is_empty() {
                 let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
-                if let Some(d) = &audio {
+                if let Some(d) = &mut audio {
                     for n in &saida.emitidos {
                         if let Some(som) = sons.get(n) {
                             d.lock().0.tocar(som.clone());
