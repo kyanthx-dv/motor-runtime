@@ -1,16 +1,30 @@
-//! Player nativo (computador). Uso: `player [--jogo PASTA] [--carga N] [--auto-sair SEGUNDOS] [--software] [--hud|--sem-hud]`
+//! Player nativo (computador). Uso: `player [--jogo PASTA] [--carga N] [--auto-sair SEGUNDOS] [--software] [--console] [--hud|--sem-hud]`
 //! ou `player --jogo PASTA --despejar PASSOS` (sem janela: imprime os retângulos de desenho após N passos fixos).
 use player_nativo::{executar, Opcoes};
+
+/// Windows: o jogador comum não deve ver uma janela preta de console. Some logo que o jogo abre (`--console` mantém).
+#[cfg(windows)]
+fn esconder_console() {
+    extern "system" {
+        fn FreeConsole() -> i32;
+    }
+    // SAFETY: chamada simples da API do Windows, sem ponteiros; falhar só deixa o console aberto.
+    unsafe {
+        FreeConsole();
+    }
+}
 
 fn main() {
     let mut o = Opcoes::padrao();
     let mut despejar: Option<u32> = None;
+    let mut console = false;
     let mut a = std::env::args().skip(1);
     while let Some(arg) = a.next() {
         match arg.as_str() {
             "--carga" => o.carga = a.next().and_then(|v| v.parse().ok()).unwrap_or(o.carga),
             "--auto-sair" => o.auto_sair = a.next().and_then(|v| v.parse().ok()),
             "--software" => o.software = true,
+            "--console" => console = true,
             "--hud" => o.hud = Some(true),
             "--sem-hud" => o.hud = Some(false),
             "--despejar" => match a.next().and_then(|v| v.parse().ok()) {
@@ -47,6 +61,14 @@ fn main() {
         }
         return;
     }
+    // Jogo de verdade (pacote, sem --auto-sair nem --console): sem console; erros viram caixa de mensagem.
+    #[cfg(windows)]
+    if !console && o.pacote.is_some() && o.auto_sair.is_none() {
+        esconder_console();
+        o.caixa_de_erro = true;
+    }
+    #[cfg(not(windows))]
+    let _ = console;
     // `executar` já escreve o erro em stderr; aqui só sinalizamos a falha ao sistema.
     if executar(o).is_err() {
         std::process::exit(1);

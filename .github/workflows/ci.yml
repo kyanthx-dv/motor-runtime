@@ -258,7 +258,7 @@ jobs:
           mkdir -p dist/jogo
           cp examples/player_nativo/target/release/player.exe dist/
           cp -r examples/player_nativo/jogos/recolhe-e-desvia/. dist/jogo/
-          printf '@echo off\r\ncd /d "%%~dp0"\r\nplayer.exe --jogo jogo\r\npause\r\n' > dist/JOGAR.bat
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" player.exe --jogo jogo\r\n' > dist/JOGAR.bat
           ls -R dist
       - uses: actions/upload-artifact@v4
         with:
