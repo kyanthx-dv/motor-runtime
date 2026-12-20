@@ -159,7 +159,13 @@ mod testes {
         assert_eq!(e.eixos(), (0.0, 0.0));
         e.tecla(Direcao::Esquerda, false);
         e.tecla(Direcao::Cima, true);
-        assert!(perto(e.eixos(), (0.7071, -0.7071)));
+        assert!(perto(
+            e.eixos(),
+            (
+                std::f64::consts::FRAC_1_SQRT_2,
+                -std::f64::consts::FRAC_1_SQRT_2
+            )
+        ));
         e.tecla(Direcao::Cima, false);
         e.tecla(Direcao::Baixo, true);
         e.tecla(Direcao::Direita, false);
