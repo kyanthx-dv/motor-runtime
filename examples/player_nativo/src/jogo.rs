@@ -1,4 +1,5 @@
 //! Laço do player: SDL2 (janela, input, desenho de retângulos) + `runtime-core` + `Relogio` de passo fixo.
+use crate::audio::{Mixer, Som};
 use crate::camera_vista::VistaCamera;
 use crate::hud_jogo;
 use crate::input::{Direcao, Entrada};
@@ -9,8 +10,11 @@ use crate::relogio::Relogio;
 use crate::render::{ConfigJanela, Desenhista, ItemDesenho, Renderer, RetF, SpriteHandle};
 use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
+use sdl2::audio::{AudioCallback, AudioSpecDesired};
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Keycode;
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Tela lógica da cena (a mesma que a ABI usa); o SDL escala para a janela.
@@ -19,6 +23,16 @@ const MAX_PASSOS: u32 = 4;
 const MAX_REAL: f64 = 0.25;
 const CARGAS: [u32; 3] = [1000, 5000, 10000];
 const REINICIO_S: f64 = 45.0;
+
+/// Ponte entre o `Mixer` (sem SDL) e o callback de áudio do SDL.
+struct Voz(Mixer);
+
+impl AudioCallback for Voz {
+    type Channel = i16;
+    fn callback(&mut self, saida: &mut [i16]) {
+        self.0.misturar(saida);
+    }
+}
 
 #[derive(Clone, Copy)]
 struct SpritePronto {
@@ -167,7 +181,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
-    let (mut cena, mut visuais, sprites, assets) = match &op.pacote {
+    let (mut cena, mut visuais, sprites, assets, sons) = match &op.pacote {
         Some(origem) => {
             let pk = carregar_pacote(origem)?;
             println!(
@@ -175,13 +189,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 pk.cena.len(),
                 pk.visuais.len()
             );
-            (pk.cena, pk.visuais, pk.sprites, pk.assets)
+            (pk.cena, pk.visuais, pk.sprites, pk.assets, pk.sons)
         }
         None => (
             criar_cena(carga)?,
             Vec::new(),
             Vec::new(),
             pacote::AssetCache::default(),
+            Vec::new(),
         ),
     };
     let mut sprites_prontos: Vec<Option<SpritePronto>> = sprites
@@ -211,6 +226,30 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }))
         })
         .collect::<Result<_, String>>()?;
+    // Áudio: se não houver dispositivo (CI, aparelho sem som) o jogo segue mudo, sem erro.
+    let sons: HashMap<String, Arc<Som>> = sons.into_iter().collect();
+    let audio = if sons.is_empty() {
+        None
+    } else {
+        let aberto = sdl.audio().and_then(|a| {
+            let d = AudioSpecDesired {
+                freq: Some(44100),
+                channels: Some(1),
+                samples: Some(512),
+            };
+            a.open_playback(None, &d, |spec| Voz(Mixer::novo(spec.freq.max(1) as u32)))
+        });
+        match aberto {
+            Ok(d) => {
+                d.resume();
+                Some(d)
+            }
+            Err(e) => {
+                eprintln!("player: sem áudio ({e}); seguindo mudo");
+                None
+            }
+        }
+    };
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
     // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
@@ -373,6 +412,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let evs = cena.eventos_pendentes();
             if !regras_jogo.is_empty() {
                 let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
+                if let Some(d) = &audio {
+                    for n in &saida.emitidos {
+                        if let Some(som) = sons.get(n) {
+                            d.lock().0.tocar(som.clone());
+                        }
+                    }
+                }
                 if saida.parar {
                     fim = true;
                     entrada.soltar_tudo();
