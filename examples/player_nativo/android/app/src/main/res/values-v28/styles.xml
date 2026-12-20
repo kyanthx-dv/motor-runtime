@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Usa a área do recorte (notch/câmera) também: o jogo ocupa a tela inteira, sem faixa preta em cima. -->
+    <style name="TemaJogo" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tela cheia sem título; a barra de status/navegação é escondida em PlayerActivity (modo imersivo). -->
+    <style name="TemaJogo" parent="@android:style/Theme.NoTitleBar.Fullscreen" />
+</resources>
