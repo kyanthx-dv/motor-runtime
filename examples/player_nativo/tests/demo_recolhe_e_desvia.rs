@@ -6,13 +6,14 @@ use std::path::Path;
 const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/jogos/recolhe-e-desvia");
 const TELA: (f64, f64) = pacote::TELA;
 
-fn passo(cena: &mut Cena, r: &[regras::Regra], et: &regras::Etiquetas) {
+fn passo(cena: &mut Cena, r: &[regras::Regra], et: &regras::Etiquetas) -> bool {
     cena.avancar(pacote::DT_PASSO, TELA).expect("passo");
     let evs = cena.eventos_pendentes();
     let s = regras::aplicar(r, cena, et, &evs).expect("regras");
     if !s.destruidos.is_empty() {
         cena.flush();
     }
+    s.parar
 }
 
 fn numero(cena: &mut Cena, v: &str) -> f64 {
@@ -23,8 +24,8 @@ fn numero(cena: &mut Cena, v: &str) -> f64 {
 fn carrega_com_regras_e_hud_validos() {
     let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
     let r = regras::ler(&pk.cena.estado).expect("regras");
-    assert_eq!(r.len(), 2);
-    assert_eq!(hud_jogo::ler(&pk.cena.estado).expect("hud").len(), 2);
+    assert_eq!(r.len(), 4);
+    assert_eq!(hud_jogo::ler(&pk.cena.estado).expect("hud").len(), 5);
     assert_eq!(pk.visuais.len(), pk.cena.len());
 }
 
@@ -72,4 +73,38 @@ fn partida_longa_nao_quebra_e_respeita_os_limites() {
         (0.0..=1200.0).contains(&x) && (0.0..=675.0).contains(&y),
         "{x},{y}"
     );
+}
+
+#[test]
+fn juntar_dez_moedas_vence_e_para() {
+    let mut pk = pacote::carregar_pasta(Path::new(PASTA)).unwrap();
+    let r = regras::ler(&pk.cena.estado).unwrap();
+    let et = regras::Etiquetas::de_cena(&pk.cena);
+    // Atalho de teste: coloca o jogador em cima de cada moeda, uma por vez (gatilho a cada passo).
+    let moedas: Vec<u64> = pk
+        .cena
+        .ids()
+        .into_iter()
+        .filter(|&id| et.tem(id, "moeda"))
+        .collect();
+    assert_eq!(moedas.len(), 10);
+    let jogador = pk.cena.find("jogador").unwrap().id;
+    let mut parou = false;
+    for m in moedas {
+        let (x, y) = pk
+            .cena
+            .get(m)
+            .unwrap()
+            .componente("Transform")
+            .map_or((0.0, 0.0), |t| {
+                (t["x"].as_f64().unwrap(), t["y"].as_f64().unwrap())
+            });
+        pk.cena.definir_numero(jogador, "Transform", "x", x);
+        pk.cena.definir_numero(jogador, "Transform", "y", y);
+        for _ in 0..3 {
+            parou |= passo(&mut pk.cena, &r, &et);
+        }
+    }
+    assert!(parou, "a 10ª moeda devia parar o jogo");
+    assert_eq!(pk.cena.var_ler("venceu").unwrap(), serde_json::json!(true));
 }

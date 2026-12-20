@@ -8,7 +8,11 @@
 //! - Alvos só por `Etiquetas` (nunca por nome ou id). A ordem de `a`/`b` não importa: o par que bateu com as
 //!   etiquetas é ligado a `a` e `b`.
 //! - Cada par de entidades dispara cada regra no máximo uma vez por passo (colisão sólida avisa os dois lados).
-//! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara mais nenhuma regra até o fim do lote.
+//! - `se` (opcional, também no HUD): lista de condições `{"variavel","op","valor"}` (`==  !=  <  <=  >  >=`); todas precisam valer
+//!   no instante em que a regra dispara (regras e ações anteriores já mudaram as variáveis). Sem `se`, sempre vale.
+//! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara regras em eventos seguintes do mesmo lote
+//!   (várias regras do MESMO evento ainda a enxergam: ela só some no `flush`).
+//! - `{"parar":{}}` congela a simulação (fim de partida): o player continua desenhando e espera reiniciar (R ou toque).
 //! - `emitir` só devolve o nome (o áudio do PR 7 vai consumir); `somar`/`definir` usam as variáveis de `estado.vars`.
 //! - Variáveis e tipos são conferidos na carga: erro de regra para o carregamento com mensagem clara.
 use runtime_core::Cena;
@@ -31,8 +35,26 @@ pub enum Alvo {
     B,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
+    Igual,
+    Diferente,
+    Menor,
+    MenorIgual,
+    Maior,
+    MaiorIgual,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Condicao {
+    pub variavel: String,
+    pub op: Op,
+    pub valor: Value,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Acao {
+    Parar,
     Somar { variavel: String, valor: f64 },
     Definir { variavel: String, valor: Value },
     Destruir(Alvo),
@@ -41,6 +63,7 @@ pub enum Acao {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Regra {
+    pub se: Vec<Condicao>,
     pub evento: Gatilho,
     pub a: String,
     pub b: String,
@@ -53,6 +76,8 @@ pub struct Saida {
     /// Ids marcados para destruição (a cena já recebeu `destroy`; quem chamou deve dar `flush`).
     pub destruidos: Vec<u64>,
     pub emitidos: Vec<String>,
+    /// Alguma regra pediu `parar` (fim de partida).
+    pub parar: bool,
 }
 
 /// Etiquetas por entidade, lidas uma vez na carga (ler JSON por evento seria caro e desnecessário).
@@ -122,6 +147,80 @@ fn tipo(v: &Value) -> &'static str {
     }
 }
 
+const MAX_CONDICOES: usize = 8;
+
+/// Lê `se` (opcional). `vars` é `estado.vars`: variável e tipo são conferidos na carga.
+pub fn ler_condicoes(
+    se: Option<&Value>,
+    onde: &str,
+    vars: &Value,
+) -> Result<Vec<Condicao>, String> {
+    let Some(se) = se else {
+        return Ok(Vec::new());
+    };
+    let lista = se
+        .as_array()
+        .filter(|l| !l.is_empty() && l.len() <= MAX_CONDICOES)
+        .ok_or_else(|| format!("{onde}.se: precisa ser lista de 1 a {MAX_CONDICOES} condições"))?;
+    let mut saida = Vec::with_capacity(lista.len());
+    for (k, c) in lista.iter().enumerate() {
+        let onde = format!("{onde}.se[{k}]");
+        let variavel = nome_var(c, &onde, vars)?.to_string();
+        let op = match c.get("op").and_then(Value::as_str) {
+            Some("==") => Op::Igual,
+            Some("!=") => Op::Diferente,
+            Some("<") => Op::Menor,
+            Some("<=") => Op::MenorIgual,
+            Some(">") => Op::Maior,
+            Some(">=") => Op::MaiorIgual,
+            _ => return Err(format!("{onde}: `op` precisa ser ==, !=, <, <=, > ou >=")),
+        };
+        let valor = c
+            .get("valor")
+            .cloned()
+            .ok_or_else(|| format!("{onde}: falta `valor`"))?;
+        let t = tipo(&vars[variavel.as_str()]);
+        if tipo(&valor) != t || valor.as_f64().is_some_and(|n| !n.is_finite()) {
+            return Err(format!(
+                "{onde}: `valor` precisa ser {t} (o tipo da variável)"
+            ));
+        }
+        if t != "número" && !matches!(op, Op::Igual | Op::Diferente) {
+            return Err(format!("{onde}: só ==/!= valem para {t}"));
+        }
+        saida.push(Condicao {
+            variavel,
+            op,
+            valor,
+        });
+    }
+    Ok(saida)
+}
+
+/// Todas as condições valem? Lista vazia vale. Variável sumida ou de outro tipo: não vale.
+pub fn avaliar(condicoes: &[Condicao], estado: &Value) -> bool {
+    condicoes.iter().all(|c| {
+        let Some(atual) = estado.get("vars").and_then(|v| v.get(&c.variavel)) else {
+            return false;
+        };
+        match (atual.as_f64(), c.valor.as_f64()) {
+            (Some(a), Some(b)) => match c.op {
+                Op::Igual => a == b,
+                Op::Diferente => a != b,
+                Op::Menor => a < b,
+                Op::MenorIgual => a <= b,
+                Op::Maior => a > b,
+                Op::MaiorIgual => a >= b,
+            },
+            _ => match c.op {
+                Op::Igual => atual == &c.valor,
+                Op::Diferente => atual != &c.valor && tipo(atual) == tipo(&c.valor),
+                _ => false,
+            },
+        }
+    })
+}
+
 fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
         format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir)")
@@ -167,6 +266,7 @@ fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
             Some("b") => Ok(Acao::Destruir(Alvo::B)),
             _ => Err(format!("{onde}: destruir precisa de `alvo` \"a\" ou \"b\"")),
         },
+        "parar" => Ok(Acao::Parar),
         "emitir" => {
             let n = corpo
                 .get("nome")
@@ -223,7 +323,9 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             .enumerate()
             .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars))
             .collect::<Result<Vec<_>, _>>()?;
+        let se = ler_condicoes(r.get("se"), &onde, &vars)?;
         saida.push(Regra {
+            se,
             evento,
             a,
             b,
@@ -248,6 +350,10 @@ pub fn aplicar(
     let mut disparou: HashSet<(usize, u64, u64)> = HashSet::new();
     let mut mortos: HashSet<u64> = HashSet::new();
     for (nome, dados) in eventos {
+        // Depois de `parar` o resto do lote não vale mais (evita vitória e derrota no mesmo passo).
+        if saida.parar {
+            break;
+        }
         let tipo = match nome.as_str() {
             "gatilho" => Gatilho::Gatilho,
             "colisao" => Gatilho::Colisao,
@@ -259,6 +365,8 @@ pub fn aplicar(
         ) else {
             continue;
         };
+        // Quem já morreu em eventos ANTERIORES do lote não dispara mais; regras do mesmo evento ainda o enxergam.
+        let mortos_antes = mortos.clone();
         for (i, r) in regras.iter().enumerate().filter(|(_, r)| r.evento == tipo) {
             // A ordem não importa: tenta (para, outro) e depois o inverso.
             let par = if etiquetas.tem(para, &r.a) && etiquetas.tem(outro, &r.b) {
@@ -268,7 +376,10 @@ pub fn aplicar(
             } else {
                 continue;
             };
-            if mortos.contains(&par.0) || mortos.contains(&par.1) {
+            if mortos_antes.contains(&par.0) || mortos_antes.contains(&par.1) {
+                continue;
+            }
+            if !avaliar(&r.se, &cena.estado) {
                 continue;
             }
             if !disparou.insert((i, par.0.min(par.1), par.0.max(par.1))) {
@@ -292,6 +403,7 @@ pub fn aplicar(
                         }
                     }
                     Acao::Emitir(n) => saida.emitidos.push(n.clone()),
+                    Acao::Parar => saida.parar = true,
                 }
             }
         }
@@ -479,6 +591,65 @@ mod testes {
         let et = Etiquetas::de_cena(&c);
         aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1)]).unwrap();
         assert_eq!(c.var_ler("fim").unwrap(), json!(true));
+    }
+
+    fn estado_fim() -> Value {
+        json!({
+            "vars": {"pontos": 0, "vidas": 1, "fim": false, "msg": "oi"},
+            "regras": [
+                {"quando":{"evento":"colisao","a":{"etiqueta":"jogador"},"b":{"etiqueta":"moeda"}},
+                 "fazer":[{"somar":{"variavel":"vidas","valor":-1}},{"destruir":{"alvo":"b"}}]},
+                {"quando":{"evento":"colisao","a":{"etiqueta":"jogador"},"b":{"etiqueta":"moeda"}},
+                 "se":[{"variavel":"vidas","op":"<=","valor":0}],
+                 "fazer":[{"definir":{"variavel":"fim","valor":true}},{"parar":{}}]}
+            ]
+        })
+    }
+
+    #[test]
+    fn condicao_ve_o_efeito_da_regra_anterior_do_mesmo_evento_e_para() {
+        let e = estado_fim();
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        let s = aplicar(&r, &mut c, &et, &[ev("colisao", 1, 2)]).unwrap();
+        assert!(s.parar);
+        assert_eq!(c.var_ler("fim").unwrap(), json!(true));
+    }
+
+    #[test]
+    fn condicao_falsa_nao_dispara_nem_consome_o_par() {
+        let mut e = estado_fim();
+        e["vars"]["vidas"] = json!(3);
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        let s = aplicar(&r, &mut c, &et, &[ev("colisao", 1, 2)]).unwrap();
+        assert!(!s.parar);
+        assert_eq!(c.var_ler("fim").unwrap(), json!(false));
+    }
+
+    #[test]
+    fn avaliar_operadores_e_tipos() {
+        let vars = json!({"vars": {"n": 5, "ok": true, "t": "a"}});
+        let cond = |v: &str, op: &str, valor: Value| {
+            ler_condicoes(
+                Some(&json!([{"variavel": v, "op": op, "valor": valor}])),
+                "t",
+                &vars["vars"],
+            )
+        };
+        let vale = |v: &str, op: &str, valor: Value| avaliar(&cond(v, op, valor).unwrap(), &vars);
+        assert!(vale("n", "==", json!(5)) && vale("n", ">=", json!(5)) && vale("n", "<", json!(6)));
+        assert!(!vale("n", ">", json!(5)) && vale("n", "!=", json!(4)));
+        assert!(vale("ok", "==", json!(true)) && !vale("ok", "==", json!(false)));
+        assert!(vale("t", "==", json!("a")) && vale("t", "!=", json!("b")));
+        assert!(cond("n", "<", json!("5")).is_err());
+        assert!(cond("ok", "<", json!(true)).is_err());
+        assert!(cond("nada", "==", json!(1)).is_err());
+        assert!(cond("n", "=~", json!(1)).is_err());
+        assert!(ler_condicoes(Some(&json!([])), "t", &vars["vars"]).is_err());
+        assert!(avaliar(&[], &vars));
     }
 
     #[test]

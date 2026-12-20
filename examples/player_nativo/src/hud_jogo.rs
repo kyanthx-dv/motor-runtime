@@ -5,6 +5,7 @@
 //! "visivel":true }]`. Só marcadores simples `{variavel}` (nome com letras, dígitos e `_`) lidos de `estado.vars`;
 //! sem expressões e sem escape de chaves. Variável ausente aparece como `?`.
 use crate::fonte;
+use crate::regras::{avaliar, ler_condicoes, Condicao};
 use crate::render::{Cor, RetF};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -26,6 +27,8 @@ pub struct ElementoHud {
     pub escala: i32,
     pub cor: Cor,
     pub visivel: bool,
+    /// Só aparece quando todas valem (ex.: tela de fim).
+    se: Vec<Condicao>,
 }
 
 /// Texto pronto para desenhar: cor e retângulos em pixels lógicos da tela.
@@ -148,7 +151,10 @@ pub fn ler(estado: &Value) -> Result<Vec<ElementoHud>, String> {
                 .as_bool()
                 .ok_or_else(|| format!("hud \"{id}\": `visivel` precisa ser true/false"))?,
         };
+        let vars = estado.get("vars").cloned().unwrap_or(Value::Null);
+        let se = ler_condicoes(e.get("se"), &format!("hud \"{id}\""), &vars)?;
         saida.push(ElementoHud {
+            se,
             id,
             partes,
             x,
@@ -200,7 +206,10 @@ impl ElementoHud {
 pub fn montar(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoPronto> {
     let mut saida = Vec::new();
     let mut tmp = Vec::new();
-    for e in elementos.iter().filter(|e| e.visivel) {
+    for e in elementos
+        .iter()
+        .filter(|e| e.visivel && avaliar(&e.se, estado))
+    {
         tmp.clear();
         fonte::retangulos(&e.texto(estado), 0, 0, e.escala, &mut tmp);
         saida.push(TextoPronto {
@@ -281,6 +290,26 @@ mod testes {
         assert!(ler(&base(json!({"texto": "a}"}))).is_err());
         assert!(ler(&base(json!({"texto": "x".repeat(201)}))).is_err());
         assert!(ler(&base(json!({"texto": "x".repeat(200)}))).is_ok());
+    }
+
+    #[test]
+    fn se_controla_a_visibilidade_pelas_variaveis() {
+        let mut e = est(
+            json!([{"id":"fim","tipo":"texto","texto":"FIM","x":0,"y":0,
+                    "se":[{"variavel":"fim","op":"==","valor":true}]}]),
+            json!({"fim": false}),
+        );
+        let h = ler(&e).unwrap();
+        assert!(montar(&h, &e).is_empty());
+        e["vars"]["fim"] = json!(true);
+        assert_eq!(montar(&h, &e).len(), 1);
+        // variável inexistente ou tipo errado: erro na carga
+        let ruim = est(
+            json!([{"id":"a","tipo":"texto","texto":"x","x":0,"y":0,
+                    "se":[{"variavel":"nada","op":"==","valor":true}]}]),
+            json!({}),
+        );
+        assert!(ler(&ruim).is_err());
     }
 
     #[test]
