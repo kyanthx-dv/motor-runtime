@@ -35,7 +35,7 @@ pub fn decodificar_wav(b: &[u8]) -> Result<Som, String> {
     }
     let (mut fmt, mut dados): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None);
     let mut i = 12;
-    while i + 8 <= b.len() {
+    while i.checked_add(8).is_some_and(|f| f <= b.len()) {
         let id = &b[i..i + 4];
         let n = u32_le(b, i + 4).ok_or("WAV truncado")? as usize;
         let ini = i + 8;
@@ -145,15 +145,18 @@ impl Mixer {
         self.vozes.push(Voz { som, pos: 0.0 });
     }
 
+    /// Silencia tudo (ao reiniciar a partida).
+    pub fn parar_tudo(&mut self) {
+        self.vozes.clear();
+    }
+
     pub fn vozes(&self) -> usize {
         self.vozes.len()
     }
 
     /// Preenche `saida` (mono) somando todas as vozes; vozes que acabaram saem.
     pub fn misturar(&mut self, saida: &mut [i16]) {
-        for o in saida.iter_mut() {
-            *o = 0;
-        }
+        saida.fill(0);
         for v in &mut self.vozes {
             let passo = v.som.taxa as f64 / self.taxa;
             for o in saida.iter_mut() {

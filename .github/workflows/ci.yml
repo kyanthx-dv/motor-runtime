@@ -247,6 +247,7 @@ jobs:
         shell: bash
         env:
           SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
         run: |
           P=examples/player_nativo/target/release/player.exe
           "$P" --jogo examples/player_nativo/jogos/recolhe-e-desvia --auto-sair 3 | tee saida-demo.txt

@@ -384,6 +384,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 sprites_prontos = sprites_iniciais.clone();
                 etiquetas = regras::Etiquetas::de_cena(&cena);
                 entrada.soltar_tudo();
+                if let Some(d) = &audio {
+                    d.lock().0.parar_tudo();
+                }
                 relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
                 (fim, pausado, desde_reinicio) = (false, false, 0.0);
             }
