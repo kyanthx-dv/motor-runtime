@@ -243,10 +243,26 @@ jobs:
           mkdir vazia
           if "$P" --jogo vazia --auto-sair 1 2> erro-pasta.txt; then echo "devia falhar"; exit 1; fi
           cat erro-pasta.txt; grep -q "não foi possível ler" erro-pasta.txt
+      - name: Jogo de exemplo (Recolhe e Desvia) sem tela
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          P=examples/player_nativo/target/release/player.exe
+          "$P" --jogo examples/player_nativo/jogos/recolhe-e-desvia --auto-sair 3 | tee saida-demo.txt
+          grep -q "saiu normalmente" saida-demo.txt
+      - name: Montar a pasta jogável (exe + jogo + JOGAR.bat)
+        shell: bash
+        run: |
+          mkdir -p dist/jogo
+          cp examples/player_nativo/target/release/player.exe dist/
+          cp -r examples/player_nativo/jogos/recolhe-e-desvia/. dist/jogo/
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nplayer.exe --jogo jogo\r\npause\r\n' > dist/JOGAR.bat
+          ls -R dist
       - uses: actions/upload-artifact@v4
         with:
           name: player-nativo-windows-x64
-          path: examples/player_nativo/target/release/player.exe
+          path: dist
           retention-days: 14
 
   player-android:
@@ -325,7 +341,7 @@ jobs:
           cp examples/player_nativo/target/${{ matrix.alvo }}/release/libplayer_nativo.so "$A/jniLibs/${{ matrix.abi }}/"
           # O pacote de jogo vai DENTRO do APK (assets/jogo/...): o player lê dali, sem rede e sem arquivos externos.
           mkdir -p "$A/assets"
-          cp -r examples/player_nativo/jogo "$A/assets/jogo"
+          cp -r examples/player_nativo/jogos/recolhe-e-desvia "$A/assets/jogo"
           cd examples/player_nativo/android
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk"

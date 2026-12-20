@@ -1,0 +1,75 @@
+//! O pacote de exemplo "Recolhe e Desvia" carrega, passa pelas regras e é jogável sem SDL.
+use player_nativo::{hud_jogo, pacote, regras};
+use runtime_core::Cena;
+use std::path::Path;
+
+const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/jogos/recolhe-e-desvia");
+const TELA: (f64, f64) = pacote::TELA;
+
+fn passo(cena: &mut Cena, r: &[regras::Regra], et: &regras::Etiquetas) {
+    cena.avancar(pacote::DT_PASSO, TELA).expect("passo");
+    let evs = cena.eventos_pendentes();
+    let s = regras::aplicar(r, cena, et, &evs).expect("regras");
+    if !s.destruidos.is_empty() {
+        cena.flush();
+    }
+}
+
+fn numero(cena: &mut Cena, v: &str) -> f64 {
+    cena.var_ler(v).unwrap().as_f64().unwrap()
+}
+
+#[test]
+fn carrega_com_regras_e_hud_validos() {
+    let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+    let r = regras::ler(&pk.cena.estado).expect("regras");
+    assert_eq!(r.len(), 2);
+    assert_eq!(hud_jogo::ler(&pk.cena.estado).expect("hud").len(), 2);
+    assert_eq!(pk.visuais.len(), pk.cena.len());
+}
+
+#[test]
+fn jogador_andando_para_a_direita_coleta_a_moeda_do_caminho() {
+    let mut pk = pacote::carregar_pasta(Path::new(PASTA)).unwrap();
+    let r = regras::ler(&pk.cena.estado).unwrap();
+    let et = regras::Etiquetas::de_cena(&pk.cena);
+    let antes = pk.cena.len();
+    pk.cena.entrada = (1.0, 0.0);
+    for _ in 0..90 {
+        passo(&mut pk.cena, &r, &et);
+    }
+    assert!(numero(&mut pk.cena, "pontos") >= 1.0);
+    assert!(pk.cena.len() < antes);
+}
+
+#[test]
+fn partida_longa_nao_quebra_e_respeita_os_limites() {
+    let mut pk = pacote::carregar_pasta(Path::new(PASTA)).unwrap();
+    let r = regras::ler(&pk.cena.estado).unwrap();
+    let et = regras::Etiquetas::de_cena(&pk.cena);
+    let antes = pk.cena.len();
+    for i in 0..3600 {
+        // zigue-zague para varrer a arena
+        pk.cena.entrada = match (i / 120) % 4 {
+            0 => (1.0, 0.0),
+            1 => (0.0, 1.0),
+            2 => (-1.0, 0.0),
+            _ => (0.0, -1.0),
+        };
+        passo(&mut pk.cena, &r, &et);
+    }
+    let (p, v) = (
+        numero(&mut pk.cena, "pontos"),
+        numero(&mut pk.cena, "vidas"),
+    );
+    assert!((0.0..=10.0).contains(&p), "pontos {p}");
+    assert!((-6.0..=3.0).contains(&v), "vidas {v}");
+    assert!(pk.cena.len() <= antes);
+    // câmera segue e fica dentro da arena
+    let cam = &pk.cena.estado["camera"];
+    let (x, y) = (cam["x"].as_f64().unwrap(), cam["y"].as_f64().unwrap());
+    assert!(
+        (0.0..=1200.0).contains(&x) && (0.0..=675.0).contains(&y),
+        "{x},{y}"
+    );
+}
