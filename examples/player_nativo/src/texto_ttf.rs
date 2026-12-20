@@ -119,6 +119,8 @@ impl CacheGlifos {
                 continue;
             };
             let px = (t.tamanho * escala).round().max(1.0);
+            // Origem do texto em pixels inteiros da janela: as letras caem na grade de pixels e não tremem.
+            let (ox, oy) = ((t.x * escala).round(), (t.y * escala).round());
             for g in fonte.posicionar(&t.texto, px) {
                 let chave = (
                     t.fonte.clone(),
@@ -137,8 +139,8 @@ impl CacheGlifos {
                     saida.push((
                         *h,
                         RetF {
-                            x: t.x + g.x / escala,
-                            y: t.y + g.y / escala,
+                            x: (ox + g.x) / escala,
+                            y: (oy + g.y) / escala,
                             w: g.w as f32 / escala,
                             h: g.h as f32 / escala,
                         },

@@ -155,14 +155,16 @@ impl Renderer for RendererSdl {
             .textures
             .get(&handle.0)
             .ok_or_else(|| format!("handle de Sprite inexistente: {}", handle.0))?;
-        let rect = Rect::new(
-            destino.x.round() as i32,
-            destino.y.round() as i32,
-            destino.w.max(1.0).round() as u32,
-            destino.h.max(1.0).round() as u32,
+        // Retângulo fracionário: com a tela lógica escalada, arredondar em unidades lógicas fazia letras e sprites
+        // tremerem 1–2 pixels da janela. Assim a posição cai exatamente onde o chamador calculou.
+        let rect = FRect::new(
+            destino.x,
+            destino.y,
+            destino.w.max(0.01),
+            destino.h.max(0.01),
         );
         self.canvas
-            .copy_ex(
+            .copy_ex_f(
                 textura,
                 None,
                 rect,
