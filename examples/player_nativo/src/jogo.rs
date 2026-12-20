@@ -4,6 +4,7 @@ use crate::hud_jogo;
 use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
 use crate::pacote;
+use crate::regras;
 use crate::relogio::Relogio;
 use crate::render::{ConfigJanela, Desenhista, ItemDesenho, Renderer, RetF, SpriteHandle};
 use crate::render_sdl::RendererSdl;
@@ -153,7 +154,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
-    let (mut cena, visuais, sprites, assets) = match &op.pacote {
+    let (mut cena, mut visuais, sprites, assets) = match &op.pacote {
         Some(origem) => {
             #[cfg(target_os = "android")]
             let pk = {
@@ -176,7 +177,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             pacote::AssetCache::default(),
         ),
     };
-    let sprites_prontos: Vec<Option<SpritePronto>> = sprites
+    let mut sprites_prontos: Vec<Option<SpritePronto>> = sprites
         .iter()
         .enumerate()
         .map(|(i, s)| {
@@ -211,6 +212,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
+    // (uma entrada por entidade com Transform, na ordem da cena) para sobreviver às entidades destruídas.
+    let regras_jogo = if modo_pacote {
+        regras::ler(&cena.estado)?
+    } else {
+        Vec::new()
+    };
+    let etiquetas = regras::Etiquetas::de_cena(&cena);
+    let mut ids_visuais: Vec<u64> = cena.posicoes().map(|(id, _, _)| id).collect();
     let mut entrada = Entrada::default();
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
@@ -327,6 +337,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
             cena.avancar(DT_CHAMADA, TELA).map_err(|e| e.detalhe)?;
+            // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
+            let evs = cena.eventos_pendentes();
+            if !regras_jogo.is_empty() {
+                let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
+                if !saida.destruidos.is_empty() {
+                    cena.flush();
+                    let m = regras::mascara_vivos(&ids_visuais, |id| cena.get(id).is_some());
+                    regras::filtrar(&mut visuais, &m);
+                    regras::filtrar(&mut sprites_prontos, &m);
+                    regras::filtrar(&mut ids_visuais, &m);
+                    anterior.limpar();
+                }
+            }
         }
         if relogio.saturados != sat_antes {
             if relogio.saturados > sat_antes {

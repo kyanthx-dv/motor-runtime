@@ -1,0 +1,494 @@
+//! Regras declarativas do jogo (`estado.regras`) e consumo dos eventos de colisão (PRs 2 e 3 do Jogo v1). Sem SDL.
+//!
+//! ```json
+//! { "quando": {"evento":"gatilho|colisao", "a":{"etiqueta":"jogador"}, "b":{"etiqueta":"moeda"}},
+//!   "fazer": [ {"somar":{"variavel":"pontos","valor":1}}, {"definir":{"variavel":"x","valor":0}},
+//!              {"destruir":{"alvo":"a|b"}}, {"emitir":{"nome":"moeda"}} ] }
+//! ```
+//! - Alvos só por `Etiquetas` (nunca por nome ou id). A ordem de `a`/`b` não importa: o par que bateu com as
+//!   etiquetas é ligado a `a` e `b`.
+//! - Cada par de entidades dispara cada regra no máximo uma vez por passo (colisão sólida avisa os dois lados).
+//! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara mais nenhuma regra até o fim do lote.
+//! - `emitir` só devolve o nome (o áudio do PR 7 vai consumir); `somar`/`definir` usam as variáveis de `estado.vars`.
+//! - Variáveis e tipos são conferidos na carga: erro de regra para o carregamento com mensagem clara.
+use runtime_core::Cena;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+
+const MAX_ETIQUETA: usize = 30;
+const MAX_ACOES: usize = 32;
+const MAX_NOME_EVENTO: usize = 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gatilho {
+    Gatilho,
+    Colisao,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alvo {
+    A,
+    B,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Acao {
+    Somar { variavel: String, valor: f64 },
+    Definir { variavel: String, valor: Value },
+    Destruir(Alvo),
+    Emitir(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Regra {
+    pub evento: Gatilho,
+    pub a: String,
+    pub b: String,
+    pub fazer: Vec<Acao>,
+}
+
+/// Resultado de um lote de eventos.
+#[derive(Debug, Default, PartialEq)]
+pub struct Saida {
+    /// Ids marcados para destruição (a cena já recebeu `destroy`; quem chamou deve dar `flush`).
+    pub destruidos: Vec<u64>,
+    pub emitidos: Vec<String>,
+}
+
+/// Etiquetas por entidade, lidas uma vez na carga (ler JSON por evento seria caro e desnecessário).
+#[derive(Debug, Default)]
+pub struct Etiquetas(HashMap<u64, Vec<String>>);
+
+impl Etiquetas {
+    pub fn de_cena(cena: &Cena) -> Self {
+        let mut m = HashMap::new();
+        for id in cena.ids() {
+            let Some(c) = cena.get(id).and_then(|e| e.componente("Etiquetas")) else {
+                continue;
+            };
+            let lista: Vec<String> = c
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !lista.is_empty() {
+                m.insert(id, lista);
+            }
+        }
+        Etiquetas(m)
+    }
+
+    pub fn tem(&self, id: u64, etiqueta: &str) -> bool {
+        self.0
+            .get(&id)
+            .is_some_and(|l| l.iter().any(|e| e == etiqueta))
+    }
+}
+
+fn etiqueta_de(v: &Value, onde: &str) -> Result<String, String> {
+    let s = v
+        .get("etiqueta")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty() && s.chars().count() <= MAX_ETIQUETA)
+        .ok_or_else(|| {
+            format!("{onde}: precisa de {{\"etiqueta\": texto de 1 a {MAX_ETIQUETA} letras}}")
+        })?;
+    Ok(s.to_string())
+}
+
+fn nome_var<'a>(a: &'a Value, onde: &str, vars: &Value) -> Result<&'a str, String> {
+    let n = a
+        .get("variavel")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("{onde}: `variavel` é obrigatória"))?;
+    if vars.get(n).is_none() {
+        return Err(format!(
+            "{onde}: variável \"{n}\" não existe em estado.vars"
+        ));
+    }
+    Ok(n)
+}
+
+fn tipo(v: &Value) -> &'static str {
+    match v {
+        Value::Number(_) => "número",
+        Value::String(_) => "texto",
+        Value::Bool(_) => "booleano",
+        _ => "outro",
+    }
+}
+
+fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
+    let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir)")
+    })?;
+    let (chave, corpo) = m.iter().next().expect("len == 1");
+    match chave.as_str() {
+        "somar" => {
+            let v = nome_var(corpo, onde, vars)?;
+            if tipo(&vars[v]) != "número" {
+                return Err(format!(
+                    "{onde}: somar precisa de variável numérica (\"{v}\")"
+                ));
+            }
+            let valor = corpo
+                .get("valor")
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite())
+                .ok_or_else(|| format!("{onde}: somar precisa de `valor` numérico finito"))?;
+            Ok(Acao::Somar {
+                variavel: v.to_string(),
+                valor,
+            })
+        }
+        "definir" => {
+            let v = nome_var(corpo, onde, vars)?;
+            let valor = corpo
+                .get("valor")
+                .cloned()
+                .ok_or_else(|| format!("{onde}: definir precisa de `valor`"))?;
+            if tipo(&valor) != tipo(&vars[v]) || valor.as_f64().is_some_and(|n| !n.is_finite()) {
+                return Err(format!(
+                    "{onde}: valor de \"{v}\" precisa ser {} (o tipo da variável)",
+                    tipo(&vars[v])
+                ));
+            }
+            Ok(Acao::Definir {
+                variavel: v.to_string(),
+                valor,
+            })
+        }
+        "destruir" => match corpo.get("alvo").and_then(Value::as_str) {
+            Some("a") => Ok(Acao::Destruir(Alvo::A)),
+            Some("b") => Ok(Acao::Destruir(Alvo::B)),
+            _ => Err(format!("{onde}: destruir precisa de `alvo` \"a\" ou \"b\"")),
+        },
+        "emitir" => {
+            let n = corpo
+                .get("nome")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty() && s.chars().count() <= MAX_NOME_EVENTO)
+                .ok_or_else(|| {
+                    format!("{onde}: emitir precisa de `nome` (1 a {MAX_NOME_EVENTO} letras)")
+                })?;
+            Ok(Acao::Emitir(n.to_string()))
+        }
+        outra => Err(format!("{onde}: ação desconhecida \"{outra}\"")),
+    }
+}
+
+/// Lê e valida `estado.regras`. Ausente = sem regras.
+pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
+    let Some(lista) = estado.get("regras") else {
+        return Ok(Vec::new());
+    };
+    let lista = lista
+        .as_array()
+        .ok_or("estado.regras precisa ser uma lista")?;
+    let vars = estado.get("vars").cloned().unwrap_or(Value::Null);
+    let mut saida = Vec::with_capacity(lista.len());
+    for (i, r) in lista.iter().enumerate() {
+        let onde = format!("regras[{i}]");
+        let q = r
+            .get("quando")
+            .ok_or_else(|| format!("{onde}: falta `quando`"))?;
+        let evento = match q.get("evento").and_then(Value::as_str) {
+            Some("gatilho") => Gatilho::Gatilho,
+            Some("colisao") => Gatilho::Colisao,
+            _ => {
+                return Err(format!(
+                    "{onde}: `evento` precisa ser \"gatilho\" ou \"colisao\""
+                ))
+            }
+        };
+        let a = etiqueta_de(
+            q.get("a").unwrap_or(&Value::Null),
+            &format!("{onde}.quando.a"),
+        )?;
+        let b = etiqueta_de(
+            q.get("b").unwrap_or(&Value::Null),
+            &format!("{onde}.quando.b"),
+        )?;
+        let fazer = r
+            .get("fazer")
+            .and_then(Value::as_array)
+            .filter(|f| !f.is_empty() && f.len() <= MAX_ACOES)
+            .ok_or_else(|| format!("{onde}: `fazer` precisa ser lista de 1 a {MAX_ACOES} ações"))?;
+        let fazer = fazer
+            .iter()
+            .enumerate()
+            .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars))
+            .collect::<Result<Vec<_>, _>>()?;
+        saida.push(Regra {
+            evento,
+            a,
+            b,
+            fazer,
+        });
+    }
+    Ok(saida)
+}
+
+/// Consome os eventos de um passo (ou de vários) e executa as regras que casam. Só `gatilho`/`colisao` interessam;
+/// os demais eventos são ignorados.
+pub fn aplicar(
+    regras: &[Regra],
+    cena: &mut Cena,
+    etiquetas: &Etiquetas,
+    eventos: &[(String, Value)],
+) -> Result<Saida, String> {
+    let mut saida = Saida::default();
+    if regras.is_empty() {
+        return Ok(saida);
+    }
+    let mut disparou: HashSet<(usize, u64, u64)> = HashSet::new();
+    let mut mortos: HashSet<u64> = HashSet::new();
+    for (nome, dados) in eventos {
+        let tipo = match nome.as_str() {
+            "gatilho" => Gatilho::Gatilho,
+            "colisao" => Gatilho::Colisao,
+            _ => continue,
+        };
+        let (Some(para), Some(outro)) = (
+            dados.get("para").and_then(Value::as_u64),
+            dados.get("outro").and_then(Value::as_u64),
+        ) else {
+            continue;
+        };
+        for (i, r) in regras.iter().enumerate().filter(|(_, r)| r.evento == tipo) {
+            // A ordem não importa: tenta (para, outro) e depois o inverso.
+            let par = if etiquetas.tem(para, &r.a) && etiquetas.tem(outro, &r.b) {
+                (para, outro)
+            } else if etiquetas.tem(outro, &r.a) && etiquetas.tem(para, &r.b) {
+                (outro, para)
+            } else {
+                continue;
+            };
+            if mortos.contains(&par.0) || mortos.contains(&par.1) {
+                continue;
+            }
+            if !disparou.insert((i, par.0.min(par.1), par.0.max(par.1))) {
+                continue;
+            }
+            for ac in &r.fazer {
+                match ac {
+                    Acao::Somar { variavel, valor } => {
+                        cena.var_somar(variavel, *valor)
+                            .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+                    }
+                    Acao::Definir { variavel, valor } => {
+                        cena.var_definir(variavel, valor)
+                            .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+                    }
+                    Acao::Destruir(alvo) => {
+                        let id = if *alvo == Alvo::A { par.0 } else { par.1 };
+                        if mortos.insert(id) {
+                            cena.destroy(id);
+                            saida.destruidos.push(id);
+                        }
+                    }
+                    Acao::Emitir(n) => saida.emitidos.push(n.clone()),
+                }
+            }
+        }
+    }
+    Ok(saida)
+}
+
+/// Máscara de quem ainda existe, na ordem de `ids`.
+pub fn mascara_vivos(ids: &[u64], vivo: impl Fn(u64) -> bool) -> Vec<bool> {
+    ids.iter().map(|&id| vivo(id)).collect()
+}
+
+/// Mantém só os itens de `v` marcados em `mascara` (mesma ordem e tamanho).
+pub fn filtrar<T>(v: &mut Vec<T>, mascara: &[bool]) {
+    let mut i = 0;
+    v.retain(|_| {
+        let k = mascara.get(i).copied().unwrap_or(true);
+        i += 1;
+        k
+    });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use serde_json::json;
+
+    fn cena_com(estado: Value) -> Cena {
+        let mut c = Cena::nova();
+        runtime_core::serializador::de_json(
+            &mut c,
+            &json!({
+                "formato": 1,
+                "entidades": [
+                    {"id":1,"nome":"heroi","Transform":{"x":0,"y":0},"Etiquetas":["jogador"]},
+                    {"id":2,"nome":"m1","Transform":{"x":5,"y":0},"Etiquetas":["moeda"]},
+                    {"id":3,"nome":"m2","Transform":{"x":9,"y":0},"Etiquetas":["moeda"]},
+                    {"id":4,"nome":"x","Transform":{"x":9,"y":9}}
+                ],
+                "estado": estado
+            }),
+        )
+        .unwrap();
+        c
+    }
+
+    fn estado() -> Value {
+        json!({
+            "vars": {"pontos": 0, "fim": false, "msg": "oi"},
+            "regras": [{
+                "quando": {"evento":"gatilho","a":{"etiqueta":"jogador"},"b":{"etiqueta":"moeda"}},
+                "fazer": [
+                    {"somar":{"variavel":"pontos","valor":1}},
+                    {"destruir":{"alvo":"b"}},
+                    {"emitir":{"nome":"moeda"}}
+                ]
+            }]
+        })
+    }
+
+    fn ev(nome: &str, para: u64, outro: u64) -> (String, Value) {
+        (nome.into(), json!({"para": para, "outro": outro}))
+    }
+
+    #[test]
+    fn sem_regras_e_lista_vazia() {
+        assert!(ler(&json!({})).unwrap().is_empty());
+        assert!(ler(&json!({"regras": []})).unwrap().is_empty());
+    }
+
+    #[test]
+    fn le_regra_valida() {
+        let r = ler(&estado()).unwrap();
+        assert_eq!(r.len(), 1);
+        assert_eq!(r[0].evento, Gatilho::Gatilho);
+        assert_eq!((r[0].a.as_str(), r[0].b.as_str()), ("jogador", "moeda"));
+        assert_eq!(r[0].fazer.len(), 3);
+    }
+
+    #[test]
+    fn rejeita_regras_invalidas() {
+        let com = |regra: Value| json!({"vars":{"pontos":0,"msg":"oi"}, "regras":[regra]});
+        let q = json!({"evento":"colisao","a":{"etiqueta":"x"},"b":{"etiqueta":"y"}});
+        let ok = |f: Value| json!({"quando": q.clone(), "fazer": f});
+        assert!(ler(&json!({"regras": 1})).is_err());
+        assert!(ler(&com(json!({"fazer":[{"destruir":{"alvo":"a"}}]}))).is_err());
+        assert!(ler(&com(json!({"quando":{"evento":"tempo","a":{"etiqueta":"x"},"b":{"etiqueta":"y"}},"fazer":[{"destruir":{"alvo":"a"}}]}))).is_err());
+        assert!(ler(&com(json!({"quando":{"evento":"colisao","a":{"nome":"x"},"b":{"etiqueta":"y"}},"fazer":[{"destruir":{"alvo":"a"}}]}))).is_err());
+        assert!(ler(&com(ok(json!([])))).is_err());
+        assert!(ler(&com(ok(json!([{"destruir":{"alvo":"c"}}])))).is_err());
+        assert!(ler(&com(ok(json!([{"somar":{"variavel":"nada","valor":1}}])))).is_err());
+        assert!(ler(&com(ok(json!([{"somar":{"variavel":"msg","valor":1}}])))).is_err());
+        assert!(ler(&com(ok(
+            json!([{"somar":{"variavel":"pontos","valor":"1"}}])
+        )))
+        .is_err());
+        assert!(ler(&com(ok(
+            json!([{"definir":{"variavel":"pontos","valor":"a"}}])
+        )))
+        .is_err());
+        assert!(ler(&com(ok(json!([{"emitir":{"nome":""}}])))).is_err());
+        assert!(ler(&com(ok(json!([{"pular":{}}])))).is_err());
+        assert!(ler(&com(ok(
+            json!([{"somar":{"variavel":"pontos","valor":1},"destruir":{"alvo":"a"}}])
+        )))
+        .is_err());
+        assert!(ler(&com(ok(
+            json!([{"definir":{"variavel":"pontos","valor":5}}])
+        )))
+        .is_ok());
+    }
+
+    #[test]
+    fn coleta_moeda_soma_destroi_e_emite() {
+        let e = estado();
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        // a moeda é o sensor: gatilho(para=moeda, outro=jogador) — ordem invertida em relação à regra
+        let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1)]).unwrap();
+        assert_eq!(s.destruidos, vec![2]);
+        assert_eq!(s.emitidos, vec!["moeda".to_string()]);
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(1));
+        c.flush();
+        assert!(c.get(2).is_none());
+        assert!(c.get(3).is_some());
+    }
+
+    #[test]
+    fn par_dispara_uma_vez_mesmo_com_os_dois_lados() {
+        let mut e = estado();
+        e["regras"][0]["quando"]["evento"] = json!("colisao");
+        e["regras"][0]["fazer"] = json!([{"somar":{"variavel":"pontos","valor":1}}]);
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        aplicar(&r, &mut c, &et, &[ev("colisao", 1, 2), ev("colisao", 2, 1)]).unwrap();
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(1));
+    }
+
+    #[test]
+    fn duas_moedas_no_mesmo_passo_somam_duas() {
+        let e = estado();
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1), ev("gatilho", 3, 1)]).unwrap();
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(2));
+    }
+
+    #[test]
+    fn destruida_nao_dispara_de_novo_e_eventos_alheios_sao_ignorados() {
+        let e = estado();
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        let evs = [
+            ev("gatilho", 2, 1),
+            ev("gatilho", 2, 1),
+            ("variavel-mudou".into(), json!({})),
+            ev("gatilho", 4, 1),                      // sem etiqueta: não casa
+            ("gatilho".into(), json!({"para": "x"})), // malformado: ignora
+        ];
+        let s = aplicar(&r, &mut c, &et, &evs).unwrap();
+        assert_eq!(s.destruidos, vec![2]);
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(1));
+    }
+
+    #[test]
+    fn tipo_de_evento_precisa_bater() {
+        let e = estado(); // regra é de gatilho
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        let s = aplicar(&r, &mut c, &et, &[ev("colisao", 2, 1)]).unwrap();
+        assert_eq!(s, Saida::default());
+    }
+
+    #[test]
+    fn definir_muda_a_variavel() {
+        let mut e = estado();
+        e["regras"][0]["fazer"] = json!([{"definir":{"variavel":"fim","valor":true}}]);
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1)]).unwrap();
+        assert_eq!(c.var_ler("fim").unwrap(), json!(true));
+    }
+
+    #[test]
+    fn filtrar_vetores_paralelos_pela_mesma_mascara() {
+        let ids = vec![1, 2, 3, 4];
+        let m = mascara_vivos(&ids, |id| id != 2 && id != 4);
+        let (mut a, mut b) = (vec!['a', 'b', 'c', 'd'], vec![10, 20, 30, 40]);
+        filtrar(&mut a, &m);
+        filtrar(&mut b, &m);
+        assert_eq!(a, vec!['a', 'c']);
+        assert_eq!(b, vec![10, 30]);
+    }
+}
