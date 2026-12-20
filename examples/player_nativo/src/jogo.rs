@@ -60,6 +60,9 @@ pub struct Opcoes {
     /// HUD de diagnóstico. `None` = padrão do modo: ligado na carga de teste, desligado no pacote (preview limpo).
     /// A tecla H liga/desliga em qualquer modo.
     pub hud: Option<bool>,
+    /// Mostra o erro numa caixa de mensagem (jogador sem console). Android sempre mostra; no PC o `main` liga isto
+    /// quando esconde o console.
+    pub caixa_de_erro: bool,
 }
 
 impl Opcoes {
@@ -70,6 +73,7 @@ impl Opcoes {
             software: false,
             pacote: None,
             hud: None,
+            caixa_de_erro: false,
         }
     }
 }
@@ -147,8 +151,7 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
     let r = executar_interno(&op);
     if let Err(e) = &r {
         eprintln!("player: erro: {e}");
-        #[cfg(target_os = "android")]
-        {
+        if cfg!(target_os = "android") || op.caixa_de_erro {
             let _ = sdl2::messagebox::show_simple_message_box(
                 sdl2::messagebox::MessageBoxFlag::ERROR,
                 "Erro no pacote do jogo",
