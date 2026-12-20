@@ -127,11 +127,13 @@ impl Renderer for RendererSdl {
         let mut textura = self
             .texture_creator
             .create_texture_streaming(
-                sdl2::pixels::PixelFormatEnum::RGBA8888,
+                sdl2::pixels::PixelFormatEnum::RGBA32, // bytes R,G,B,A na memória (independe da ordem do processador)
                 info.width,
                 info.height,
             )
             .map_err(|e| format!("não foi possível criar textura do Sprite: {e}"))?;
+        // Sem isto o canal alfa é ignorado e a parte transparente do PNG sai como bloco sólido.
+        textura.set_blend_mode(sdl2::render::BlendMode::Blend);
         textura
             .update(None, &rgba, info.width as usize * 4)
             .map_err(|e| format!("não foi possível enviar pixels do Sprite: {e}"))?;
