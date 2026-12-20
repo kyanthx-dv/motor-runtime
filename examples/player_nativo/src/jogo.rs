@@ -145,7 +145,7 @@ fn carregar_pacote(origem: &str) -> Result<pacote::Pacote, String> {
     }
     #[cfg(not(target_os = "android"))]
     {
-        pacote::carregar_pasta(std::path::Path::new(origem))
+        crate::empacotar::carregar_origem(origem)
     }
 }
 
