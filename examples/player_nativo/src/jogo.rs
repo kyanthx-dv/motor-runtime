@@ -220,6 +220,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             Vec::new(),
         ),
     };
+
+    // `estado.tela`: modo de ajuste, resolução inicial e tela cheia (só no computador; o celular já é tela cheia).
+    let cfg_tela = crate::tela::ler(&cena.estado)?;
+    render.definir_modo_tela(cfg_tela.modo)?;
+    let mut tela_cheia = false;
+    let mut resolucao = 0usize;
+    if !cfg!(target_os = "android") {
+        if cfg_tela.tela_cheia {
+            render.tela_cheia(true)?;
+            tela_cheia = true;
+        } else if let Some(&(w, h)) = cfg_tela.resolucoes.first() {
+            render.definir_tamanho_janela(w, h)?;
+        }
+    }
     let mut sprites_prontos: Vec<Option<SpritePronto>> = sprites
         .iter()
         .enumerate()
@@ -365,6 +379,17 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Space if modo_pacote => entrada.acao_tecla(true),
                     Keycode::Space | Keycode::P => pausado = !pausado,
                     Keycode::H => hud_ligado = !hud_ligado,
+                    // F11: tela cheia. F10: próxima resolução da lista `estado.tela.resolucoes` (janela).
+                    Keycode::F11 if !cfg!(target_os = "android") => {
+                        tela_cheia = !tela_cheia;
+                        render.tela_cheia(tela_cheia)?;
+                    }
+                    Keycode::F10 if !cfg!(target_os = "android") && !tela_cheia => {
+                        if let Some((i, (w, h))) = cfg_tela.proxima(resolucao) {
+                            resolucao = i;
+                            render.definir_tamanho_janela(w, h)?;
+                        }
+                    }
                     Keycode::Num1 if !modo_pacote => {
                         carga = trocar(&mut cena, &mut relogio, 1000, &mut desde_reinicio)?
                     }

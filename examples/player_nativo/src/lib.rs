@@ -14,6 +14,7 @@ pub mod regras;
 pub mod relogio;
 pub mod render;
 pub mod scripts;
+pub mod tela;
 pub mod texto_ttf;
 
 #[cfg(feature = "sdl")]

@@ -112,6 +112,21 @@ pub trait Renderer {
     fn tamanho_janela(&self) -> (u32, u32) {
         (800, 450)
     }
+    /// Como a tela lógica se ajusta à janela (`estado.tela.modo`). Sem janela de verdade não faz nada.
+    fn definir_modo_tela(&mut self, modo: crate::tela::ModoTela) -> Result<(), String> {
+        let _ = modo;
+        Ok(())
+    }
+    /// Liga ou desliga a tela cheia (só PC).
+    fn tela_cheia(&mut self, ligada: bool) -> Result<(), String> {
+        let _ = ligada;
+        Ok(())
+    }
+    /// Muda o tamanho da janela (só PC, fora da tela cheia).
+    fn definir_tamanho_janela(&mut self, largura: u32, altura: u32) -> Result<(), String> {
+        let _ = (largura, altura);
+        Ok(())
+    }
     /// Mostra o quadro.
     fn apresentar(&mut self);
 }
