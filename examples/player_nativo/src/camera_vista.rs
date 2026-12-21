@@ -15,6 +15,19 @@ pub struct VistaCamera {
     tela: (f64, f64),
 }
 
+/// Coloca a câmera já no lugar certo (alvo e limites) ao começar ou reiniciar a partida, sem deslizar nem aparecer um
+/// quadro com a câmera fora dos limites. Sem `estado.camera`, não faz nada.
+pub fn assentar(cena: &mut runtime_core::Cena, tela: (f64, f64)) {
+    cena.camera(1.0e9, tela); // passo enorme: a suavização chega ao alvo de uma vez
+    if let Some(Value::Object(cam)) = cena.estado.get_mut("camera") {
+        for (p, c) in [("px", "x"), ("py", "y")] {
+            if let Some(v) = cam.get(c).cloned() {
+                cam.insert(p.to_string(), v);
+            }
+        }
+    }
+}
+
 impl VistaCamera {
     /// Sem câmera: o mundo é a tela.
     pub fn identidade(tela: (f64, f64)) -> Self {
