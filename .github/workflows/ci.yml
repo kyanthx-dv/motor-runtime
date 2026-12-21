@@ -380,17 +380,25 @@ jobs:
           mkdir -p "$A/assets"
           cp -r examples/player_nativo/jogos/recolhe-e-desvia "$A/assets/jogo"
           cd examples/player_nativo/android
+          # Cada jogo é um app próprio (applicationId e nome diferentes): dá para instalar os três ao mesmo tempo.
+          identidade() {
+            sed -E -i "s/applicationId '[^']*'/applicationId '$1'/" app/build.gradle
+            sed -E -i "s/android:label=\"[^\"]*\"/android:label=\"$2\"/" app/src/main/AndroidManifest.xml
+          }
+          identidade dev.motor.jogo.recolhe "Recolhe e Desvia"
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk"
           # Segundo APK: o mesmo player com o jogo "Defensor das Estrelas" (scripts, tiros, inimigos).
           rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
           cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/defensor-das-estrelas" "$GITHUB_WORKSPACE/$A/assets/jogo"
+          identidade dev.motor.jogo.defensor "Defensor das Estrelas"
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/defensor-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/defensor-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/nave.rhai"
           # Terceiro APK: "Pulo das Moedas" (plataforma).
           rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
           cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/pulo-das-moedas" "$GITHUB_WORKSPACE/$A/assets/jogo"
+          identidade dev.motor.jogo.pulo "Pulo das Moedas"
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
