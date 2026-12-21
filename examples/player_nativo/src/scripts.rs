@@ -595,7 +595,7 @@ mod testes {
     fn cena() -> Cena {
         let texto = json!({
             "formato": 1,
-            "estado": {"vars": {"pontos": 0, "fim": false}},
+            "estado": {"vars": {"pontos": 0, "fim": false, "ox": 0, "oy": 0, "ol": 0, "oa": 0}},
             "entidades": [
                 {"id": 1, "nome": "a", "Transform": {"x": 10, "y": 20}, "Velocity": {"vx": 0, "vy": 0},
                  "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}, "Script": {"arquivo": "scripts/a.rhai"}},
