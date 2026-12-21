@@ -147,7 +147,7 @@ fn moedas_flutuam_por_script_sem_erro() {
     let mut mudou = false;
     for _ in 0..60 {
         pk.cena.avancar(pacote::DT_PASSO, TELA).unwrap();
-        let s = sc.passo(&mut pk.cena, pacote::DT_PASSO, &[]);
+        let s = sc.passo(&mut pk.cena, pacote::DT_PASSO, &[], false);
         assert!(s.erros.is_empty(), "{:?}", s.erros);
         let y = pk.cena.numero(moeda, "Transform", "y").unwrap();
         assert!((y - y0).abs() <= 3.01, "y {y} saiu da faixa de y0 {y0}");

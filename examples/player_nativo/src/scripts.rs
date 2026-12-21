@@ -10,8 +10,10 @@
 //!
 //! `e` é a entidade: `e.x`, `e.y`, `e.vx`, `e.vy` (ler e escrever), `e.id`, `e.nome`, `e.tempo`, `e.entrada_x`,
 //! `e.entrada_y`, `e.ler("var")`, `e.definir("var", valor)`, `e.somar("var", n)`, `e.emitir("som")`,
-//! `e.destruir()`, `e.parar()` (fim de partida) e `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
-//! entidade entre passos).
+//! `e.destruir()`, `e.parar()` (fim de partida), `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
+//! entidade entre passos), `e.acao` (botão de ação: Espaço ou toque na metade direita), `e.sortear(a, b)` (número
+//! aleatório, o mesmo em toda partida) e `e.clonar("modelo", x, y)` / `e.clonar("modelo", x, y, vx, vy)` (cria uma
+//! cópia da entidade chamada "modelo"; a cópia também roda o `Script` do modelo, se tiver).
 //!
 //! Segurança: cada chamada tem limite de operações, de profundidade e de tamanho de texto/lista; `eval` e `import`
 //! ficam desligados. Um script que dá erro é desligado e o jogo continua (o erro vai para a lista `erros`).
@@ -26,6 +28,10 @@ use std::rc::Rc;
 
 const MAX_OPERACOES: u64 = 20_000;
 const MAX_CHAMADAS: usize = 32;
+/// Cópias criadas por scripts num único passo, e total de entidades da cena: trava contra criação sem fim.
+const MAX_CRIADOS_PASSO: usize = 16;
+const MAX_ENTIDADES: usize = 3000;
+const SEMENTE_SORTEIO: u64 = 0x2545_F491_4F6C_DD1D;
 /// Tamanho máximo do arquivo de script (texto), em bytes.
 pub const MAX_BYTES_SCRIPT: usize = 64 * 1024;
 
@@ -36,6 +42,12 @@ enum Cmd {
     Emitir(String),
     Destruir,
     Parar,
+    Clonar {
+        modelo: String,
+        x: f64,
+        y: f64,
+        vel: Option<(f64, f64)>,
+    },
 }
 
 struct Dados {
@@ -48,6 +60,8 @@ struct Dados {
     mudou_pos: bool,
     mudou_vel: bool,
     entrada: (f64, f64),
+    acao: bool,
+    rng: u64,
     tempo: f64,
     vars: serde_json::Map<String, Value>,
     mem: HashMap<String, Value>,
@@ -103,6 +117,7 @@ fn criar_engine() -> Engine {
     e.register_get("tempo", |e: &mut Ent| e.0.borrow().tempo);
     e.register_get("entrada_x", |e: &mut Ent| e.0.borrow().entrada.0);
     e.register_get("entrada_y", |e: &mut Ent| e.0.borrow().entrada.1);
+    e.register_get("acao", |e: &mut Ent| e.0.borrow().acao);
     e.register_get("x", |e: &mut Ent| e.0.borrow().x);
     e.register_get("y", |e: &mut Ent| e.0.borrow().y);
     e.register_get("vx", |e: &mut Ent| e.0.borrow().vx);
@@ -156,6 +171,47 @@ fn criar_engine() -> Engine {
     e.register_fn("emitir", |e: &mut Ent, nome: ImmutableString| {
         e.0.borrow_mut().cmds.push(Cmd::Emitir(nome.to_string()));
     });
+    e.register_fn("sortear", |e: &mut Ent, a: Dynamic, b: Dynamic| -> f64 {
+        let (Some(a), Some(b)) = (numero(&a), numero(&b)) else {
+            return 0.0;
+        };
+        let mut d = e.0.borrow_mut();
+        let mut x = d.rng | 1;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        d.rng = x;
+        let u = (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64;
+        a + (b - a) * u
+    });
+    e.register_fn(
+        "clonar",
+        |e: &mut Ent, modelo: ImmutableString, x: Dynamic, y: Dynamic| {
+            if let (Some(x), Some(y)) = (numero(&x), numero(&y)) {
+                e.0.borrow_mut().cmds.push(Cmd::Clonar {
+                    modelo: modelo.to_string(),
+                    x,
+                    y,
+                    vel: None,
+                });
+            }
+        },
+    );
+    e.register_fn(
+        "clonar",
+        |e: &mut Ent, modelo: ImmutableString, x: Dynamic, y: Dynamic, vx: Dynamic, vy: Dynamic| {
+            if let (Some(x), Some(y), Some(vx), Some(vy)) =
+                (numero(&x), numero(&y), numero(&vx), numero(&vy))
+            {
+                e.0.borrow_mut().cmds.push(Cmd::Clonar {
+                    modelo: modelo.to_string(),
+                    x,
+                    y,
+                    vel: Some((vx, vy)),
+                });
+            }
+        },
+    );
     e.register_fn("destruir", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Destruir);
     });
@@ -202,6 +258,8 @@ pub struct SaidaScripts {
     pub parar: bool,
     /// Alguma entidade foi marcada para destruição (o chamador deve dar `flush`).
     pub destruiu: bool,
+    /// `(nova, modelo)`: entidades criadas por `clonar`; o chamador copia o visual do modelo.
+    pub criados: Vec<(u64, u64)>,
     pub erros: Vec<String>,
 }
 
@@ -209,6 +267,9 @@ pub struct Scripts {
     engine: Engine,
     scripts: Vec<Compilado>,
     instancias: BTreeMap<u64, Instancia>,
+    indice: HashMap<String, usize>,
+    rng: u64,
+    acao: bool,
     tempo: f64,
 }
 
@@ -222,12 +283,12 @@ impl Scripts {
     pub fn novo(fontes: &[(String, String)], cena: &Cena) -> Result<Scripts, String> {
         let engine = criar_engine();
         let mut scripts = Vec::new();
-        let mut indice: HashMap<&str, usize> = HashMap::new();
+        let mut indice: HashMap<String, usize> = HashMap::new();
         for (caminho, texto) in fontes {
             let ast = engine
                 .compile(texto)
                 .map_err(|e| format!("script {caminho}: {e}"))?;
-            indice.insert(caminho.as_str(), scripts.len());
+            indice.insert(caminho.clone(), scripts.len());
             scripts.push(Compilado {
                 caminho: caminho.clone(),
                 tem_iniciar: tem_funcao(&ast, "ao_iniciar", 1),
@@ -263,6 +324,9 @@ impl Scripts {
             engine,
             scripts,
             instancias,
+            indice,
+            rng: SEMENTE_SORTEIO,
+            acao: false,
             tempo: 0.0,
         })
     }
@@ -272,9 +336,16 @@ impl Scripts {
     }
 
     /// Roda os scripts de um passo (depois da física e das regras). `eventos` são os `gatilho`/`colisao` do passo.
-    pub fn passo(&mut self, cena: &mut Cena, dt: f64, eventos: &[(String, Value)]) -> SaidaScripts {
+    pub fn passo(
+        &mut self,
+        cena: &mut Cena,
+        dt: f64,
+        eventos: &[(String, Value)],
+        acao: bool,
+    ) -> SaidaScripts {
         let mut saida = SaidaScripts::default();
         self.tempo += dt;
+        self.acao = acao;
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {
@@ -337,6 +408,28 @@ impl Scripts {
         saida
     }
 
+    /// Entidade nova (clonada) que tem `Script`: ganha a própria instância.
+    fn registrar_script(&mut self, cena: &Cena, id: u64) {
+        let Some(comp) = cena.get(id).and_then(|e| e.componente("Script")) else {
+            return;
+        };
+        let Some(idx) = comp
+            .get("arquivo")
+            .and_then(Value::as_str)
+            .and_then(|c| self.indice.get(c))
+        else {
+            return;
+        };
+        self.instancias.insert(
+            id,
+            Instancia {
+                script: *idx,
+                iniciado: false,
+                mem: HashMap::new(),
+            },
+        );
+    }
+
     /// Uma chamada de função do script, com a entidade como primeiro argumento; depois aplica os comandos.
     fn chamar(
         &mut self,
@@ -361,6 +454,8 @@ impl Scripts {
             mudou_pos: false,
             mudou_vel: false,
             entrada: cena.entrada,
+            acao: self.acao,
+            rng: self.rng,
             tempo: self.tempo,
             vars: match cena.var_todas() {
                 Value::Object(m) => m,
@@ -398,6 +493,7 @@ impl Scripts {
             cena.definir_numero(id, "Velocity", "vx", d.vx);
             cena.definir_numero(id, "Velocity", "vy", d.vy);
         }
+        self.rng = d.rng;
         if let Some(i) = self.instancias.get_mut(&id) {
             i.mem = std::mem::take(&mut d.mem);
         }
@@ -422,6 +518,33 @@ impl Scripts {
                     saida.destruiu = true;
                 }
                 Cmd::Parar => saida.parar = true,
+                Cmd::Clonar { modelo, x, y, vel } => {
+                    if saida.criados.len() >= MAX_CRIADOS_PASSO || cena.len() >= MAX_ENTIDADES {
+                        saida.erros.push(format!(
+                            "script: clonar \"{modelo}\" ignorado (limite de {MAX_CRIADOS_PASSO} por passo ou {MAX_ENTIDADES} entidades)"
+                        ));
+                        continue;
+                    }
+                    let Some(origem) = cena.find(&modelo).map(|e| e.id) else {
+                        saida
+                            .erros
+                            .push(format!("script: clonar: não existe entidade \"{modelo}\""));
+                        continue;
+                    };
+                    match cena.clonar(origem, &serde_json::json!({"x": x, "y": y})) {
+                        Ok(novo) => {
+                            if let Some((vx, vy)) = vel {
+                                cena.definir_numero(novo, "Velocity", "vx", vx);
+                                cena.definir_numero(novo, "Velocity", "vy", vy);
+                            }
+                            self.registrar_script(cena, novo);
+                            saida.criados.push((novo, origem));
+                        }
+                        Err(e) => saida
+                            .erros
+                            .push(format!("script: clonar \"{modelo}\": {e:?}")),
+                    }
+                }
             }
         }
     }
@@ -473,7 +596,7 @@ mod testes {
     fn a_cada_passo_move_a_entidade_e_aceita_inteiro_com_decimal() {
         let mut c = cena();
         let mut s = scripts("fn a_cada_passo(e, dt) { e.x += 10 * dt; e.vy = 5; }", &c);
-        let saida = s.passo(&mut c, 0.5, &[]);
+        let saida = s.passo(&mut c, 0.5, &[], false);
         assert!(saida.erros.is_empty(), "{:?}", saida.erros);
         assert!((c.numero(1, "Transform", "x").unwrap() - 15.0).abs() < 1e-9);
         assert_eq!(c.numero(1, "Velocity", "vy"), Some(5.0));
@@ -491,7 +614,7 @@ mod testes {
                }"#,
             &c,
         );
-        let s1 = s.passo(&mut c, 0.1, &[]);
+        let s1 = s.passo(&mut c, 0.1, &[], false);
         assert!(s1.erros.is_empty(), "{:?}", s1.erros);
         assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(2.0));
         assert_eq!(s1.emitidos, vec!["moeda".to_string()]);
@@ -499,12 +622,12 @@ mod testes {
             !s1.destruiu && !s1.parar,
             "ler vê o valor de antes do passo"
         );
-        let s2 = s.passo(&mut c, 0.1, &[]);
+        let s2 = s.passo(&mut c, 0.1, &[], false);
         assert!(s2.destruiu && s2.parar);
         c.flush();
         assert!(c.get(1).is_none());
         // Entidade morta: o script não roda mais e não dá erro.
-        let s3 = s.passo(&mut c, 0.1, &[]);
+        let s3 = s.passo(&mut c, 0.1, &[], false);
         assert!(s3.erros.is_empty() && !s3.destruiu);
     }
 
@@ -518,7 +641,7 @@ mod testes {
             &c,
         );
         let ev = vec![("gatilho".to_string(), json!({"para": 1, "outro": 2}))];
-        let saida = s.passo(&mut c, 0.1, &ev);
+        let saida = s.passo(&mut c, 0.1, &ev, false);
         assert!(saida.erros.is_empty(), "{:?}", saida.erros);
         assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(1.0));
     }
@@ -536,7 +659,7 @@ mod testes {
             &c,
         );
         for _ in 0..3 {
-            let saida = s.passo(&mut c, 0.1, &[]);
+            let saida = s.passo(&mut c, 0.1, &[], false);
             assert!(saida.erros.is_empty(), "{:?}", saida.erros);
         }
         assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(3.0));
@@ -546,10 +669,10 @@ mod testes {
     fn laco_infinito_vira_erro_e_desliga_so_esse_script() {
         let mut c = cena();
         let mut s = scripts("fn a_cada_passo(e, dt) { loop { } }", &c);
-        let s1 = s.passo(&mut c, 0.1, &[]);
+        let s1 = s.passo(&mut c, 0.1, &[], false);
         assert_eq!(s1.erros.len(), 1, "{:?}", s1.erros);
         assert!(s1.erros[0].contains("scripts/a.rhai"), "{:?}", s1.erros);
-        let s2 = s.passo(&mut c, 0.1, &[]);
+        let s2 = s.passo(&mut c, 0.1, &[], false);
         assert!(s2.erros.is_empty(), "script desligado não repete o erro");
     }
 
@@ -562,7 +685,7 @@ mod testes {
             Err(_) => {}
             Ok(mut s) => {
                 let mut c = cena();
-                assert_eq!(s.passo(&mut c, 0.1, &[]).erros.len(), 1);
+                assert_eq!(s.passo(&mut c, 0.1, &[], false).erros.len(), 1);
             }
         }
     }

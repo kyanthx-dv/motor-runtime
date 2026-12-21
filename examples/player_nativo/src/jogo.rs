@@ -338,6 +338,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, true),
                     Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, true),
                     Keycode::R if modo_pacote => reiniciar = true,
+                    // Pacote: Espaço é o botão de ação do jogo; a pausa fica só no P.
+                    Keycode::Space if modo_pacote => entrada.acao_tecla(true),
                     Keycode::Space | Keycode::P => pausado = !pausado,
                     Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::Num1 if !modo_pacote => {
@@ -358,6 +360,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Right | Keycode::D => entrada.tecla(Direcao::Direita, false),
                     Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, false),
                     Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, false),
+                    Keycode::Space => entrada.acao_tecla(false),
                     _ => {}
                 },
                 Event::Window {
@@ -463,7 +466,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             // Scripts (Rhai) das entidades: depois da física e das regras do passo.
             if !scripts.vazio() {
-                let s = scripts.passo(&mut cena, DT_CHAMADA, &evs);
+                let s = scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao());
                 for erro in &s.erros {
                     eprintln!("player: {erro}");
                 }
@@ -477,6 +480,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if s.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                if !s.criados.is_empty() {
+                    // Entidades novas entram no fim da cena (ids crescentes): o visual é o do modelo.
+                    for (novo, modelo) in &s.criados {
+                        let pos = ids_visuais.iter().position(|i| i == modelo);
+                        match pos {
+                            Some(p) => {
+                                visuais.push(visuais[p].clone());
+                                sprites_prontos.push(sprites_prontos[p]);
+                                ids_visuais.push(*novo);
+                            }
+                            None => cena.destroy(*novo),
+                        }
+                    }
+                    etiquetas = regras::Etiquetas::de_cena(&cena);
+                    anterior.limpar();
                 }
                 if s.destruiu {
                     cena.flush();
