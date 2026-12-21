@@ -174,15 +174,22 @@ pub fn decodificar(bytes: &[u8], ponto: (u32, u32)) -> Result<Imagem, String> {
     let (w, h) = (quadro.width, quadro.height);
     let dados = &buf[..quadro.buffer_size()];
     let n = (w * h) as usize;
+    let por_pixel = match quadro.color_type {
+        png::ColorType::Rgba => 4,
+        png::ColorType::Rgb => 3,
+        png::ColorType::GrayscaleAlpha => 2,
+        _ => 1,
+    };
+    if dados.len() < n * por_pixel {
+        return Err("PNG com dados incompletos".into());
+    }
     let rgba: Vec<u8> = match quadro.color_type {
         png::ColorType::Rgba => dados.to_vec(),
-        png::ColorType::Rgb => dados
-            .chunks_exact(3)
-            .flat_map(|p| [p[0], p[1], p[2], 255])
+        png::ColorType::Rgb => (0..n)
+            .flat_map(|i| [dados[3 * i], dados[3 * i + 1], dados[3 * i + 2], 255])
             .collect(),
-        png::ColorType::GrayscaleAlpha => dados
-            .chunks_exact(2)
-            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+        png::ColorType::GrayscaleAlpha => (0..n)
+            .flat_map(|i| [dados[2 * i], dados[2 * i], dados[2 * i], dados[2 * i + 1]])
             .collect(),
         png::ColorType::Grayscale => dados.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
         png::ColorType::Indexed => return Err("PNG indexado sem paleta expandida".into()),
