@@ -24,7 +24,7 @@
 //! - `visivel` (padrão true), `se` (condições de `estado.vars`, como no HUD) e `opacidade` (0 a 1, vale também para
 //!   os filhos) controlam o que aparece. `recorta: true` corta tudo o que os filhos desenharem fora da caixa.
 //! - `estilo` (painel, barra): `cor`, `cor2` (gradiente de `cor` até `cor2`, `gradiente` vertical ou horizontal),
-//!   `raio` (cantos, até 64), `borda` (`largura`, `cor`) e `sombra` (`x`, `y`, `cor`, `alfa`).
+//!   `raio` (cantos, até 256), `borda` (`largura`, `cor`) e `sombra` (`x`, `y`, `cor`, `alfa`).
 //! - `texto`: `{variavel}` vira o valor de `estado.vars`; `fonte` (TTF em `assets/`) com `tamanho`, ou a fonte de
 //!   pixels com `escala` (1 a 8); `alinhar` (`esq`, `centro`, `dir`) dentro da caixa (vale quando há `w`); `cor`.
 //! - `barra`: `valor` (variável ou número), `max` (variável ou número), `direcao` do enchimento (`direita` padrão,
@@ -1333,7 +1333,9 @@ mod testes {
             json!([{"tipo":"painel","w":1,"h":1,"estilo":{"cor":[1,2,3],"gradiente":"x"}}])
         )
         .contains("gradiente"));
-        assert!(ruim(json!([{"tipo":"painel","w":1,"h":1,"estilo":{"raio":65}}])).contains("raio"));
+        assert!(
+            ruim(json!([{"tipo":"painel","w":1,"h":1,"estilo":{"raio":257}}])).contains("raio")
+        );
         assert!(
             ruim(json!([{"tipo":"painel","w":1,"h":1,"estilo":{"borda":{"largura":0}}}]))
                 .contains("largura")
