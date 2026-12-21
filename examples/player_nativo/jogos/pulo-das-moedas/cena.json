@@ -208,13 +208,13 @@
  "entidades": [
   {
    "id": 1,
-   "nome": "ceu",
+   "nome": "ceu_1",
    "Transform": {
-    "x": 1000,
+    "x": 500,
     "y": 225
    },
    "Retangulo": {
-    "w": 2000,
+    "w": 1000,
     "h": 450,
     "cor": [
      24,
@@ -225,50 +225,40 @@
   },
   {
    "id": 2,
-   "nome": "terra_1",
+   "nome": "ceu_2",
    "Transform": {
-    "x": 250.0,
-    "y": 415.0
-   },
-   "Etiquetas": [
-    "chao"
-   ],
-   "Body": {
-    "w": 500,
-    "h": 70,
-    "massa": 0,
-    "elasticidade": 0,
-    "camada": "chao"
+    "x": 1500,
+    "y": 225
    },
    "Retangulo": {
-    "w": 500,
-    "h": 70,
+    "w": 1000,
+    "h": 450,
     "cor": [
-     54,
-     92,
-     60
+     24,
+     36,
+     64
     ]
    }
   },
   {
    "id": 3,
-   "nome": "terra_2",
+   "nome": "terra_1",
    "Transform": {
-    "x": 810.0,
-    "y": 415.0
+    "x": 250,
+    "y": 415
    },
    "Etiquetas": [
     "chao"
    ],
    "Body": {
-    "w": 380,
+    "w": 500,
     "h": 70,
     "massa": 0,
     "elasticidade": 0,
     "camada": "chao"
    },
    "Retangulo": {
-    "w": 380,
+    "w": 500,
     "h": 70,
     "cor": [
      54,
@@ -279,10 +269,10 @@
   },
   {
    "id": 4,
-   "nome": "terra_3",
+   "nome": "terra_2",
    "Transform": {
-    "x": 1310.0,
-    "y": 415.0
+    "x": 810,
+    "y": 415
    },
    "Etiquetas": [
     "chao"
@@ -306,10 +296,37 @@
   },
   {
    "id": 5,
+   "nome": "terra_3",
+   "Transform": {
+    "x": 1310,
+    "y": 415
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 380,
+    "h": 70,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 380,
+    "h": 70,
+    "cor": [
+     54,
+     92,
+     60
+    ]
+   }
+  },
+  {
+   "id": 6,
    "nome": "terra_4",
    "Transform": {
-    "x": 1820.0,
-    "y": 415.0
+    "x": 1820,
+    "y": 415
    },
    "Etiquetas": [
     "chao"
@@ -332,51 +349,24 @@
    }
   },
   {
-   "id": 6,
+   "id": 7,
    "nome": "plataforma_1",
    "Transform": {
-    "x": 350.0,
-    "y": 285.0
+    "x": 350,
+    "y": 285
    },
    "Etiquetas": [
     "chao"
    ],
    "Body": {
-    "w": 120.0,
+    "w": 120,
     "h": 16,
     "massa": 0,
     "elasticidade": 0,
     "camada": "chao"
    },
    "Retangulo": {
-    "w": 120.0,
-    "h": 16,
-    "cor": [
-     120,
-     98,
-     70
-    ]
-   }
-  },
-  {
-   "id": 7,
-   "nome": "plataforma_2",
-   "Transform": {
-    "x": 800.0,
-    "y": 285.0
-   },
-   "Etiquetas": [
-    "chao"
-   ],
-   "Body": {
-    "w": 120.0,
-    "h": 16,
-    "massa": 0,
-    "elasticidade": 0,
-    "camada": "chao"
-   },
-   "Retangulo": {
-    "w": 120.0,
+    "w": 120,
     "h": 16,
     "cor": [
      120,
@@ -387,23 +377,23 @@
   },
   {
    "id": 8,
-   "nome": "plataforma_3",
+   "nome": "plataforma_2",
    "Transform": {
-    "x": 1060.0,
-    "y": 285.0
+    "x": 800,
+    "y": 285
    },
    "Etiquetas": [
     "chao"
    ],
    "Body": {
-    "w": 100.0,
+    "w": 120,
     "h": 16,
     "massa": 0,
     "elasticidade": 0,
     "camada": "chao"
    },
    "Retangulo": {
-    "w": 100.0,
+    "w": 120,
     "h": 16,
     "cor": [
      120,
@@ -414,23 +404,23 @@
   },
   {
    "id": 9,
-   "nome": "plataforma_4",
+   "nome": "plataforma_3",
    "Transform": {
-    "x": 1350.0,
-    "y": 285.0
+    "x": 1060,
+    "y": 285
    },
    "Etiquetas": [
     "chao"
    ],
    "Body": {
-    "w": 140.0,
+    "w": 100,
     "h": 16,
     "massa": 0,
     "elasticidade": 0,
     "camada": "chao"
    },
    "Retangulo": {
-    "w": 140.0,
+    "w": 100,
     "h": 16,
     "cor": [
      120,
@@ -441,23 +431,23 @@
   },
   {
    "id": 10,
-   "nome": "plataforma_5",
+   "nome": "plataforma_4",
    "Transform": {
-    "x": 1570.0,
-    "y": 285.0
+    "x": 1350,
+    "y": 285
    },
    "Etiquetas": [
     "chao"
    ],
    "Body": {
-    "w": 100.0,
+    "w": 140,
     "h": 16,
     "massa": 0,
     "elasticidade": 0,
     "camada": "chao"
    },
    "Retangulo": {
-    "w": 100.0,
+    "w": 140,
     "h": 16,
     "cor": [
      120,
@@ -468,6 +458,33 @@
   },
   {
    "id": 11,
+   "nome": "plataforma_5",
+   "Transform": {
+    "x": 1570,
+    "y": 285
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 100,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 100,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 12,
    "nome": "jogador",
    "Transform": {
     "x": 60,
@@ -502,7 +519,7 @@
    }
   },
   {
-   "id": 12,
+   "id": 13,
    "nome": "moeda_1",
    "Transform": {
     "x": 350,
@@ -530,7 +547,7 @@
    }
   },
   {
-   "id": 13,
+   "id": 14,
    "nome": "moeda_2",
    "Transform": {
     "x": 560,
@@ -558,7 +575,7 @@
    }
   },
   {
-   "id": 14,
+   "id": 15,
    "nome": "moeda_3",
    "Transform": {
     "x": 800,
@@ -586,7 +603,7 @@
    }
   },
   {
-   "id": 15,
+   "id": 16,
    "nome": "moeda_4",
    "Transform": {
     "x": 900,
@@ -614,7 +631,7 @@
    }
   },
   {
-   "id": 16,
+   "id": 17,
    "nome": "moeda_5",
    "Transform": {
     "x": 1060,
@@ -642,7 +659,7 @@
    }
   },
   {
-   "id": 17,
+   "id": 18,
    "nome": "moeda_6",
    "Transform": {
     "x": 1250,
@@ -670,7 +687,7 @@
    }
   },
   {
-   "id": 18,
+   "id": 19,
    "nome": "moeda_7",
    "Transform": {
     "x": 1350,
@@ -698,7 +715,7 @@
    }
   },
   {
-   "id": 19,
+   "id": 20,
    "nome": "moeda_8",
    "Transform": {
     "x": 1570,
@@ -726,7 +743,7 @@
    }
   },
   {
-   "id": 20,
+   "id": 21,
    "nome": "moeda_9",
    "Transform": {
     "x": 1750,
@@ -754,7 +771,7 @@
    }
   },
   {
-   "id": 21,
+   "id": 22,
    "nome": "moeda_10",
    "Transform": {
     "x": 1900,
