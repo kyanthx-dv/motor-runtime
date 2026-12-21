@@ -107,13 +107,14 @@ pub struct Pacote {
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
 pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
-    let json: Value = serde_json::from_str(texto).map_err(|e| {
+    let mut json: Value = serde_json::from_str(texto).map_err(|e| {
         format!(
             "{ARQUIVO_CENA}: JSON inválido na linha {}, coluna {} ({e})",
             e.line(),
             e.column()
         )
     })?;
+    crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;

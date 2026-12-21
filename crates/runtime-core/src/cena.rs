@@ -391,6 +391,32 @@ impl Cena {
         }
     }
 
+    /// Troca um campo (número, booleano ou texto) de um componente genérico, só se ele JÁ existe e o novo valor é do
+    /// mesmo tipo. Não serve para os componentes com campos tipados (`Transform`, `Velocity`) nem para `Pai`.
+    pub fn definir_valor(&mut self, id: u64, comp: &str, campo: &str, valor: &Value) -> bool {
+        if matches!(comp, "Transform" | "Velocity" | "Pai") {
+            return false;
+        }
+        if valor.as_f64().is_some_and(|n| !n.is_finite()) {
+            return false;
+        }
+        let Some(e) = self.entidades.get_mut(&id) else {
+            return false;
+        };
+        let Some(Value::Object(m)) = e.componentes.get_mut(comp) else {
+            return false;
+        };
+        match (m.get_mut(campo), valor) {
+            (Some(v @ Value::Number(_)), Value::Number(_))
+            | (Some(v @ Value::Bool(_)), Value::Bool(_))
+            | (Some(v @ Value::String(_)), Value::String(_)) => {
+                *v = valor.clone();
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Troca um campo numérico que JÁ existe, sem passar por `create`. Recusa valor não finito e os campos
     /// que têm regra própria (`Transform.escala`) ou alimentam índices (`Pai.id`). Devolve se mudou.
     pub fn definir_numero(&mut self, id: u64, comp: &str, campo: &str, valor: f64) -> bool {
