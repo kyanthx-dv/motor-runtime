@@ -187,9 +187,9 @@ fn dez_moedas_vencem_o_jogo() {
             j.passo(false);
         }
     }
-    // A fase 1 não termina o jogo: manda para a fase 2.
+    // A fase 1 não termina o jogo: manda para a loja (que leva à fase 2).
     assert!(!j.parou);
-    assert_eq!(j.ir_para.as_deref(), Some("fase2"));
+    assert_eq!(j.ir_para.as_deref(), Some("loja"));
     assert!(j.erros.is_empty(), "{:?}", j.erros);
 }
 
@@ -264,17 +264,24 @@ fn as_duas_fases_se_encaixam() {
     use player_nativo::progresso;
     let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("fase 1");
     let cenas = progresso::ler_cenas(&pk.cena.estado).unwrap();
-    assert_eq!(cenas, vec!["fase2"]);
+    assert_eq!(cenas, vec!["loja", "fase2"]);
     let persistir = progresso::ler_persistir(&pk.cena.estado).unwrap();
-    assert_eq!(persistir, vec!["pontos", "vidas"]);
+    assert_eq!(persistir, vec!["pontos", "vidas", "colhidas"]);
     assert!(progresso::ler_id(&pk.cena.estado).unwrap().is_some());
     let r1 = regras::ler(&pk.cena.estado).unwrap();
-    assert_eq!(regras::destinos(&r1), vec!["fase2"]);
+    assert_eq!(regras::destinos(&r1), vec!["loja"]);
 
     let f2 = pacote::carregar_pasta_cena(Path::new(PASTA), Some("fase2")).expect("fase 2");
     progresso::conferir_extra(&f2.cena.estado, "fase2").unwrap();
     assert!(regras::destinos(&regras::ler(&f2.cena.estado).unwrap()).is_empty());
     assert!(f2.cena.ids().len() > 10);
+    // A loja é uma cena só de interface e leva à fase 2.
+    let loja = pacote::carregar_pasta_cena(Path::new(PASTA), Some("loja")).expect("loja");
+    progresso::conferir_extra(&loja.cena.estado, "loja").unwrap();
+    assert_eq!(
+        regras::destinos(&regras::ler(&loja.cena.estado).unwrap()),
+        vec!["fase2"]
+    );
 
     // As variáveis persistidas passam: 10 moedas e 2 vidas na fase 1 viram o começo da fase 2.
     let mut f1 = pk.cena;
@@ -294,8 +301,8 @@ fn as_duas_fases_se_encaixam() {
 fn oito_moedas_da_fase_2_vencem_o_jogo() {
     let mut j = Jogo::da_cena(Some("fase2"));
     j.cena
-        .var_definir("pontos", &json!(10))
-        .expect("pontos persistidos");
+        .var_definir("colhidas", &json!(10))
+        .expect("moedas colhidas persistidas");
     let et = regras::Etiquetas::de_cena(&j.cena);
     let moedas: Vec<u64> = j
         .cena

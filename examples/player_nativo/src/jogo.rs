@@ -762,9 +762,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         ui_eventos.extend(ponteiro_ui.soltar(p));
                     }
+                    Event::MouseWheel { y, .. } => ponteiro_ui.roda(-(*y as f32) * 40.0),
                     Event::FingerDown { x, y, .. } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         ui_eventos.extend(ponteiro_ui.apertar(p));
+                    }
+                    Event::FingerMotion { x, y, .. } => {
+                        let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        ui_eventos.extend(ponteiro_ui.mover(p));
                     }
                     Event::FingerUp { x, y, .. } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
@@ -1458,8 +1463,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     &ctx,
                     (tela_viva.0 as f32, tela_viva.1 as f32),
                     &ponteiro_ui.inter,
+                    &ponteiro_ui.rolagem,
                 );
                 ponteiro_ui.alvos = m.alvos;
+                ponteiro_ui.areas = m.areas;
                 for c in m.cmds {
                     match c {
                         crate::ui::Cmd::Ret(cor, a, r) => {

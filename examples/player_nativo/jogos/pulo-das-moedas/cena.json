@@ -10,7 +10,8 @@
    "vidas": 3,
    "fim": false,
    "venceu": false,
-   "fase": 1
+   "fase": 1,
+   "colhidas": 0
   },
   "camera": {
    "x": 400,
@@ -51,6 +52,12 @@
       }
      },
      {
+      "somar": {
+       "variavel": "colhidas",
+       "valor": 1
+      }
+     },
+     {
       "destruir": {
        "alvo": "b"
       }
@@ -86,7 +93,7 @@
     },
     "se": [
      {
-      "variavel": "pontos",
+      "variavel": "colhidas",
       "op": ">=",
       "valor": 10
      }
@@ -99,7 +106,7 @@
      },
      {
       "ir_para": {
-       "cena": "fase2",
+       "cena": "loja",
        "transicao": {
         "cor": [
          0,
@@ -354,11 +361,13 @@
   },
   "id_jogo": "pulo-das-moedas",
   "cenas": [
+   "loja",
    "fase2"
   ],
   "persistir": [
    "pontos",
-   "vidas"
+   "vidas",
+   "colhidas"
   ],
   "cursor": {
    "jogo": {

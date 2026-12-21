@@ -10,7 +10,8 @@
    "vidas": 3,
    "fim": false,
    "venceu": false,
-   "fase": 2
+   "fase": 2,
+   "colhidas": 0
   },
   "camera": {
    "x": 400,
@@ -51,6 +52,12 @@
       }
      },
      {
+      "somar": {
+       "variavel": "colhidas",
+       "valor": 1
+      }
+     },
+     {
       "destruir": {
        "alvo": "b"
       }
@@ -86,7 +93,7 @@
     },
     "se": [
      {
-      "variavel": "pontos",
+      "variavel": "colhidas",
       "op": ">=",
       "valor": 18
      }
