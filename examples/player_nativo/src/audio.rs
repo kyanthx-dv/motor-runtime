@@ -150,6 +150,10 @@ impl Mixer {
 
     /// Música de fundo: toca em laço até `parar_tudo`. Nunca é a voz cortada quando as vozes acabam.
     pub fn tocar_repetindo(&mut self, som: Arc<Som>) {
+        // Som vazio em laço nunca terminaria e ocuparia uma voz para sempre.
+        if som.amostras.is_empty() {
+            return;
+        }
         self.empurrar(som, true);
     }
 
@@ -320,5 +324,15 @@ mod testes {
         }
         assert_eq!(m.vozes(), MAX_VOZES);
         assert!(m.vozes.iter().any(|v| v.repetir));
+    }
+
+    #[test]
+    fn som_vazio_em_laco_nao_ocupa_voz() {
+        let mut m = Mixer::novo(1000);
+        m.tocar_repetindo(Arc::new(Som {
+            taxa: 1000,
+            amostras: Vec::new(),
+        }));
+        assert_eq!(m.vozes(), 0);
     }
 }

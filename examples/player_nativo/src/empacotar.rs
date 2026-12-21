@@ -154,6 +154,9 @@ pub fn desempacotar(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, String> {
     if bytes.len() < 20 || &bytes[..8] != MAGIA {
         return Err("não é um pacote .motor (ou é de outra versão)".into());
     }
+    if bytes.len() as u64 > MAX_TOTAL + 1024 * 1024 {
+        return Err("pacote grande demais".into());
+    }
     let (corpo, fim) = bytes.split_at(bytes.len() - 8);
     let esperado = u64::from_le_bytes(fim.try_into().map_err(|_| "pacote corrompido")?);
     if soma(corpo) != esperado {
@@ -318,6 +321,19 @@ mod testes {
         assert!(desempacotar(&bytes[..bytes.len() - 3]).is_err());
         assert!(desempacotar(b"qualquer coisa que nao e pacote").is_err());
         assert!(desempacotar(&[]).is_err());
+    }
+
+    #[test]
+    fn qualquer_corte_ou_byte_trocado_e_recusado_sem_panico() {
+        let bytes = empacotar(&exemplo()).unwrap();
+        for corte in 0..bytes.len() {
+            assert!(desempacotar(&bytes[..corte]).is_err(), "corte em {corte}");
+        }
+        for i in 0..bytes.len() {
+            let mut ruim = bytes.clone();
+            ruim[i] ^= 0x5A;
+            assert!(desempacotar(&ruim).is_err(), "byte {i} trocado passou");
+        }
     }
 
     #[test]
