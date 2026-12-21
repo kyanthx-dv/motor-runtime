@@ -6,7 +6,7 @@
 //! - `fn ao_iniciar(e) { }`: uma vez, antes do primeiro passo da entidade;
 //! - `fn a_cada_passo(e, dt) { }`: a cada passo fixo (`dt` em segundos);
 //! - `fn ao_colidir(e, outro) { }`: a cada `gatilho`/`colisao` em que a entidade participa; `outro` tem
-//!   `id`, `nome` e `etiquetas`.
+//!   `id`, `nome`, `etiquetas`, `x`, `y`, `largura` e `altura`.
 //!
 //! `e` é a entidade: `e.x`, `e.y`, `e.vx`, `e.vy` (ler e escrever), `e.id`, `e.nome`, `e.tempo`, `e.entrada_x`,
 //! `e.entrada_y`, `e.ler("var")`, `e.definir("var", valor)`, `e.somar("var", n)`, `e.emitir("som")`,
@@ -19,7 +19,7 @@
 //! ficam desligados. Um script que dá erro é desligado e o jogo continua (o erro vai para a lista `erros`).
 //! As escritas só valem DEPOIS que a função termina, na ordem dos comandos.
 
-use rhai::{CallFnOptions, Dynamic, Engine, ImmutableString, Scope, AST, INT};
+use rhai::{CallFnOptions, Dynamic, Engine, ImmutableString, Scope, AST, FLOAT, INT};
 use runtime_core::Cena;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -552,7 +552,7 @@ impl Scripts {
     }
 }
 
-/// `{id, nome, etiquetas}` da outra entidade de uma colisão, ou `None` se ela já não existe.
+/// `{id, nome, etiquetas, x, y, largura, altura}` da outra entidade de uma colisão, ou `None` se ela já não existe.
 fn info_do_outro(cena: &Cena, outro: u64) -> Option<Dynamic> {
     let ent = cena.get(outro)?;
     let mut m = rhai::Map::new();
@@ -566,6 +566,23 @@ fn info_do_outro(cena: &Cena, outro: u64) -> Option<Dynamic> {
         .filter_map(|v| v.as_str().map(|s| Dynamic::from(s.to_string())))
         .collect();
     m.insert("etiquetas".into(), Dynamic::from(etiquetas));
+    // Posição e tamanho da outra entidade (centro, largura e altura): dá para saber se ela está acima ou abaixo.
+    let num = |comp: &str, campo: &str| ent.componente(comp).and_then(|c| c.get(campo)?.as_f64());
+    m.insert(
+        "x".into(),
+        Dynamic::from(num("Transform", "x").unwrap_or(0.0) as FLOAT),
+    );
+    m.insert(
+        "y".into(),
+        Dynamic::from(num("Transform", "y").unwrap_or(0.0) as FLOAT),
+    );
+    let (w, h) = match (num("Body", "w"), num("Body", "h"), num("Body", "raio")) {
+        (Some(w), Some(h), _) => (w, h),
+        (_, _, Some(r)) => (2.0 * r, 2.0 * r),
+        _ => (0.0, 0.0),
+    };
+    m.insert("largura".into(), Dynamic::from(w as FLOAT));
+    m.insert("altura".into(), Dynamic::from(h as FLOAT));
     Some(Dynamic::from(m))
 }
 
@@ -578,7 +595,7 @@ mod testes {
     fn cena() -> Cena {
         let texto = json!({
             "formato": 1,
-            "estado": {"vars": {"pontos": 0, "fim": false}},
+            "estado": {"vars": {"pontos": 0, "fim": false, "ox": 0, "oy": 0, "ol": 0, "oa": 0}},
             "entidades": [
                 {"id": 1, "nome": "a", "Transform": {"x": 10, "y": 20}, "Velocity": {"vx": 0, "vy": 0},
                  "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}, "Script": {"arquivo": "scripts/a.rhai"}},
@@ -646,6 +663,32 @@ mod testes {
         let saida = s.passo(&mut c, 0.1, &ev, false);
         assert!(saida.erros.is_empty(), "{:?}", saida.erros);
         assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(1.0));
+    }
+
+    #[test]
+    fn ao_colidir_recebe_posicao_e_tamanho_do_outro() {
+        let mut c = cena();
+        let mut s = scripts(
+            r#"fn ao_colidir(e, outro) {
+                   e.definir("ox", outro.x);
+                   e.definir("oy", outro.y);
+                   e.definir("ol", outro.largura);
+                   e.definir("oa", outro.altura);
+               }"#,
+            &c,
+        );
+        let o = c.get(2).unwrap();
+        let (x, y) = (
+            o.componente("Transform").unwrap()["x"].as_f64().unwrap(),
+            o.componente("Transform").unwrap()["y"].as_f64().unwrap(),
+        );
+        let ev = vec![("gatilho".to_string(), json!({"para": 1, "outro": 2}))];
+        let saida = s.passo(&mut c, 0.1, &ev, false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.var_ler("ox").unwrap().as_f64(), Some(x));
+        assert_eq!(c.var_ler("oy").unwrap().as_f64(), Some(y));
+        assert!(c.var_ler("ol").unwrap().as_f64().is_some());
+        assert!(c.var_ler("oa").unwrap().as_f64().is_some());
     }
 
     #[test]

@@ -5,7 +5,8 @@ fn ao_iniciar(e) {
 }
 
 fn ao_colidir(e, outro) {
-    if outro.etiquetas.contains("chao") {
+    // Só conta como chão se o topo do outro está abaixo do centro do jogador (bater a cabeça no teto não dá pulo).
+    if outro.etiquetas.contains("chao") && outro.y - outro.altura / 2.0 > e.y {
         e.salvar("chao", 0.1);
     }
 }

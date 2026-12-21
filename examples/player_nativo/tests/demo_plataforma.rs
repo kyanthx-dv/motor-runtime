@@ -176,3 +176,26 @@ fn dez_moedas_vencem_o_jogo() {
     assert_eq!(j.cena.var_ler("venceu").unwrap(), json!(true));
     assert!(j.erros.is_empty(), "{:?}", j.erros);
 }
+
+#[test]
+fn bater_a_cabeca_no_teto_nao_da_pulo_infinito() {
+    let mut j = Jogo::novo();
+    let id = j.cena.find("jogador").unwrap().id;
+    // Logo abaixo da plataforma_1 (x = 350, parte de baixo em y = 293).
+    j.cena.definir_numero(id, "Transform", "x", 350.0);
+    for _ in 0..90 {
+        j.passo(false);
+    }
+    let mut pulos = 0;
+    for _ in 0..240 {
+        j.passo(true); // segura o pulo por 4 segundos
+        let agora = j.emitidos.iter().filter(|n| *n == "pulo").count();
+        if agora > pulos {
+            // Cada pulo começa no chão (y ≈ 366); no teto (y ≈ 307) seria o bug.
+            assert!(j.y() > 350.0, "pulou no ar, em y = {}", j.y());
+            pulos = agora;
+        }
+    }
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+    assert!(pulos >= 2, "devia pular de novo ao pousar ({pulos})");
+}
