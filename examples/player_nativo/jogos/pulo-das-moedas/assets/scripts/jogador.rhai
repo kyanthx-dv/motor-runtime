@@ -23,9 +23,11 @@ fn a_cada_passo(e, dt) {
 
     // Caiu no buraco: perde uma vida e volta ao início da fase.
     if e.y > 520.0 {
+        // As escritas só valem depois da função: por isso a conta é feita aqui, em cima do valor lido.
+        let restantes = e.ler("vidas") - 1;
         e.somar("vidas", -1);
         e.emitir("dano");
-        if e.ler("vidas") <= 0 {
+        if restantes <= 0 {
             e.definir("fim", true);
             e.emitir("derrota");
             e.parar();
