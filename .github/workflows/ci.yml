@@ -252,11 +252,31 @@ jobs:
           P=examples/player_nativo/target/release/player.exe
           "$P" --jogo examples/player_nativo/jogos/recolhe-e-desvia --auto-sair 3 | tee saida-demo.txt
           grep -q "saiu normalmente" saida-demo.txt
+      - name: Jogo em arquivo único (.motor e .exe com jogo anexado)
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          P=examples/player_nativo/target/release/player.exe
+          D=examples/player_nativo/jogos/recolhe-e-desvia
+          "$P" --empacotar "$D" demo.motor
+          "$P" --jogo demo.motor --auto-sair 2 | tee saida-motor.txt
+          grep -q "saiu normalmente" saida-motor.txt
+          "$P" --empacotar-exe "$D" RecolheEDesvia.exe
+          # O .exe abre o jogo sozinho (sem argumento de jogo).
+          ./RecolheEDesvia.exe --auto-sair 2 | tee saida-exe.txt
+          grep -q "saiu normalmente" saida-exe.txt
+          # Arquivo cortado: erro legível, código de saída diferente de 0.
+          head -c 100 demo.motor > cortado.motor
+          if "$P" --jogo cortado.motor --auto-sair 1 2> erro-cortado.txt; then echo "devia falhar"; exit 1; fi
+          cat erro-cortado.txt; grep -q "pacote" erro-cortado.txt
       - name: Montar a pasta jogável (exe + jogo + JOGAR.bat)
         shell: bash
         run: |
           mkdir -p dist/jogo
           cp examples/player_nativo/target/release/player.exe dist/
+          cp RecolheEDesvia.exe dist/
           cp -r examples/player_nativo/jogos/recolhe-e-desvia/. dist/jogo/
           printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" player.exe --jogo jogo\r\n' > dist/JOGAR.bat
           ls -R dist

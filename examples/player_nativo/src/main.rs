@@ -1,4 +1,6 @@
 //! Player nativo (computador). Uso: `player [--jogo PASTA] [--carga N] [--auto-sair SEGUNDOS] [--software] [--console] [--hud|--sem-hud]`
+//! Jogo em arquivo único: `player --empacotar PASTA jogo.motor` (abre com `--jogo jogo.motor`) ou
+//! `player --empacotar-exe PASTA jogo.exe` (o .exe já abre o jogo sozinho).
 //! ou `player --jogo PASTA --despejar PASSOS` (sem janela: imprime os retângulos de desenho após N passos fixos).
 use player_nativo::{executar, Opcoes};
 
@@ -18,6 +20,10 @@ fn main() {
     let mut o = Opcoes::padrao();
     let mut despejar: Option<u32> = None;
     let mut console = false;
+    // Jogo em arquivo único: se o pacote está anexado a este executável, ele abre direto (sem argumentos).
+    if player_nativo::empacotar::tem_jogo_embutido() {
+        o.pacote = Some(player_nativo::empacotar::ORIGEM_EXE.to_string());
+    }
     let mut a = std::env::args().skip(1);
     while let Some(arg) = a.next() {
         match arg.as_str() {
@@ -37,10 +43,35 @@ fn main() {
             "--jogo" => match a.next() {
                 Some(pasta) => o.pacote = Some(pasta),
                 None => {
-                    eprintln!("--jogo precisa de uma pasta (a que tem cena.json)");
+                    eprintln!("--jogo precisa de uma pasta (a que tem cena.json), um arquivo .motor ou @exe");
                     std::process::exit(2);
                 }
             },
+            "--empacotar" | "--empacotar-exe" => {
+                let (Some(pasta), Some(saida)) = (a.next(), a.next()) else {
+                    eprintln!("{arg} precisa de PASTA e SAIDA");
+                    std::process::exit(2);
+                };
+                let pasta = std::path::Path::new(&pasta);
+                let saida = std::path::Path::new(&saida);
+                let r = if arg == "--empacotar" {
+                    player_nativo::empacotar::empacotar_pasta(pasta).and_then(|b| {
+                        std::fs::write(saida, b).map_err(|e| {
+                            format!("não foi possível escrever {}: {e}", saida.display())
+                        })
+                    })
+                } else {
+                    player_nativo::empacotar::criar_exe_com_jogo(pasta, saida)
+                };
+                match r {
+                    Ok(()) => println!("player: criado {}", saida.display()),
+                    Err(e) => {
+                        eprintln!("player: erro: {e}");
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             outro => {
                 eprintln!("argumento desconhecido: {outro}");
                 std::process::exit(2);
