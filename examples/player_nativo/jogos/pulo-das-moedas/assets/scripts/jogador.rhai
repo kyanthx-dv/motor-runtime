@@ -2,7 +2,7 @@
 // (ou toque na metade direita). Tudo ajustável nas constantes abaixo.
 //  - aceleração e atrito: arranca e para com suavidade (no ar controla menos);
 //  - coyote time: ainda pode pular 0,1 s depois de sair da plataforma;
-//  - pulo guardado: apertar pular um pouco ANTES de pousar vale (0,12 s);
+//  - pulo guardado: apertar pular um pouco ANTES de pousar vale (0,12 s); segurar o botão pula de novo ao pousar;
 //  - pulo variável: soltar o botão cedo corta o pulo (pulo curto); segurar dá o pulo cheio;
 //  - queda mais pesada que a subida, para o pulo não ficar "boiando".
 fn ao_iniciar(e) {
@@ -47,7 +47,7 @@ fn a_cada_passo(e, dt) {
     let apertou = e.acao && !e.obter("antes");
     e.salvar("antes", e.acao);
     let guardado = if apertou { 0.12 } else { e.obter("guardado") - dt };
-    if guardado > 0.0 && no_chao && e.vy > -50.0 {
+    if (guardado > 0.0 || e.acao) && no_chao && e.vy > -50.0 {
         e.vy = -forca_pulo;
         chao = 0.0;
         guardado = 0.0;
