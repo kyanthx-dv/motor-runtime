@@ -2,6 +2,7 @@
 use crate::animacao_sprite::{self, Folha};
 use crate::audio::{Mixer, Som};
 use crate::camera_vista::VistaCamera;
+use crate::cursor::{self, Forma};
 use crate::hud_jogo;
 use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
@@ -296,6 +297,67 @@ fn carregar_pacote(origem: &str, cena: Option<&str>) -> Result<pacote::Pacote, S
     }
 }
 
+/// Troca o cursor do mouse. `None` = a seta normal do sistema.
+fn trocar_cursor(
+    mouse: &sdl2::mouse::MouseUtil,
+    forma: Option<&Forma>,
+    cache: &mut HashMap<String, sdl2::mouse::Cursor>,
+    imagens: &[(String, cursor::Imagem)],
+) -> Result<(), String> {
+    use sdl2::mouse::{Cursor, SystemCursor};
+    let (chave, ponto) = match forma {
+        Some(Forma::Escondido) => {
+            mouse.show_cursor(false);
+            return Ok(());
+        }
+        Some(Forma::Sprite { arquivo, ponto }) => {
+            (format!("p:{arquivo}:{}:{}", ponto.0, ponto.1), Some(*ponto))
+        }
+        Some(Forma::Sistema(n)) => (format!("s:{n}"), None),
+        None => ("s:seta".to_string(), None),
+    };
+    if !cache.contains_key(&chave) {
+        let novo = match (forma, ponto) {
+            (Some(Forma::Sprite { arquivo, .. }), Some((hx, hy))) => {
+                let (_, img) = imagens
+                    .iter()
+                    .find(|(a, _)| a == arquivo)
+                    .ok_or_else(|| format!("cursor: imagem {arquivo} não foi carregada"))?;
+                let mut dados = img.rgba.clone();
+                let sup = sdl2::surface::Surface::from_data(
+                    &mut dados,
+                    img.largura,
+                    img.altura,
+                    img.largura * 4,
+                    sdl2::pixels::PixelFormatEnum::ABGR8888,
+                )?;
+                Cursor::from_surface(sup, hx as i32, hy as i32)?
+            }
+            _ => {
+                let nome = chave.trim_start_matches("s:");
+                let s = match nome {
+                    "texto" => SystemCursor::IBeam,
+                    "espera" => SystemCursor::Wait,
+                    "cruz" => SystemCursor::Crosshair,
+                    "mao" => SystemCursor::Hand,
+                    "mover" => SystemCursor::SizeAll,
+                    "proibido" => SystemCursor::No,
+                    "redimensionar_h" => SystemCursor::SizeWE,
+                    "redimensionar_v" => SystemCursor::SizeNS,
+                    "redimensionar_d1" => SystemCursor::SizeNWSE,
+                    "redimensionar_d2" => SystemCursor::SizeNESW,
+                    _ => SystemCursor::Arrow,
+                };
+                Cursor::from_system(s)?
+            }
+        };
+        cache.insert(chave.clone(), novo);
+    }
+    mouse.show_cursor(true);
+    cache[&chave].set();
+    Ok(())
+}
+
 /// Para onde a próxima recarga leva.
 enum Destino {
     /// Outra cena (`None` = a principal), levando as variáveis persistidas.
@@ -354,28 +416,37 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
-    let (mut cena, mut visuais, sprites, assets, sons, fontes, fontes_script) = match &op.pacote {
-        Some(origem) => {
-            let pk = carregar_pacote(origem, None)?;
-            println!(
-                "player: pacote \"{origem}\": {} entidades, {} desenháveis",
-                pk.cena.len(),
-                pk.visuais.len()
-            );
-            (
-                pk.cena, pk.visuais, pk.sprites, pk.assets, pk.sons, pk.fontes, pk.scripts,
-            )
-        }
-        None => (
-            criar_cena(carga)?,
-            Vec::new(),
-            Vec::new(),
-            pacote::AssetCache::default(),
-            Vec::new(),
-            Vec::new(),
-            Vec::new(),
-        ),
-    };
+    let (mut cena, mut visuais, sprites, assets, sons, fontes, fontes_script, imagens_cursor) =
+        match &op.pacote {
+            Some(origem) => {
+                let pk = carregar_pacote(origem, None)?;
+                println!(
+                    "player: pacote \"{origem}\": {} entidades, {} desenháveis",
+                    pk.cena.len(),
+                    pk.visuais.len()
+                );
+                (
+                    pk.cena,
+                    pk.visuais,
+                    pk.sprites,
+                    pk.assets,
+                    pk.sons,
+                    pk.fontes,
+                    pk.scripts,
+                    pk.cursores,
+                )
+            }
+            None => (
+                criar_cena(carga)?,
+                Vec::new(),
+                Vec::new(),
+                pacote::AssetCache::default(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+            ),
+        };
 
     // `estado.tela`: modo de ajuste, resolução inicial e tela cheia (só no computador; o celular já é tela cheia).
     let cfg_tela = crate::tela::ler(&cena.estado)?;
@@ -487,6 +558,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut preparadas: HashMap<String, (Vec<pacote::Visual>, Vec<Option<SpritePronto>>)> =
         HashMap::new();
     preparadas.insert(String::new(), (visuais.clone(), sprites_prontos.clone()));
+    // Cursor do mouse (`estado.cursor`): só no computador; um erro aqui nunca derruba o jogo.
+    let cursores = if modo_pacote && !cfg!(target_os = "android") {
+        cursor::ler(&cena.estado)?
+    } else {
+        None
+    };
+    let mut cursores_sdl: HashMap<String, sdl2::mouse::Cursor> = HashMap::new();
+    let mut cursor_no_menu: Option<bool> = None;
     let mut cena_atual: Option<String> = None;
     let mut destino: Option<Destino> = None;
     // Valores das variáveis persistidas na entrada da cena atual (reiniciar a cena volta a eles).
@@ -862,6 +941,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let real = agora.duration_since(ultimo).as_secs_f64();
         ultimo = agora;
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
+        if let Some(c) = &cursores {
+            let no_menu = menu_aberto(&menu);
+            if cursor_no_menu != Some(no_menu) {
+                cursor_no_menu = Some(no_menu);
+                let forma = if no_menu { &c.menu } else { &c.jogo };
+                if let Err(e) = trocar_cursor(
+                    &sdl.mouse(),
+                    forma.as_ref(),
+                    &mut cursores_sdl,
+                    &imagens_cursor,
+                ) {
+                    eprintln!("player: não foi possível trocar o cursor: {e}");
+                }
+            }
+        }
         let passos = if pausado || fim || menu_aberto(&menu) {
             0
         } else {

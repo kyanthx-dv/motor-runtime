@@ -101,6 +101,8 @@ pub struct Pacote {
     pub fontes: Vec<(String, Arc<crate::texto_ttf::Fonte>)>,
     /// Scripts Rhai usados pelas entidades (caminho em `assets/` → texto), sem repetição.
     pub scripts: Vec<(String, String)>,
+    /// Imagens dos cursores de sprite (`estado.cursor`), já em RGBA8 (caminho em `assets/` → imagem).
+    pub cursores: Vec<(String, crate::cursor::Imagem)>,
 }
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
@@ -131,6 +133,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         sons: Vec::new(),
         fontes: Vec::new(),
         scripts: Vec::new(),
+        cursores: Vec::new(),
     })
 }
 
@@ -260,6 +263,20 @@ where
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
+    }
+    // Cursores de sprite: lidos e conferidos já na carga (tamanho, ponto de clique).
+    if let Some(c) = crate::cursor::ler(&pacote.cena.estado)? {
+        for f in [&c.jogo, &c.menu].into_iter().flatten() {
+            let crate::cursor::Forma::Sprite { arquivo, ponto } = f else {
+                continue;
+            };
+            let bytes = ler(arquivo).map_err(|e| format!("estado.cursor ({arquivo}): {e}"))?;
+            let img = crate::cursor::decodificar(&bytes, *ponto)
+                .map_err(|e| format!("estado.cursor ({arquivo}): {e}"))?;
+            if !pacote.cursores.iter().any(|(a, _)| a == arquivo) {
+                pacote.cursores.push((arquivo.clone(), img));
+            }
+        }
     }
     let mut caminhos: Vec<String> = Vec::new();
     for id in pacote.cena.ids() {

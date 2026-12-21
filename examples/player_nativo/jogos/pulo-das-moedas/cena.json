@@ -319,7 +319,20 @@
   "persistir": [
    "pontos",
    "vidas"
-  ]
+  ],
+  "cursor": {
+   "jogo": {
+    "tipo": "escondido"
+   },
+   "menu": {
+    "tipo": "sprite",
+    "arquivo": "imagens/cursor.png",
+    "ponto": [
+     2,
+     2
+    ]
+   }
+  }
  },
  "entidades": [
   {
