@@ -1,0 +1,378 @@
+//! Cenas e progresso salvo. Sem SDL: a leitura do contrato, a passagem de variáveis entre cenas e o arquivo de save
+//! são testáveis sozinhos.
+//!
+//! Contrato (tudo no `cena.json` principal, a primeira cena):
+//! ```json
+//! "id_jogo": "pulo-das-moedas",
+//! "cenas": ["fase2", "fase3"],
+//! "persistir": ["pontos", "vidas"]
+//! ```
+//! - `cenas`: nomes das outras cenas; cada uma é o arquivo `cenas/<nome>.json` (mesmo formato do `cena.json`).
+//!   Nome: letras minúsculas, números, `_` e `-` (até 40); `principal` é reservado (é o `cena.json`, e serve de
+//!   destino do `ir_para`). Todas são lidas e conferidas na carga do jogo.
+//! - Regra: `{"ir_para":{"cena":"fase2"}}` troca de cena; `{"salvar":{}}` grava o progresso.
+//! - `persistir`: variáveis (de `estado.vars`) que passam de uma cena para a próxima e vão para o save.
+//!   Cena nova começa com as variáveis dela, e as persistidas recebem o valor que tinham.
+//! - `id_jogo`: nome da pasta do save (letras, números, `_` e `-`). Sem ele o jogo não grava nada.
+//! - Só a cena principal define `tela`, `controles`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir` e `id_jogo`:
+//!   as outras cenas com essas chaves são recusadas (uma configuração só, sem surpresas).
+//! - Save: `{"cena":"fase2","vars":{"pontos":12}}`; a cena vazia é a principal. Arquivo ilegível ou de outro jogo é
+//!   ignorado (começa do zero); nunca trava o jogo.
+use runtime_core::Cena;
+use serde_json::{Map, Value};
+use std::path::{Path, PathBuf};
+
+pub const MAX_CENAS: usize = 32;
+pub const MAX_NOME: usize = 40;
+pub const MAX_PERSISTIR: usize = 32;
+const MAX_SAVE: u64 = 64 * 1024;
+const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
+    "tela",
+    "controles",
+    "menus",
+    "sons",
+    "botao_acao",
+    "cenas",
+    "persistir",
+    "id_jogo",
+];
+
+/// Nome de cena ou de jogo: `a-z`, `0-9`, `_`, `-` (e maiúsculas só no id do jogo).
+pub fn nome_valido(n: &str, maiusculas: bool) -> bool {
+    !n.is_empty()
+        && n.chars().count() <= MAX_NOME
+        && n.chars().all(|c| {
+            c.is_ascii_lowercase()
+                || c.is_ascii_digit()
+                || c == '_'
+                || c == '-'
+                || (maiusculas && c.is_ascii_uppercase())
+        })
+}
+
+fn tipo(v: &Value) -> &'static str {
+    match v {
+        Value::Number(_) => "número",
+        Value::String(_) => "texto",
+        Value::Bool(_) => "booleano",
+        _ => "outro",
+    }
+}
+
+fn lista_de_nomes(estado: &Value, chave: &str, max: usize) -> Result<Vec<String>, String> {
+    let Some(v) = estado.get(chave) else {
+        return Ok(Vec::new());
+    };
+    let arr = v
+        .as_array()
+        .ok_or_else(|| format!("estado.{chave}: precisa ser uma lista de nomes"))?;
+    if arr.len() > max {
+        return Err(format!("estado.{chave}: no máximo {max} itens"));
+    }
+    let mut saida: Vec<String> = Vec::new();
+    for (i, n) in arr.iter().enumerate() {
+        let n = n
+            .as_str()
+            .ok_or_else(|| format!("estado.{chave}[{i}]: precisa ser texto"))?;
+        if saida.iter().any(|s| s == n) {
+            return Err(format!("estado.{chave}[{i}]: \"{n}\" repetido"));
+        }
+        saida.push(n.to_string());
+    }
+    Ok(saida)
+}
+
+/// `estado.cenas` da cena principal. Ausente = só uma cena.
+pub fn ler_cenas(estado: &Value) -> Result<Vec<String>, String> {
+    let l = lista_de_nomes(estado, "cenas", MAX_CENAS)?;
+    for (i, n) in l.iter().enumerate() {
+        if n == "principal" || !nome_valido(n, false) {
+            return Err(format!(
+                "estado.cenas[{i}]: \"{n}\" não é um nome válido (a-z, 0-9, _ e -, até {MAX_NOME})"
+            ));
+        }
+    }
+    Ok(l)
+}
+
+/// `estado.persistir`: cada nome precisa ser uma variável de `estado.vars` (número, texto ou booleano).
+pub fn ler_persistir(estado: &Value) -> Result<Vec<String>, String> {
+    let l = lista_de_nomes(estado, "persistir", MAX_PERSISTIR)?;
+    for (i, n) in l.iter().enumerate() {
+        let v = estado.get("vars").and_then(|v| v.get(n)).ok_or_else(|| {
+            format!("estado.persistir[{i}]: variável \"{n}\" não existe em estado.vars")
+        })?;
+        if tipo(v) == "outro" {
+            return Err(format!(
+                "estado.persistir[{i}]: \"{n}\" precisa ser número, texto ou booleano"
+            ));
+        }
+    }
+    Ok(l)
+}
+
+/// `estado.id_jogo` (opcional).
+pub fn ler_id(estado: &Value) -> Result<Option<String>, String> {
+    match estado.get("id_jogo") {
+        None => Ok(None),
+        Some(v) => {
+            let n = v.as_str().filter(|n| nome_valido(n, true)).ok_or_else(|| {
+                format!("estado.id_jogo: use letras, números, _ e - (até {MAX_NOME})")
+            })?;
+            Ok(Some(n.to_string()))
+        }
+    }
+}
+
+/// Cenas que não são a principal não podem trazer as configurações globais.
+pub fn conferir_extra(estado: &Value, nome: &str) -> Result<(), String> {
+    for k in PROIBIDAS_NAS_EXTRAS {
+        if estado.get(k).is_some() {
+            return Err(format!(
+                "cena \"{nome}\": `estado.{k}` só vale no cena.json principal"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Toda variável de `persistir` precisa existir, com o mesmo tipo, em cada cena extra (senão o valor se perderia
+/// em silêncio ao passar por ela).
+pub fn conferir_persistidas(
+    estado_extra: &Value,
+    nomes: &[String],
+    cena: &str,
+    principal: &Value,
+) -> Result<(), String> {
+    for n in nomes {
+        let esperado = principal.get("vars").and_then(|v| v.get(n)).map(tipo);
+        let achado = estado_extra.get("vars").and_then(|v| v.get(n)).map(tipo);
+        if achado != esperado {
+            return Err(format!(
+                "cena \"{cena}\": a variável persistida \"{n}\" precisa existir em estado.vars com o mesmo tipo do cena.json principal"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Valores atuais das variáveis persistidas.
+pub fn capturar(cena: &Cena, nomes: &[String]) -> Map<String, Value> {
+    let mut m = Map::new();
+    for n in nomes {
+        if let Some(v) = cena.estado.get("vars").and_then(|v| v.get(n)) {
+            m.insert(n.clone(), v.clone());
+        }
+    }
+    m
+}
+
+/// Põe os valores guardados nas variáveis da cena. Só entra o que existe na cena com o mesmo tipo e, para número,
+/// que seja finito: o resto é ignorado (a cena nova pode não usar todas as variáveis).
+pub fn aplicar(cena: &mut Cena, nomes: &[String], vars: &Map<String, Value>) {
+    for n in nomes {
+        let Some(novo) = vars.get(n) else { continue };
+        let Some(atual) = cena.estado.get("vars").and_then(|v| v.get(n)) else {
+            continue;
+        };
+        if tipo(atual) != tipo(novo) || novo.as_f64().is_some_and(|x| !x.is_finite()) {
+            continue;
+        }
+        let novo = novo.clone();
+        let _ = cena.var_definir(n, &novo);
+    }
+}
+
+/// Progresso gravado.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Save {
+    /// Nome da cena (vazio = a principal).
+    pub cena: String,
+    pub vars: Map<String, Value>,
+}
+
+impl Save {
+    pub fn para_json(&self) -> String {
+        serde_json::json!({"cena": self.cena, "vars": self.vars}).to_string()
+    }
+
+    /// Lê o save; qualquer problema vira `None`. `cenas` são as cenas que o jogo conhece hoje.
+    pub fn de_json(texto: &str, cenas: &[String]) -> Option<Save> {
+        let v: Value = serde_json::from_str(texto).ok()?;
+        let cena = v.get("cena")?.as_str()?.to_string();
+        if !cena.is_empty() && !cenas.contains(&cena) {
+            return None;
+        }
+        let vars = v.get("vars")?.as_object()?.clone();
+        Some(Save { cena, vars })
+    }
+}
+
+fn arquivo(dir: &Path, id: &str) -> PathBuf {
+    dir.join(format!("{id}.save.json"))
+}
+
+/// Grava com arquivo temporário + renomear (queda de luz no meio não deixa save pela metade).
+pub fn gravar(dir: &Path, id: &str, s: &Save) -> Result<(), String> {
+    if !nome_valido(id, true) {
+        return Err("id do jogo inválido".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("pasta de save {}: {e}", dir.display()))?;
+    let destino = arquivo(dir, id);
+    let tmp = dir.join(format!("{id}.save.tmp"));
+    std::fs::write(&tmp, s.para_json()).map_err(|e| format!("save {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &destino).map_err(|e| format!("save {}: {e}", destino.display()))
+}
+
+pub fn ler_save(dir: &Path, id: &str, cenas: &[String]) -> Option<Save> {
+    let caminho = arquivo(dir, id);
+    if std::fs::metadata(&caminho).ok()?.len() > MAX_SAVE {
+        return None;
+    }
+    Save::de_json(&std::fs::read_to_string(caminho).ok()?, cenas)
+}
+
+pub fn apagar(dir: &Path, id: &str) {
+    let _ = std::fs::remove_file(arquivo(dir, id));
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use serde_json::json;
+
+    fn cena(estado: Value) -> Cena {
+        let mut c = Cena::nova();
+        c.estado = estado;
+        c
+    }
+
+    fn temp(nome: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("motor-prog-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn nomes_de_cena_e_de_jogo() {
+        assert!(nome_valido("fase-2_b", false));
+        assert!(!nome_valido("Fase", false));
+        assert!(nome_valido("Meu-Jogo", true));
+        assert!(!nome_valido("", false));
+        assert!(!nome_valido("a/b", true));
+        assert!(!nome_valido("..", true));
+        assert!(!nome_valido(&"a".repeat(41), false));
+    }
+
+    #[test]
+    fn le_cenas_persistir_e_id() {
+        let e = json!({"vars":{"p":1,"t":"x","b":true},"cenas":["fase2","fase3"],"persistir":["p","b"],"id_jogo":"Jogo-1"});
+        assert_eq!(ler_cenas(&e).unwrap(), vec!["fase2", "fase3"]);
+        assert_eq!(ler_persistir(&e).unwrap(), vec!["p", "b"]);
+        assert_eq!(ler_id(&e).unwrap().as_deref(), Some("Jogo-1"));
+        assert!(ler_cenas(&json!({})).unwrap().is_empty());
+        assert_eq!(ler_id(&json!({})).unwrap(), None);
+    }
+
+    #[test]
+    fn rejeita_contrato_ruim() {
+        assert!(ler_cenas(&json!({"cenas":"fase2"})).is_err());
+        assert!(ler_cenas(&json!({"cenas":["Fase 2"]})).is_err());
+        assert!(ler_cenas(&json!({"cenas":["a","a"]})).is_err());
+        assert!(ler_cenas(&json!({"cenas":["principal"]})).is_err());
+        assert!(ler_cenas(&json!({"cenas":[1]})).is_err());
+        let muitas: Vec<String> = (0..33).map(|i| format!("c{i}")).collect();
+        assert!(ler_cenas(&json!({"cenas":muitas})).is_err());
+        assert!(ler_persistir(&json!({"vars":{},"persistir":["x"]})).is_err());
+        assert!(ler_persistir(&json!({"vars":{"x":[1]},"persistir":["x"]})).is_err());
+        assert!(ler_id(&json!({"id_jogo":"../x"})).is_err());
+        assert!(ler_id(&json!({"id_jogo":3})).is_err());
+    }
+
+    #[test]
+    fn cena_extra_nao_traz_configuracao_global() {
+        assert!(conferir_extra(&json!({"vars":{},"regras":[]}), "fase2").is_ok());
+        for k in PROIBIDAS_NAS_EXTRAS {
+            let e = json!({ *k: 1 });
+            let m = conferir_extra(&e, "fase2").unwrap_err();
+            assert!(m.contains(k) && m.contains("fase2"), "{m}");
+        }
+    }
+
+    #[test]
+    fn variavel_persistida_precisa_existir_na_cena_extra() {
+        let nomes = vec!["pontos".to_string()];
+        let p = json!({"vars":{"pontos":0}});
+        assert!(conferir_persistidas(&json!({"vars":{"pontos":5}}), &nomes, "f2", &p).is_ok());
+        assert!(conferir_persistidas(&json!({"vars":{}}), &nomes, "f2", &p).is_err());
+        assert!(conferir_persistidas(&json!({"vars":{"pontos":"x"}}), &nomes, "f2", &p).is_err());
+        assert!(conferir_persistidas(&json!({}), &nomes, "f2", &p).is_err());
+    }
+
+    #[test]
+    fn variaveis_passam_para_a_cena_nova() {
+        let nomes = vec![
+            "pontos".to_string(),
+            "nome".to_string(),
+            "sumiu".to_string(),
+        ];
+        let antiga = cena(json!({"vars":{"pontos":12,"nome":"ana","sumiu":3}}));
+        let m = capturar(&antiga, &nomes);
+        assert_eq!(m.len(), 3);
+        // A cena nova não tem "sumiu", e "nome" mudou de tipo: só "pontos" passa.
+        let mut nova = cena(json!({"vars":{"pontos":0,"nome":7,"outra":9}}));
+        aplicar(&mut nova, &nomes, &m);
+        assert_eq!(nova.estado["vars"]["pontos"].as_f64(), Some(12.0));
+        assert_eq!(nova.estado["vars"]["nome"], json!(7));
+        assert_eq!(nova.estado["vars"]["outra"], json!(9));
+        assert!(nova.estado["vars"].get("sumiu").is_none());
+        // Só o que está em `persistir` entra.
+        let mut c2 = cena(json!({"vars":{"pontos":0,"x":0}}));
+        let mut m2 = Map::new();
+        m2.insert("x".into(), json!(5));
+        aplicar(&mut c2, &["pontos".to_string()], &m2);
+        assert_eq!(c2.estado["vars"]["x"], json!(0));
+    }
+
+    #[test]
+    fn save_ida_e_volta_e_apagar() {
+        let d = temp("ida");
+        let cenas = vec!["fase2".to_string()];
+        let mut vars = Map::new();
+        vars.insert("pontos".into(), json!(7));
+        let s = Save {
+            cena: "fase2".into(),
+            vars,
+        };
+        assert!(ler_save(&d, "jogo", &cenas).is_none());
+        gravar(&d, "jogo", &s).unwrap();
+        assert_eq!(ler_save(&d, "jogo", &cenas), Some(s.clone()));
+        // Gravar de novo troca o conteúdo e não deixa arquivo temporário.
+        let s2 = Save {
+            cena: String::new(),
+            vars: Map::new(),
+        };
+        gravar(&d, "jogo", &s2).unwrap();
+        assert_eq!(ler_save(&d, "jogo", &cenas), Some(s2));
+        assert!(!d.join("jogo.save.tmp").exists());
+        apagar(&d, "jogo");
+        assert!(ler_save(&d, "jogo", &cenas).is_none());
+        assert!(gravar(&d, "../x", &s).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn save_estragado_ou_de_cena_que_nao_existe_e_ignorado() {
+        let cenas = vec!["fase2".to_string()];
+        assert!(Save::de_json("não é json", &cenas).is_none());
+        assert!(Save::de_json("{}", &cenas).is_none());
+        assert!(Save::de_json(r#"{"cena":"fase9","vars":{}}"#, &cenas).is_none());
+        assert!(Save::de_json(r#"{"cena":"fase2","vars":[]}"#, &cenas).is_none());
+        assert!(Save::de_json(r#"{"cena":"","vars":{"a":1}}"#, &cenas).is_some());
+        let d = temp("estragado");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("j.save.json"), vec![b'x'; 70_000]).unwrap();
+        assert!(ler_save(&d, "j", &cenas).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

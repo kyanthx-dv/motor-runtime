@@ -13,6 +13,8 @@
 //! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara regras em eventos seguintes do mesmo lote
 //!   (várias regras do MESMO evento ainda a enxergam: ela só some no `flush`).
 //! - `{"parar":{}}` congela a simulação (fim de partida): o player continua desenhando e espera reiniciar (R ou toque).
+//! - `{"ir_para":{"cena":"fase2"}}` troca de cena (nome em `estado.cenas`) e `{"salvar":{}}` grava o progresso
+//!   (ver `progresso`). Depois de `ir_para` ou `parar` o resto do lote não vale mais.
 //! - `emitir` só devolve o nome (o áudio do PR 7 vai consumir); `somar`/`definir` usam as variáveis de `estado.vars`.
 //! - Variáveis e tipos são conferidos na carga: erro de regra para o carregamento com mensagem clara.
 use runtime_core::Cena;
@@ -59,6 +61,8 @@ pub enum Acao {
     Definir { variavel: String, valor: Value },
     Destruir(Alvo),
     Emitir(String),
+    IrPara(String),
+    Salvar,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -78,6 +82,10 @@ pub struct Saida {
     pub emitidos: Vec<String>,
     /// Alguma regra pediu `parar` (fim de partida).
     pub parar: bool,
+    /// Alguma regra pediu `ir_para` (nome da cena).
+    pub ir_para: Option<String>,
+    /// Alguma regra pediu `salvar`.
+    pub salvar: bool,
 }
 
 /// Etiquetas por entidade, lidas uma vez na carga (ler JSON por evento seria caro e desnecessário).
@@ -223,7 +231,7 @@ pub fn avaliar(condicoes: &[Condicao], estado: &Value) -> bool {
 
 fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -277,6 +285,15 @@ fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
                 })?;
             Ok(Acao::Emitir(n.to_string()))
         }
+        "ir_para" => {
+            let n = corpo
+                .get("cena")
+                .and_then(Value::as_str)
+                .filter(|s| crate::progresso::nome_valido(s, false))
+                .ok_or_else(|| format!("{onde}: ir_para precisa de `cena` (a-z, 0-9, _ e -)"))?;
+            Ok(Acao::IrPara(n.to_string()))
+        }
+        "salvar" => Ok(Acao::Salvar),
         outra => Err(format!("{onde}: ação desconhecida \"{outra}\"")),
     }
 }
@@ -351,7 +368,7 @@ pub fn aplicar(
     let mut mortos: HashSet<u64> = HashSet::new();
     for (nome, dados) in eventos {
         // Depois de `parar` o resto do lote não vale mais (evita vitória e derrota no mesmo passo).
-        if saida.parar {
+        if saida.parar || saida.ir_para.is_some() {
             break;
         }
         let tipo = match nome.as_str() {
@@ -368,6 +385,10 @@ pub fn aplicar(
         // Quem já morreu em eventos ANTERIORES do lote não dispara mais; regras do mesmo evento ainda o enxergam.
         let mortos_antes = mortos.clone();
         for (i, r) in regras.iter().enumerate().filter(|(_, r)| r.evento == tipo) {
+            // `ir_para` já decidido: nenhuma outra regra (nem deste evento) roda depois dele.
+            if saida.ir_para.is_some() {
+                break;
+            }
             // A ordem não importa: tenta (para, outro) e depois o inverso.
             let par = if etiquetas.tem(para, &r.a) && etiquetas.tem(outro, &r.b) {
                 (para, outro)
@@ -404,11 +425,29 @@ pub fn aplicar(
                     }
                     Acao::Emitir(n) => saida.emitidos.push(n.clone()),
                     Acao::Parar => saida.parar = true,
+                    Acao::Salvar => saida.salvar = true,
+                    Acao::IrPara(n) => {
+                        saida.ir_para = Some(n.clone());
+                        break;
+                    }
                 }
             }
         }
     }
     Ok(saida)
+}
+
+/// Nomes de cena que as regras pedem com `ir_para`.
+pub fn destinos(regras: &[Regra]) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for a in regras.iter().flat_map(|r| r.fazer.iter()) {
+        if let Acao::IrPara(n) = a {
+            if !v.contains(n) {
+                v.push(n.clone());
+            }
+        }
+    }
+    v
 }
 
 /// Máscara de quem ainda existe, na ordem de `ids`.
@@ -514,6 +553,58 @@ mod testes {
             json!([{"definir":{"variavel":"pontos","valor":5}}])
         )))
         .is_ok());
+    }
+
+    #[test]
+    fn ir_para_e_salvar_valem_e_cortam_o_lote() {
+        let mut e = estado();
+        e["regras"][0]["fazer"] = json!([
+            {"somar":{"variavel":"pontos","valor":1}},
+            {"salvar":{}},
+            {"ir_para":{"cena":"fase2"}},
+            {"somar":{"variavel":"pontos","valor":100}}
+        ]);
+        let r = ler(&e).unwrap();
+        assert_eq!(destinos(&r), vec!["fase2"]);
+        let mut c = cena_com(e);
+        let et = Etiquetas::de_cena(&c);
+        // Dois eventos no lote: depois de `ir_para` nada mais vale (nem a ação seguinte, nem o outro evento).
+        let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 3, 1), ev("gatilho", 2, 1)]).unwrap();
+        assert_eq!(s.ir_para.as_deref(), Some("fase2"));
+        assert!(s.salvar && !s.parar);
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(1.0));
+    }
+
+    #[test]
+    fn ir_para_corta_tambem_as_outras_regras_do_evento() {
+        let mut e = estado();
+        let regra2 = json!({
+            "quando": {"evento":"gatilho","a":{"etiqueta":"jogador"},"b":{"etiqueta":"moeda"}},
+            "fazer": [{"somar":{"variavel":"pontos","valor":100}},{"ir_para":{"cena":"outra"}},{"parar":{}}]
+        });
+        e["regras"][0]["fazer"] = json!([{"ir_para":{"cena":"fase2"}}]);
+        e["regras"].as_array_mut().unwrap().push(regra2);
+        let r = ler(&e).unwrap();
+        let mut c = cena_com(e);
+        let et = Etiquetas::de_cena(&c);
+        let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 3, 1)]).unwrap();
+        assert_eq!(s.ir_para.as_deref(), Some("fase2"));
+        assert!(!s.parar);
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(0));
+    }
+
+    #[test]
+    fn ir_para_com_nome_ruim_e_recusado() {
+        let com = |a: Value| {
+            let mut e = estado();
+            e["regras"][0]["fazer"] = json!([a]);
+            ler(&e)
+        };
+        assert!(com(json!({"ir_para":{"cena":"fase2"}})).is_ok());
+        assert!(com(json!({"ir_para":{"cena":"../x"}})).is_err());
+        assert!(com(json!({"ir_para":{"cena":"Fase"}})).is_err());
+        assert!(com(json!({"ir_para":{}})).is_err());
+        assert!(com(json!({"salvar":{}})).is_ok());
     }
 
     #[test]

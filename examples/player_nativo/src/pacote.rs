@@ -203,7 +203,21 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
 
 /// Lê `<pasta>/cena.json` do disco (computador).
 pub fn carregar_pasta(pasta: &Path) -> Result<Pacote, String> {
-    let caminho = pasta.join(ARQUIVO_CENA);
+    carregar_pasta_cena(pasta, None)
+}
+
+/// Caminho da cena dentro do pacote: `cena.json` (principal) ou `cenas/<nome>.json`.
+pub fn caminho_da_cena(cena: Option<&str>) -> Result<String, String> {
+    match cena {
+        None => Ok(ARQUIVO_CENA.to_string()),
+        Some(n) if crate::progresso::nome_valido(n, false) => Ok(format!("cenas/{n}.json")),
+        Some(n) => Err(format!("nome de cena inválido: \"{n}\"")),
+    }
+}
+
+/// Como `carregar_pasta`, mas de uma cena extra (`cenas/<nome>.json`) quando `cena` é dada.
+pub fn carregar_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, String> {
+    let caminho = pasta.join(caminho_da_cena(cena)?);
     let texto = std::fs::read_to_string(&caminho)
         .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
     carregar_texto_com_assets(&texto, |rel| {

@@ -9,7 +9,8 @@
    "pontos": 0,
    "vidas": 3,
    "fim": false,
-   "venceu": false
+   "venceu": false,
+   "fase": 1
   },
   "camera": {
    "x": 400,
@@ -74,24 +75,14 @@
     ],
     "fazer": [
      {
-      "definir": {
-       "variavel": "venceu",
-       "valor": true
-      }
-     },
-     {
-      "definir": {
-       "variavel": "fim",
-       "valor": true
-      }
-     },
-     {
       "emitir": {
        "nome": "vitoria"
       }
      },
      {
-      "parar": {}
+      "ir_para": {
+       "cena": "fase2"
+      }
      }
     ]
    }
@@ -100,7 +91,7 @@
    {
     "id": "placar",
     "tipo": "texto",
-    "texto": "Moedas: {pontos} / 10     Vidas: {vidas}",
+    "texto": "Fase {fase}   Moedas: {pontos}   Vidas: {vidas}",
     "x": 16,
     "y": 8,
     "cor": [
@@ -264,6 +255,14 @@
        "acao": "jogar"
       },
       {
+       "texto": "Continuar",
+       "acao": "carregar"
+      },
+      {
+       "texto": "Novo jogo",
+       "acao": "novo_jogo"
+      },
+      {
        "texto": "Configurações",
        "acao": "menu:config"
       },
@@ -312,7 +311,15 @@
      ]
     }
    }
-  }
+  },
+  "id_jogo": "pulo-das-moedas",
+  "cenas": [
+   "fase2"
+  ],
+  "persistir": [
+   "pontos",
+   "vidas"
+  ]
  },
  "entidades": [
   {

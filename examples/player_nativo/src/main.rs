@@ -33,6 +33,7 @@ fn main() {
             "--console" => console = true,
             // Ferramentas de teste sem mão humana: salva o último quadro em BMP e injeta teclas em horários certos.
             "--captura" => o.captura = a.next(),
+            "--pasta-save" => o.pasta_save = a.next(),
             "--teclas" => {
                 let txt = a.next().unwrap_or_default();
                 for par in txt.split(',').filter(|p| !p.is_empty()) {

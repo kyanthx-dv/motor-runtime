@@ -234,3 +234,24 @@ enquanto um menu está aberto. Tudo é opcional e configurável:
 
 `player --jogo PASTA --software --auto-sair 3 --teclas "0.3:Return,0.8:Escape" --captura quadro.bmp` injeta teclas nos
 horários indicados (nomes do SDL: `Return`, `Escape`, `Down`, `Up`...) e salva o último quadro em BMP.
+
+## Cenas e progresso salvo
+
+Um jogo pode ter várias cenas (fases). A primeira é o `cena.json`; as outras ficam em `cenas/<nome>.json`, no mesmo formato.
+
+```json
+"id_jogo": "meu-jogo",
+"cenas": ["fase2", "fase3"],
+"persistir": ["pontos", "vidas"]
+```
+
+- **`cenas`** (no `cena.json`): os nomes das outras cenas (`a-z`, `0-9`, `_`, `-`, até 40; `principal` é reservado). O player lê e confere todas ao abrir o jogo, então um erro numa fase aparece na hora.
+- **Trocar de cena**, numa regra: `{"ir_para":{"cena":"fase2"}}`. Para voltar à primeira, `"cena":"principal"`. Depois do `ir_para` o resto da regra não roda.
+- **`persistir`**: variáveis de `estado.vars` que passam de uma cena para a outra (a cena nova começa com as variáveis dela, e essas recebem o valor que tinham). Reiniciar a cena (R ou menu) volta a esses valores de quando a cena começou.
+- **Salvar**: com `id_jogo`, o player grava `{cena, variáveis persistidas}` sozinho a cada `ir_para`, e também quando uma regra tem `{"salvar":{}}`. O arquivo fica na pasta de dados do usuário do sistema (no celular, a pasta privada do app). Save ilegível ou de cena que não existe mais é ignorado.
+- **Menus**: `carregar` volta ao progresso salvo (sem save, começa um jogo novo) e `novo_jogo` apaga o save e volta à primeira cena. `reiniciar` recomeça a cena atual.
+- **Só o `cena.json` principal** define `tela`, `controles`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir` e `id_jogo`. As outras cenas trazem entidades, `vars`, `regras`, `hud`, `camera`, `musica` e `gravidade`, e usam os sons e as fontes do jogo (fontes de HUD novas são carregadas com a cena).
+- Teste sem mão humana: `--pasta-save PASTA` troca a pasta do save.
+
+Exemplo pronto: o Pulo das Moedas tem duas fases (10 moedas levam à fase 2, e mais 8 vencem), com "Continuar" e "Novo jogo" na tela de início.
+

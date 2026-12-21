@@ -294,6 +294,15 @@ jobs:
           # Pausa e Sair pelo teclado: o jogo fecha sozinho antes do auto-sair.
           "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 20 --teclas "0.3:Return,0.8:Escape,1.0:Up,1.2:Return" | tee saida-sair.txt
           grep -q "saiu normalmente" saida-sair.txt
+          # Progresso salvo: "Novo jogo" (3º botão da tela de início) apaga o save; "Continuar" não apaga.
+          mkdir -p save-teste
+          echo '{"cena":"fase2","vars":{"pontos":3,"vidas":2}}' > save-teste/pulo-das-moedas.save.json
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 1.5 --pasta-save save-teste --teclas "0.3:Down,0.5:Return" | tee saida-continuar.txt
+          grep -q "saiu normalmente" saida-continuar.txt
+          test -f save-teste/pulo-das-moedas.save.json
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 1.5 --pasta-save save-teste --teclas "0.3:Down,0.4:Down,0.6:Return" | tee saida-novo.txt
+          grep -q "saiu normalmente" saida-novo.txt
+          test ! -f save-teste/pulo-das-moedas.save.json
       - name: Jogo em arquivo único (.motor e .exe com jogo anexado)
         shell: bash
         env:
