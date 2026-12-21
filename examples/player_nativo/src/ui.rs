@@ -121,6 +121,19 @@ pub struct Elemento {
     pub recorta: bool,
     pub estilo: Estilo,
     pub filhos: Vec<Elemento>,
+    /// Posição do elemento na árvore (ordem de leitura), usada para ligar o mouse ao elemento.
+    pub indice: usize,
+    /// Reage ao mouse e ao toque (eventos `entrou`, `saiu` e `clicou`).
+    pub clicavel: bool,
+    pub hover: Option<Variante>,
+    pub pressionado: Option<Variante>,
+}
+
+/// Mudanças de aparência enquanto o mouse está em cima (`hover`) ou apertando (`pressionado`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Variante {
+    pub estilo: Estilo,
+    pub opacidade: Option<f32>,
 }
 
 /// Um comando de desenho, na ordem em que deve ser executado.
@@ -148,6 +161,9 @@ const CHAVES: &[&str] = &[
     "recorta",
     "estilo",
     "filhos",
+    "clicavel",
+    "hover",
+    "pressionado",
     "texto",
     "fonte",
     "tamanho",
@@ -312,6 +328,7 @@ fn elemento(
     ids: &mut HashSet<String>,
     total: &mut usize,
 ) -> Result<Elemento, String> {
+    let indice = *total;
     *total += 1;
     if *total > MAX_ELEMENTOS {
         return Err(format!(
@@ -457,6 +474,34 @@ fn elemento(
         None => Estilo::default(),
         Some(s) => estilo_de(s, &format!("{onde}.estilo"))?,
     };
+    let variante = |k: &str| -> Result<Option<Variante>, String> {
+        let Some(v) = m.get(k) else { return Ok(None) };
+        let o = format!("{onde}.{k}");
+        let mut obj = v
+            .as_object()
+            .cloned()
+            .ok_or_else(|| format!("{o}: precisa ser um objeto"))?;
+        let opacidade = obj
+            .remove("opacidade")
+            .map(|x| num(&x, &o, "opacidade", 0.0, 1.0))
+            .transpose()?;
+        Ok(Some(Variante {
+            estilo: estilo_de(&Value::Object(obj), &o)?,
+            opacidade,
+        }))
+    };
+    let (hover, pressionado) = (variante("hover")?, variante("pressionado")?);
+    let clicavel = match m.get("clicavel") {
+        None => hover.is_some() || pressionado.is_some(),
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| format!("{onde}: `clicavel` é true ou false"))?,
+    };
+    if clicavel && id.is_none() {
+        return Err(format!(
+            "{onde}: elemento clicável precisa de `id` (é o nome usado nas regras)"
+        ));
+    }
     let filhos = match m.get("filhos") {
         None => Vec::new(),
         Some(f) => {
@@ -504,6 +549,10 @@ fn elemento(
         },
         estilo,
         filhos,
+        indice,
+        clicavel,
+        hover,
+        pressionado,
     })
 }
 
@@ -769,14 +818,32 @@ fn largura_texto(t: &TextoUi, ctx: &Contexto) -> Option<f32> {
     }
 }
 
+struct Passo<'a> {
+    ctx: &'a Contexto<'a>,
+    inter: &'a Interacao,
+    alvos: Vec<Alvo>,
+}
+
+fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
+    Estilo {
+        cor: o.cor.or(base.cor),
+        cor2: o.cor2.or(base.cor2),
+        direcao: o.direcao.or(base.direcao),
+        raio: o.raio.or(base.raio),
+        borda: o.borda.or(base.borda),
+        sombra: o.sombra.clone().or_else(|| base.sombra.clone()),
+    }
+}
+
 fn percorrer(
     elementos: &[Elemento],
     pai: RetF,
     opac_pai: f32,
     recorte: Option<RetF>,
-    ctx: &Contexto,
+    passo: &mut Passo,
     saida: &mut Vec<Cmd>,
 ) {
+    let ctx = passo.ctx;
     for e in elementos
         .iter()
         .filter(|e| e.visivel && regras::avaliar(&e.se, ctx.estado))
@@ -800,8 +867,34 @@ fn percorrer(
             w,
             h,
         };
-        let opac = opac_pai * e.opacidade;
-        desenhar_forma(&e.estilo, caixa, opac, saida);
+        // Hover e clique trocam estilo e opacidade só deste elemento (os filhos seguem o estilo deles).
+        let sobre = passo.inter.sobre == Some(e.indice);
+        let variante = if sobre && passo.inter.pressionado == Some(e.indice) {
+            e.pressionado.as_ref().or(e.hover.as_ref())
+        } else if sobre {
+            e.hover.as_ref()
+        } else {
+            None
+        };
+        let estilo = match variante {
+            Some(v) => sobrepor(&e.estilo, &v.estilo),
+            None => e.estilo.clone(),
+        };
+        let opac = opac_pai * variante.and_then(|v| v.opacidade).unwrap_or(e.opacidade);
+        if e.clicavel {
+            let area = match recorte {
+                Some(r) => interseccao(r, caixa),
+                None => Some(caixa),
+            };
+            if let Some(area) = area {
+                passo.alvos.push(Alvo {
+                    indice: e.indice,
+                    id: e.id.clone().unwrap_or_default(),
+                    area,
+                });
+            }
+        }
+        desenhar_forma(&estilo, caixa, opac, saida);
         match &e.tipo {
             Tipo::Painel => {}
             Tipo::Texto(t) => desenhar_texto(t, caixa, opac, ctx, saida),
@@ -817,25 +910,148 @@ fn percorrer(
             };
             let Some(novo) = novo else { continue };
             saida.push(Cmd::Recorte(Some(novo)));
-            percorrer(&e.filhos, caixa, opac, Some(novo), ctx, saida);
+            percorrer(&e.filhos, caixa, opac, Some(novo), passo, saida);
             saida.push(Cmd::Recorte(recorte));
         } else {
-            percorrer(&e.filhos, caixa, opac, recorte, ctx, saida);
+            percorrer(&e.filhos, caixa, opac, recorte, passo, saida);
         }
     }
 }
 
+/// Um elemento clicável na tela neste quadro (já recortado pelos pais).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Alvo {
+    pub indice: usize,
+    pub id: String,
+    pub area: RetF,
+}
+
+/// Quem está sob o ponteiro e quem está sendo apertado (para os estilos `hover` e `pressionado`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Interacao {
+    pub sobre: Option<usize>,
+    pub pressionado: Option<usize>,
+}
+
+pub struct Montagem {
+    pub cmds: Vec<Cmd>,
+    pub alvos: Vec<Alvo>,
+}
+
 /// Monta os comandos de desenho da interface para a tela de `area` pixels lógicos.
-pub fn montar(elementos: &[Elemento], ctx: &Contexto, area: (f32, f32)) -> Vec<Cmd> {
-    let mut saida = Vec::new();
+pub fn montar(
+    elementos: &[Elemento],
+    ctx: &Contexto,
+    area: (f32, f32),
+    inter: &Interacao,
+) -> Montagem {
+    let mut cmds = Vec::new();
     let tela = RetF {
         x: 0.0,
         y: 0.0,
         w: area.0,
         h: area.1,
     };
-    percorrer(elementos, tela, 1.0, None, ctx, &mut saida);
-    saida
+    let mut passo = Passo {
+        ctx,
+        inter,
+        alvos: Vec::new(),
+    };
+    percorrer(elementos, tela, 1.0, None, &mut passo, &mut cmds);
+    Montagem {
+        cmds,
+        alvos: passo.alvos,
+    }
+}
+
+/// Estado do ponteiro sobre a interface: devolve os eventos `entrou`, `saiu` e `clicou` de cada elemento.
+#[derive(Debug, Default)]
+pub struct Ponteiro {
+    pub alvos: Vec<Alvo>,
+    pub inter: Interacao,
+    id_sobre: Option<String>,
+    id_apertado: Option<String>,
+}
+
+pub type EventoUi = (String, &'static str);
+
+impl Ponteiro {
+    fn achar(&self, p: (f32, f32)) -> Option<&Alvo> {
+        // O último desenhado fica por cima.
+        self.alvos.iter().rev().find(|a| {
+            p.0 >= a.area.x
+                && p.0 < a.area.x + a.area.w
+                && p.1 >= a.area.y
+                && p.1 < a.area.y + a.area.h
+        })
+    }
+
+    /// Mouse (ou dedo) passou por `p`.
+    pub fn mover(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
+        let novo = self.achar(p).map(|a| (a.indice, a.id.clone()));
+        let mut ev = Vec::new();
+        if novo.as_ref().map(|n| &n.1) != self.id_sobre.as_ref() {
+            if let Some(antigo) = self.id_sobre.take() {
+                ev.push((antigo, "saiu"));
+            }
+            if let Some((_, id)) = &novo {
+                ev.push((id.clone(), "entrou"));
+            }
+        }
+        self.id_sobre = novo.as_ref().map(|n| n.1.clone());
+        self.inter.sobre = novo.map(|n| n.0);
+        ev
+    }
+
+    /// Botão apertado em `p`.
+    pub fn apertar(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
+        let ev = self.mover(p);
+        self.inter.pressionado = self.inter.sobre;
+        self.id_apertado = self.id_sobre.clone();
+        ev
+    }
+
+    /// Botão solto em `p`: é clique se soltou sobre o mesmo elemento em que apertou.
+    pub fn soltar(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
+        let mut ev = self.mover(p);
+        let apertado = self.id_apertado.take();
+        self.inter.pressionado = None;
+        if let (Some(a), Some(s)) = (apertado, &self.id_sobre) {
+            if &a == s {
+                ev.push((a, "clicou"));
+            }
+        }
+        ev
+    }
+
+    /// Nada fica em cima nem apertado (dedo levantado, menu aberto, troca de cena).
+    pub fn limpar(&mut self) -> Vec<EventoUi> {
+        let ev = self
+            .id_sobre
+            .take()
+            .map(|i| (i, "saiu"))
+            .into_iter()
+            .collect();
+        self.id_apertado = None;
+        self.inter = Interacao::default();
+        self.alvos.clear();
+        ev
+    }
+
+    /// O dedo saiu da tela: só o `sobre` some (o clique já foi decidido no `soltar`).
+    pub fn limpar_sobre(&mut self) -> Vec<EventoUi> {
+        self.inter.sobre = None;
+        self.id_sobre
+            .take()
+            .map(|i| (i, "saiu"))
+            .into_iter()
+            .collect()
+    }
+
+    /// Há algum elemento clicável sob o ponteiro (cursor de mãozinha).
+    pub fn sobre_algo(&self) -> bool {
+        self.id_sobre.is_some()
+    }
 }
 
 #[cfg(test)]
@@ -858,7 +1074,9 @@ mod testes {
                 fontes: &fontes,
             },
             (800.0, 450.0),
+            &Interacao::default(),
         )
+        .cmds
     }
 
     fn rets(c: &[Cmd]) -> Vec<(Cor, u8, RetF)> {
@@ -1187,7 +1405,9 @@ mod testes {
                 fontes: &fontes,
             },
             (800.0, 450.0),
-        );
+            &Interacao::default(),
+        )
+        .cmds;
         e["vars"]["vida"] = json!(100);
         let b = montar(
             &els,
@@ -1196,8 +1416,139 @@ mod testes {
                 fontes: &fontes,
             },
             (800.0, 450.0),
-        );
+            &Interacao::default(),
+        )
+        .cmds;
         assert_eq!(rets(&a)[0].2.w, 40.0);
         assert_eq!(rets(&b)[0].2.w, 100.0);
+    }
+
+    fn montar_com(e: &Value, inter: Interacao) -> Montagem {
+        let els = ler(e).unwrap();
+        let fontes = HashMap::new();
+        montar(
+            &els,
+            &Contexto {
+                estado: e,
+                fontes: &fontes,
+            },
+            (800.0, 450.0),
+            &inter,
+        )
+    }
+
+    fn botoes() -> Value {
+        estado(json!([
+            {"id":"a","tipo":"painel","x":10,"y":10,"w":100,"h":40,"clicavel":true,
+             "estilo":{"cor":[10,10,10]},
+             "hover":{"cor":[20,20,20],"opacidade":0.5},
+             "pressionado":{"cor":[30,30,30]}},
+            {"id":"b","tipo":"painel","x":200,"y":10,"w":100,"h":40,"clicavel":true,
+             "estilo":{"cor":[1,1,1]}},
+            {"id":"lista","tipo":"painel","x":0,"y":100,"w":100,"h":50,"recorta":true,"filhos":[
+              {"id":"item","tipo":"painel","y":40,"w":100,"h":50,"clicavel":true,"estilo":{"cor":[5,5,5]}}]}]))
+    }
+
+    #[test]
+    fn hover_e_pressionado_trocam_estilo_so_do_elemento() {
+        let e = botoes();
+        let normal = montar_com(&e, Interacao::default());
+        assert_eq!(rets(&normal.cmds)[0].0, Cor(10, 10, 10));
+        assert_eq!(normal.alvos.len(), 3);
+        let h = montar_com(
+            &e,
+            Interacao {
+                sobre: Some(0),
+                pressionado: None,
+            },
+        );
+        assert_eq!(
+            (rets(&h.cmds)[0].0, rets(&h.cmds)[0].1),
+            (Cor(20, 20, 20), 128)
+        );
+        assert_eq!(rets(&h.cmds)[1].0, Cor(1, 1, 1));
+        let p = montar_com(
+            &e,
+            Interacao {
+                sobre: Some(0),
+                pressionado: Some(0),
+            },
+        );
+        assert_eq!(rets(&p.cmds)[0].0, Cor(30, 30, 30));
+        // Apertou mas o ponteiro saiu: volta ao normal.
+        let fora = montar_com(
+            &e,
+            Interacao {
+                sobre: None,
+                pressionado: Some(0),
+            },
+        );
+        assert_eq!(rets(&fora.cmds)[0].0, Cor(10, 10, 10));
+    }
+
+    #[test]
+    fn ponteiro_gera_entrou_saiu_e_clicou() {
+        let e = botoes();
+        let mut p = Ponteiro {
+            alvos: montar_com(&e, Interacao::default()).alvos,
+            ..Ponteiro::default()
+        };
+        assert!(p.mover((500.0, 400.0)).is_empty());
+        assert_eq!(p.mover((20.0, 20.0)), vec![("a".to_string(), "entrou")]);
+        assert!(p.sobre_algo());
+        assert!(p.mover((30.0, 20.0)).is_empty());
+        assert_eq!(
+            p.mover((210.0, 20.0)),
+            vec![("a".to_string(), "saiu"), ("b".to_string(), "entrou")]
+        );
+        // Clique completo.
+        assert_eq!(p.apertar((20.0, 20.0)).len(), 2);
+        assert_eq!(p.inter.pressionado, Some(0));
+        assert_eq!(p.soltar((20.0, 20.0)), vec![("a".to_string(), "clicou")]);
+        assert_eq!(p.inter.pressionado, None);
+        // Apertou em um, soltou em outro: não é clique.
+        p.apertar((20.0, 20.0));
+        let ev = p.soltar((210.0, 20.0));
+        assert!(ev.iter().all(|x| x.1 != "clicou"), "{ev:?}");
+        // Soltar fora de tudo.
+        p.apertar((20.0, 20.0));
+        assert!(p.soltar((600.0, 400.0)).iter().all(|x| x.1 != "clicou"));
+        assert!(!p.sobre_algo());
+        // Limpar manda `saiu` se estava sobre algo.
+        p.mover((20.0, 20.0));
+        assert_eq!(p.limpar(), vec![("a".to_string(), "saiu")]);
+    }
+
+    #[test]
+    fn parte_recortada_nao_recebe_clique() {
+        let e = botoes();
+        let mut p = Ponteiro {
+            alvos: montar_com(&e, Interacao::default()).alvos,
+            ..Ponteiro::default()
+        };
+        // O item começa em y=140 dentro da lista (100..150): só 140..150 é visível.
+        assert!(p.mover((20.0, 160.0)).is_empty());
+        assert_eq!(p.mover((20.0, 145.0)), vec![("item".to_string(), "entrou")]);
+    }
+
+    #[test]
+    fn clicavel_exige_id_e_chaves_validas() {
+        let ruim = |i: Value| ler(&estado(i)).unwrap_err();
+        assert!(ruim(json!([{"tipo":"painel","w":1,"h":1,"clicavel":true}])).contains("id"));
+        assert!(ruim(
+            json!([{"id":"x","tipo":"painel","w":1,"h":1,"hover":{"cor":[1,1,1],"x":1}}])
+        )
+        .contains("hover"));
+        assert!(ruim(json!([{"id":"x","tipo":"painel","w":1,"h":1,"hover":5}])).contains("objeto"));
+        assert!(
+            ruim(json!([{"id":"x","tipo":"painel","w":1,"h":1,"hover":{"opacidade":3}}]))
+                .contains("opacidade")
+        );
+        // `hover` sozinho já torna o elemento clicável.
+        let ok = ler(&estado(
+            json!([{"id":"x","tipo":"painel","w":1,"h":1,"hover":{"cor":[1,1,1]}}]),
+        ))
+        .unwrap();
+        assert!(ok[0].clicavel);
     }
 }

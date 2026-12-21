@@ -350,3 +350,24 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
 - **Barra**: `valor` e `max` (variável ou número), `direcao` (`direita`, `esquerda`, `cima`, `baixo`), `preenchimento`.
 - Limites: 256 elementos, 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.
+
+### Interface clicável (hover, clique, cursor)
+
+```json
+{"id": "comprar", "tipo": "painel", "ancora": "centro", "w": 160, "h": 40,
+ "estilo": {"cor": [70,150,90], "raio": 10},
+ "hover": {"cor": [96,190,118], "opacidade": 1},
+ "pressionado": {"cor": [34,96,54], "opacidade": 0.9},
+ "filhos": [{"tipo": "texto", "texto": "COMPRAR", "ancora": "centro"}]}
+```
+```json
+{"quando": {"evento": "ui", "nome": "comprar", "tipo": "clicou"},
+ "se": [{"variavel": "moedas", "op": ">=", "valor": 3}],
+ "fazer": [{"somar": {"variavel": "moedas", "valor": -3}}, {"efeito": {"tipo": "flash", "duracao": 0.2}}]}
+```
+- Com `hover` ou `pressionado` (ou `"clicavel": true`) o elemento reage ao mouse e ao toque; precisa de `id`.
+- `hover` e `pressionado` aceitam as chaves de `estilo` e `opacidade`; o que não aparece fica como no estilo normal.
+- Evento `ui` nas regras: `tipo` é `clicou` (padrão), `entrou` ou `saiu`. Clique = apertar e soltar sobre o mesmo elemento. `destruir` e partículas `em` a/b não servem aqui (não há entidades); use `x` e `y`.
+- Parte de um filho cortada pelo `recorta` do pai não recebe clique.
+- Cursor (só no computador): sobre um clicável vira a mãozinha do sistema; troque com `"cursor": {"botao": {"tipo": "sistema", "forma": "mao"}}` (ou sprite).
+- Teste sem mão humana: `--cliques "1.5:700:82"` (segundos:x:y em pixels da janela).

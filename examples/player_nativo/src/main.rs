@@ -51,6 +51,18 @@ fn main() {
                     }
                 }
             }
+            // Cliques de teste: SEGUNDOS:X:Y (pixels da janela). Move, aperta e solta o botão esquerdo.
+            "--cliques" => {
+                let txt = a.next().unwrap_or_default();
+                for par in txt.split(',').filter(|p| !p.is_empty()) {
+                    let v: Vec<f64> = par.split(':').filter_map(|n| n.parse().ok()).collect();
+                    if v.len() != 3 || v.iter().any(|n| !n.is_finite() || *n < 0.0) {
+                        eprintln!("--cliques: use SEGUNDOS:X:Y,SEGUNDOS:X:Y (ex.: 1.5:700:80)");
+                        std::process::exit(2);
+                    }
+                    o.cliques.push((v[0], v[1] as i32, v[2] as i32));
+                }
+            }
             "--hud" => o.hud = Some(true),
             "--sem-hud" => o.hud = Some(false),
             "--despejar" => match a.next().and_then(|v| v.parse().ok()) {

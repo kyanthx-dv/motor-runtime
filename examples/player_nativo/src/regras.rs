@@ -30,6 +30,8 @@ const MAX_NOME_EVENTO: usize = 60;
 pub enum Gatilho {
     Gatilho,
     Colisao,
+    /// Evento da interface (`{"evento":"ui","nome":"id","tipo":"clicou|entrou|saiu"}`).
+    Ui,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +98,8 @@ pub struct Regra {
     pub evento: Gatilho,
     pub a: String,
     pub b: String,
+    /// Só para `Gatilho::Ui`: (id do elemento, tipo do evento).
+    pub ui: Option<(String, String)>,
     pub fazer: Vec<Acao>,
 }
 
@@ -379,6 +383,25 @@ fn acao(a: &Value, onde: &str, vars: &Value, estado: &Value) -> Result<Acao, Str
     }
 }
 
+/// Ids de todos os elementos de `estado.interface` (qualquer nível).
+fn ids_da_interface(estado: &Value) -> Vec<String> {
+    fn rec(v: &Value, saida: &mut Vec<String>) {
+        for e in v.as_array().into_iter().flatten() {
+            if let Some(i) = e.get("id").and_then(Value::as_str) {
+                saida.push(i.to_string());
+            }
+            if let Some(f) = e.get("filhos") {
+                rec(f, saida);
+            }
+        }
+    }
+    let mut v = Vec::new();
+    if let Some(i) = estado.get("interface") {
+        rec(i, &mut v);
+    }
+    v
+}
+
 /// Lê e valida `estado.regras`. Ausente = sem regras.
 pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
     let Some(lista) = estado.get("regras") else {
@@ -397,20 +420,50 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
         let evento = match q.get("evento").and_then(Value::as_str) {
             Some("gatilho") => Gatilho::Gatilho,
             Some("colisao") => Gatilho::Colisao,
+            Some("ui") => Gatilho::Ui,
             _ => {
                 return Err(format!(
-                    "{onde}: `evento` precisa ser \"gatilho\" ou \"colisao\""
+                    "{onde}: `evento` precisa ser \"gatilho\", \"colisao\" ou \"ui\""
                 ))
             }
         };
-        let a = etiqueta_de(
-            q.get("a").unwrap_or(&Value::Null),
-            &format!("{onde}.quando.a"),
-        )?;
-        let b = etiqueta_de(
-            q.get("b").unwrap_or(&Value::Null),
-            &format!("{onde}.quando.b"),
-        )?;
+        let (a, b, ui) = if evento == Gatilho::Ui {
+            let id = q.get("nome").and_then(Value::as_str).ok_or_else(|| {
+                format!("{onde}.quando: evento ui precisa de `nome` (id do elemento)")
+            })?;
+            if !ids_da_interface(estado).iter().any(|i| i == id) {
+                return Err(format!(
+                    "{onde}.quando: não existe elemento \"{id}\" em estado.interface"
+                ));
+            }
+            let tipo = match q.get("tipo").map(Value::as_str) {
+                None | Some(Some("clicou")) => "clicou",
+                Some(Some("entrou")) => "entrou",
+                Some(Some("saiu")) => "saiu",
+                _ => {
+                    return Err(format!(
+                        "{onde}.quando: `tipo` é \"clicou\", \"entrou\" ou \"saiu\""
+                    ))
+                }
+            };
+            (
+                String::new(),
+                String::new(),
+                Some((id.to_string(), tipo.to_string())),
+            )
+        } else {
+            (
+                etiqueta_de(
+                    q.get("a").unwrap_or(&Value::Null),
+                    &format!("{onde}.quando.a"),
+                )?,
+                etiqueta_de(
+                    q.get("b").unwrap_or(&Value::Null),
+                    &format!("{onde}.quando.b"),
+                )?,
+                None,
+            )
+        };
         let fazer = r
             .get("fazer")
             .and_then(Value::as_array)
@@ -421,16 +474,86 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             .enumerate()
             .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars, estado))
             .collect::<Result<Vec<_>, _>>()?;
+        if evento == Gatilho::Ui
+            && fazer.iter().any(|a| {
+                matches!(a, Acao::Destruir(_))
+                    || matches!(
+                        a,
+                        Acao::Particulas {
+                            onde: Onde::A | Onde::B,
+                            ..
+                        }
+                    )
+            })
+        {
+            return Err(format!(
+                "{onde}: evento ui não tem entidades: `destruir` e partículas `em` a/b não servem (use `x` e `y`)"
+            ));
+        }
         let se = ler_condicoes(r.get("se"), &onde, &vars)?;
         saida.push(Regra {
             se,
             evento,
             a,
             b,
+            ui,
             fazer,
         });
     }
     Ok(saida)
+}
+
+/// Roda as ações de uma regra. `par` são as entidades ligadas a `a` e `b` (0 e 0 em eventos de interface).
+fn executar(
+    fazer: &[Acao],
+    i: usize,
+    par: (u64, u64),
+    cena: &mut Cena,
+    saida: &mut Saida,
+    mortos: &mut HashSet<u64>,
+) -> Result<(), String> {
+    for ac in fazer {
+        match ac {
+            Acao::Somar { variavel, valor } => {
+                cena.var_somar(variavel, *valor)
+                    .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+            }
+            Acao::Definir { variavel, valor } => {
+                cena.var_definir(variavel, valor)
+                    .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+            }
+            Acao::Destruir(alvo) => {
+                let id = if *alvo == Alvo::A { par.0 } else { par.1 };
+                if mortos.insert(id) {
+                    cena.destroy(id);
+                    saida.destruidos.push(id);
+                }
+            }
+            Acao::Emitir(n) => saida.emitidos.push(n.clone()),
+            Acao::Parar => saida.parar = true,
+            Acao::Salvar => saida.salvar = true,
+            Acao::Efeito(e) => saida.efeitos.push(*e),
+            Acao::Particulas { emissor, onde } => {
+                let ponto = match onde {
+                    Onde::Ponto(x, y) => Some((*x, *y)),
+                    alvo => {
+                        let id = if *alvo == Onde::A { par.0 } else { par.1 };
+                        cena.numero(id, "Transform", "x")
+                            .zip(cena.numero(id, "Transform", "y"))
+                    }
+                };
+                if let Some((x, y)) = ponto {
+                    saida.particulas.push((emissor.clone(), x, y));
+                }
+            }
+            Acao::IrPara { cena, transicao } => {
+                saida.ir_para = Some(cena.clone());
+                saida.transicao = *transicao;
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Consome os eventos de um passo (ou de vários) e executa as regras que casam. Só `gatilho`/`colisao` interessam;
@@ -451,6 +574,25 @@ pub fn aplicar(
         // Depois de `parar` o resto do lote não vale mais (evita vitória e derrota no mesmo passo).
         if saida.parar || saida.ir_para.is_some() {
             break;
+        }
+        if nome == "ui" {
+            let (Some(id), Some(tipo)) = (
+                dados.get("nome").and_then(Value::as_str),
+                dados.get("tipo").and_then(Value::as_str),
+            ) else {
+                continue;
+            };
+            for (i, r) in regras.iter().enumerate() {
+                if saida.ir_para.is_some() || saida.parar {
+                    break;
+                }
+                let Some((rid, rtipo)) = &r.ui else { continue };
+                if rid != id || rtipo != tipo || !avaliar(&r.se, &cena.estado) {
+                    continue;
+                }
+                executar(&r.fazer, i, (0, 0), cena, &mut saida, &mut mortos)?;
+            }
+            continue;
         }
         let tipo = match nome.as_str() {
             "gatilho" => Gatilho::Gatilho,
@@ -487,50 +629,7 @@ pub fn aplicar(
             if !disparou.insert((i, par.0.min(par.1), par.0.max(par.1))) {
                 continue;
             }
-            for ac in &r.fazer {
-                match ac {
-                    Acao::Somar { variavel, valor } => {
-                        cena.var_somar(variavel, *valor)
-                            .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
-                    }
-                    Acao::Definir { variavel, valor } => {
-                        cena.var_definir(variavel, valor)
-                            .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
-                    }
-                    Acao::Destruir(alvo) => {
-                        let id = if *alvo == Alvo::A { par.0 } else { par.1 };
-                        if mortos.insert(id) {
-                            cena.destroy(id);
-                            saida.destruidos.push(id);
-                        }
-                    }
-                    Acao::Emitir(n) => saida.emitidos.push(n.clone()),
-                    Acao::Parar => saida.parar = true,
-                    Acao::Salvar => saida.salvar = true,
-                    Acao::Efeito(e) => saida.efeitos.push(*e),
-                    Acao::Particulas { emissor, onde } => {
-                        let ponto = match onde {
-                            Onde::Ponto(x, y) => Some((*x, *y)),
-                            alvo => {
-                                let id = if *alvo == Onde::A { par.0 } else { par.1 };
-                                cena.numero(id, "Transform", "x").zip(cena.numero(
-                                    id,
-                                    "Transform",
-                                    "y",
-                                ))
-                            }
-                        };
-                        if let Some((x, y)) = ponto {
-                            saida.particulas.push((emissor.clone(), x, y));
-                        }
-                    }
-                    Acao::IrPara { cena, transicao } => {
-                        saida.ir_para = Some(cena.clone());
-                        saida.transicao = *transicao;
-                        break;
-                    }
-                }
-            }
+            executar(&r.fazer, i, par, cena, &mut saida, &mut mortos)?;
         }
     }
     Ok(saida)
@@ -893,5 +992,66 @@ mod testes {
         filtrar(&mut b, &m);
         assert_eq!(a, vec!['a', 'c']);
         assert_eq!(b, vec![10, 30]);
+    }
+
+    #[test]
+    fn evento_ui_roda_regras_sem_entidades() {
+        let estado = json!({
+            "vars": {"moedas": 5, "preco": 3, "itens": 0},
+            "interface": [{"id":"comprar","tipo":"painel","w":10,"h":10,"clicavel":true}],
+            "regras": [
+                {"quando":{"evento":"ui","nome":"comprar"},
+                 "se":[{"variavel":"moedas","op":">=","valor":3}],
+                 "fazer":[{"somar":{"variavel":"moedas","valor":-3}},{"somar":{"variavel":"itens","valor":1}}]},
+                {"quando":{"evento":"ui","nome":"comprar","tipo":"entrou"},
+                 "fazer":[{"emitir":{"nome":"hover"}}]}
+            ]
+        });
+        let r = ler(&estado).unwrap();
+        let mut c = Cena::nova();
+        c.estado = estado;
+        let et = Etiquetas::default();
+        let ev = |t: &str| ("ui".to_string(), json!({"nome":"comprar","tipo":t}));
+        let s = aplicar(&r, &mut c, &et, &[ev("clicou"), ev("entrou"), ev("saiu")]).unwrap();
+        assert_eq!(c.estado["vars"]["moedas"].as_f64(), Some(2.0));
+        assert_eq!(c.estado["vars"]["itens"].as_f64(), Some(1.0));
+        assert_eq!(s.emitidos, vec!["hover".to_string()]);
+        // Sem moedas suficientes: a condição barra a compra.
+        let s = aplicar(&r, &mut c, &et, &[ev("clicou")]).unwrap();
+        assert_eq!(c.estado["vars"]["itens"].as_f64(), Some(1.0));
+        assert!(s.emitidos.is_empty());
+    }
+
+    #[test]
+    fn evento_ui_e_conferido_na_carga() {
+        let base = |q: Value, f: Value| {
+            json!({
+                "vars": {"n": 0},
+                "interface": [{"id":"ok","tipo":"painel","w":1,"h":1,"clicavel":true}],
+                "regras": [{"quando": q, "fazer": f}]
+            })
+        };
+        let soma = json!([{"somar":{"variavel":"n","valor":1}}]);
+        assert!(ler(&base(json!({"evento":"ui","nome":"ok"}), soma.clone())).is_ok());
+        assert!(
+            ler(&base(json!({"evento":"ui","nome":"nada"}), soma.clone()))
+                .unwrap_err()
+                .contains("nada")
+        );
+        assert!(ler(&base(json!({"evento":"ui"}), soma.clone()))
+            .unwrap_err()
+            .contains("nome"));
+        assert!(ler(&base(
+            json!({"evento":"ui","nome":"ok","tipo":"x"}),
+            soma.clone()
+        ))
+        .unwrap_err()
+        .contains("tipo"));
+        assert!(ler(&base(
+            json!({"evento":"ui","nome":"ok"}),
+            json!([{"destruir":{"alvo":"a"}}])
+        ))
+        .unwrap_err()
+        .contains("ui"));
     }
 }

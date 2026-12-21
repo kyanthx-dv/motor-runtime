@@ -9,7 +9,7 @@
 //! ```
 //! - `jogo`: cursor com o jogo rodando; `menu`: cursor com um menu aberto (início, pausa, configurações).
 //!   Cada um é opcional; o que faltar fica com a seta normal do sistema.
-//! - `tipo`: `sistema` (com `forma`), `escondido` ou `sprite`.
+//! - `tipo`: `sistema` (com `forma`), `escondido` ou `sprite`. Chaves de `cursor`: `jogo`, `menu` e `botao` (sobre elementos clicáveis da interface; padrão: mãozinha).
 //! - Formas do sistema: `seta`, `texto`, `espera`, `cruz`, `mao`, `mover`, `proibido`, `redimensionar_h`,
 //!   `redimensionar_v`, `redimensionar_d1`, `redimensionar_d2`.
 //! - `sprite`: PNG em `assets/` (até 128x128; o ideal é 32x32). `ponto` é o pixel da imagem que clica (padrão
@@ -44,13 +44,15 @@ pub enum Forma {
 pub struct Cursores {
     pub jogo: Option<Forma>,
     pub menu: Option<Forma>,
+    /// Sobre elementos clicáveis da interface (padrão: a mãozinha do sistema).
+    pub botao: Option<Forma>,
 }
 
 impl Cursores {
     /// Arquivos de imagem que o jogo usa como cursor, sem repetição.
     pub fn arquivos(&self) -> Vec<String> {
         let mut v: Vec<String> = Vec::new();
-        for f in [&self.jogo, &self.menu].into_iter().flatten() {
+        for f in [&self.jogo, &self.menu, &self.botao].into_iter().flatten() {
             if let Forma::Sprite { arquivo, .. } = f {
                 if !v.contains(arquivo) {
                     v.push(arquivo.clone());
@@ -131,9 +133,9 @@ pub fn ler(estado: &Value) -> Result<Option<Cursores>, String> {
         .as_object()
         .ok_or_else(|| "estado.cursor: precisa ser um objeto com `jogo` e/ou `menu`".to_string())?;
     for k in m.keys() {
-        if k != "jogo" && k != "menu" {
+        if k != "jogo" && k != "menu" && k != "botao" {
             return Err(format!(
-                "estado.cursor: chave desconhecida \"{k}\" (use jogo e menu)"
+                "estado.cursor: chave desconhecida \"{k}\" (use jogo, menu e botao)"
             ));
         }
     }
@@ -143,6 +145,9 @@ pub fn ler(estado: &Value) -> Result<Option<Cursores>, String> {
     }
     if let Some(x) = m.get("menu") {
         c.menu = Some(forma(x, "estado.cursor.menu")?);
+    }
+    if let Some(x) = m.get("botao") {
+        c.botao = Some(forma(x, "estado.cursor.botao")?);
     }
     Ok(Some(c))
 }

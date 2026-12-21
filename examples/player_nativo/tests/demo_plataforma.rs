@@ -82,7 +82,7 @@ impl Jogo {
 fn carrega_com_scripts_e_regras() {
     let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
     assert_eq!(pk.scripts.len(), 2);
-    assert_eq!(regras::ler(&pk.cena.estado).unwrap().len(), 2);
+    assert_eq!(regras::ler(&pk.cena.estado).unwrap().len(), 3);
     let tela = player_nativo::tela::ler(&pk.cena.estado).unwrap();
     assert_eq!(
         tela.resolucoes.len(),

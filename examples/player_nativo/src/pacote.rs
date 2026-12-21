@@ -276,7 +276,7 @@ where
     }
     // Cursores de sprite: lidos e conferidos já na carga (tamanho, ponto de clique).
     if let Some(c) = crate::cursor::ler(&pacote.cena.estado)? {
-        for f in [&c.jogo, &c.menu].into_iter().flatten() {
+        for f in [&c.jogo, &c.menu, &c.botao].into_iter().flatten() {
             let crate::cursor::Forma::Sprite { arquivo, ponto } = f else {
                 continue;
             };
