@@ -1514,7 +1514,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     &interface,
                     &ctx,
                     (tela_viva.0 as f32, tela_viva.1 as f32),
-                    &ponteiro_ui.inter,
+                    &crate::ui::Interacao {
+                        teclado: entrada_fisica,
+                        ..ponteiro_ui.inter
+                    },
                     &ponteiro_ui.rolagem,
                     &controles_ui.knobs,
                 );

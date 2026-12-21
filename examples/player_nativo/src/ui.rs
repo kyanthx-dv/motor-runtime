@@ -160,6 +160,8 @@ pub struct Elemento {
     /// Controle de jogo: enquanto apertado vale como `esquerda`, `direita`, `cima`, `baixo`, `acao` ou um nome livre
     /// (vira a variável `botao_<nome>`).
     pub entrada: Option<String>,
+    /// Controle que some quando o jogador usa teclado/mouse (os do dev ficam por padrão; só os padrão do motor somem).
+    pub some_com_teclado: bool,
 }
 
 /// Mudanças de aparência enquanto o mouse está em cima (`hover`) ou apertando (`pressionado`).
@@ -195,6 +197,7 @@ const CHAVES: &[&str] = &[
     "estilo",
     "filhos",
     "entrada",
+    "some_com_teclado",
     "forma",
     "cor_texto",
     "variavel",
@@ -795,6 +798,12 @@ fn elemento(
             Some(n.to_string())
         }
     };
+    let some_com_teclado = match m.get("some_com_teclado") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| format!("{onde}: `some_com_teclado` é true ou false"))?,
+    };
     let clicavel = match m.get("clicavel") {
         None => {
             hover.is_some()
@@ -891,6 +900,7 @@ fn elemento(
         pressionado,
         conteudo,
         entrada,
+        some_com_teclado,
     })
 }
 
@@ -1208,10 +1218,12 @@ fn percorrer(
     saida: &mut Vec<Cmd>,
 ) {
     let ctx = passo.ctx;
-    for e in elementos
-        .iter()
-        .filter(|e| e.visivel && regras::avaliar(&e.se, ctx.estado))
-    {
+    let invertido = ctx.estado.get("controles_lado").and_then(Value::as_str) == Some("invertido");
+    for e in elementos.iter().filter(|e| {
+        e.visivel
+            && !(passo.inter.teclado && e.some_com_teclado)
+            && regras::avaliar(&e.se, ctx.estado)
+    }) {
         let (altura_padrao, w_padrao) = match &e.tipo {
             // Texto sem `w`: a caixa abraça o texto, para a âncora posicionar o texto de verdade.
             Tipo::Texto(t) => (
@@ -1225,8 +1237,15 @@ fn percorrer(
             _ => (pai.h, pai.w),
         };
         let (w, h) = (e.w.unwrap_or(w_padrao), e.h.unwrap_or(altura_padrao));
+        // `estado.controles_lado: "invertido"` (canhoto): controles de jogo trocam de lado da tela.
+        let (ax, ex) = if invertido && (e.entrada.is_some() || matches!(e.tipo, Tipo::Joystick(_)))
+        {
+            (1.0 - e.ancora.0, -e.x)
+        } else {
+            (e.ancora.0, e.x)
+        };
         let caixa = RetF {
-            x: pai.x + e.ancora.0 * (pai.w - w) + e.x,
+            x: pai.x + ax * (pai.w - w) + ex,
             y: pai.y + e.ancora.1 * (pai.h - h) + e.y,
             w,
             h,
@@ -1445,6 +1464,8 @@ pub struct Alvo {
 pub struct Interacao {
     pub sobre: Option<usize>,
     pub pressionado: Option<usize>,
+    /// Teclado/mouse em uso: some quem tem `some_com_teclado`.
+    pub teclado: bool,
 }
 
 pub struct Montagem {
@@ -2247,6 +2268,7 @@ mod testes {
             Interacao {
                 sobre: Some(0),
                 pressionado: None,
+                ..Interacao::default()
             },
         );
         assert_eq!(
@@ -2259,6 +2281,7 @@ mod testes {
             Interacao {
                 sobre: Some(0),
                 pressionado: Some(0),
+                ..Interacao::default()
             },
         );
         assert_eq!(rets(&p.cmds)[0].0, Cor(30, 30, 30));
@@ -2268,6 +2291,7 @@ mod testes {
             Interacao {
                 sobre: None,
                 pressionado: Some(0),
+                ..Interacao::default()
             },
         );
         assert_eq!(rets(&fora.cmds)[0].0, Cor(10, 10, 10));
@@ -2683,5 +2707,63 @@ mod testes {
         );
         assert!(ruim(json!([{"tipo":"joystick","w":1,"h":1}])).contains("id"));
         assert!(ruim(json!([{"tipo":"botao","w":1,"h":1,"entrada":"acao"}])).contains("id"));
+    }
+
+    #[test]
+    fn some_com_teclado_e_controles_invertidos() {
+        let i = json!([
+            {"id":"a","tipo":"botao","x":10,"y":0,"w":50,"h":50,"entrada":"esquerda","some_com_teclado":true},
+            {"id":"b","tipo":"botao","x":10,"y":100,"w":50,"h":50,"entrada":"direita"}]);
+        let e = estado(i.clone());
+        let els = ler(&e).unwrap();
+        let fontes = HashMap::new();
+        let ctx = Contexto {
+            estado: &e,
+            fontes: &fontes,
+        };
+        let tela = (800.0, 450.0);
+        let normal = montar(
+            &els,
+            &ctx,
+            tela,
+            &Interacao::default(),
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        assert_eq!(normal.alvos.len(), 2);
+        let com_teclado = Interacao {
+            teclado: true,
+            ..Interacao::default()
+        };
+        let m = montar(
+            &els,
+            &ctx,
+            tela,
+            &com_teclado,
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        assert_eq!(m.alvos.len(), 1, "só o botão do dev sem a opção fica");
+        assert_eq!(m.alvos[0].entrada.as_deref(), Some("direita"));
+        let mut e2 = estado(i);
+        e2["controles_lado"] = json!("invertido");
+        let ctx2 = Contexto {
+            estado: &e2,
+            fontes: &fontes,
+        };
+        let inv = montar(
+            &els,
+            &ctx2,
+            tela,
+            &Interacao::default(),
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        assert_eq!(normal.alvos[0].area.x, 10.0);
+        assert_eq!(inv.alvos[0].area.x, 800.0 - 10.0 - 50.0);
+        assert!(ler(&estado(
+            json!([{"id":"a","tipo":"botao","w":1,"h":1,"some_com_teclado":"sim"}])
+        ))
+        .is_err());
     }
 }
