@@ -82,6 +82,8 @@ pub struct Opcoes {
     /// HUD de diagnóstico. `None` = padrão do modo: ligado na carga de teste, desligado no pacote (preview limpo).
     /// A tecla H liga/desliga em qualquer modo.
     pub hud: Option<bool>,
+    /// Começa com as caixas de colisão desenhadas (F3 liga e desliga).
+    pub hitboxes: bool,
     /// Mostra o erro numa caixa de mensagem (jogador sem console). Android sempre mostra; no PC o `main` liga isto
     /// quando esconde o console.
     pub caixa_de_erro: bool,
@@ -103,6 +105,7 @@ impl Opcoes {
             software: false,
             pacote: None,
             hud: None,
+            hitboxes: false,
             caixa_de_erro: false,
             captura: None,
             teclas: Vec::new(),
@@ -673,6 +676,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     cliques_roteiro.sort_by(|a, b| a.0.total_cmp(&b.0));
     cliques_roteiro.reverse();
 
+    let mut mostrar_hitboxes = op.hitboxes;
     'principal: loop {
         let mut efeitos: Vec<Efeito> = Vec::new();
         let mut recebidos: Vec<Event> = eventos.poll_iter().collect();
@@ -882,6 +886,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Space if modo_pacote => entrada.acao_tecla(true),
                     Keycode::Space | Keycode::P => pausado = !pausado,
                     Keycode::H => hud_ligado = !hud_ligado,
+                    Keycode::F3 => mostrar_hitboxes = !mostrar_hitboxes,
                     // F11: tela cheia. F10: próxima resolução da lista `estado.tela.resolucoes` (janela).
                     Keycode::F11 if !cfg!(target_os = "android") => {
                         tela_cheia = !tela_cheia;
@@ -1356,6 +1361,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 (tela_viva.0 as f32, tela_viva.1 as f32),
                 &cena.estado,
             );
+            let hitboxes: Vec<ItemDesenho> = if mostrar_hitboxes {
+                cena.posicoes()
+                    .flat_map(|(id, x, y)| {
+                        let corpo = cena.get(id).and_then(|e| e.componente("Body"));
+                        match corpo.as_ref().and_then(crate::hitbox::ler_body) {
+                            Some((caixa, cor)) => crate::hitbox::contorno(&caixa, cor, x, y, &cam),
+                            None => Vec::new(),
+                        }
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let itens = camadas_atras
                 .into_iter()
                 .chain(
@@ -1394,6 +1412,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         }),
                 )
                 .chain(nuvem)
+                .chain(hitboxes)
                 .chain(camadas_frente);
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if menu_aberto(&menu) {

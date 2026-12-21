@@ -63,6 +63,7 @@ fn main() {
                     o.cliques.push((v[0], v[1] as i32, v[2] as i32));
                 }
             }
+            "--hitboxes" => o.hitboxes = true,
             "--hud" => o.hud = Some(true),
             "--sem-hud" => o.hud = Some(false),
             "--despejar" => match a.next().and_then(|v| v.parse().ok()) {

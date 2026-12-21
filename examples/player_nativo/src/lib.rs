@@ -10,6 +10,7 @@ pub mod efeitos;
 pub mod empacotar;
 pub mod fonte;
 pub mod forma;
+pub mod hitbox;
 pub mod hud_jogo;
 pub mod input;
 pub mod interpolacao;
