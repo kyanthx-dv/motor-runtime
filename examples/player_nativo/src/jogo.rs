@@ -147,6 +147,36 @@ fn ler_asset(origem: &str, rel: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// No modo `expandir`, a tela lógica acompanha a proporção da janela; nos outros fica na base (800x450).
+fn reajustar_logica<R: Renderer>(
+    render: &mut R,
+    modo: crate::tela::ModoTela,
+    viva: &mut (f64, f64),
+) -> Result<(), String> {
+    *viva = if modo == crate::tela::ModoTela::Expandir {
+        crate::tela::logica_expandida(TELA, render.tamanho_janela())
+    } else {
+        TELA
+    };
+    render.definir_tela_logica(viva.0 as u32, viva.1 as u32)
+}
+
+/// Toque normalizado na janela -> normalizado na tela lógica (sem as faixas e cortes do modo de ajuste).
+fn toque_logico<R: Renderer>(
+    render: &R,
+    modo: crate::tela::ModoTela,
+    viva: (f64, f64),
+    x: f32,
+    y: f32,
+) -> (f32, f32) {
+    crate::tela::para_logico(
+        modo,
+        (viva.0 as u32, viva.1 as u32),
+        render.tamanho_janela(),
+        (x, y),
+    )
+}
+
 /// Lê o pacote da pasta (PC) ou de dentro do APK (Android). Usado na carga e ao reiniciar a partida.
 fn carregar_pacote(origem: &str) -> Result<pacote::Pacote, String> {
     #[cfg(target_os = "android")]
@@ -224,8 +254,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // `estado.tela`: modo de ajuste, resolução inicial e tela cheia (só no computador; o celular já é tela cheia).
     let cfg_tela = crate::tela::ler(&cena.estado)?;
     render.definir_modo_tela(cfg_tela.modo)?;
+    let mut tela_viva = TELA;
     let mut tela_cheia = false;
     let mut resolucao = 0usize;
+    reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
     if !cfg!(target_os = "android") {
         if cfg_tela.tela_cheia {
             render.tela_cheia(true)?;
@@ -335,6 +367,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut reiniciar = false;
     let mut ids_visuais: Vec<u64> = cena.posicoes().map(|(id, _, _)| id).collect();
     let mut entrada = Entrada::default();
+    entrada.configurar(crate::input::ler_controles(&cena.estado)?);
+    entrada.definir_aspecto((tela_viva.0 / tela_viva.1) as f32);
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
     let mut sat_antes = 0u64;
@@ -364,7 +398,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::Window {
                     win_event: WindowEvent::SizeChanged(..),
                     ..
-                } => render.redimensionou()?,
+                } => {
+                    render.redimensionou()?;
+                    reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
+                    entrada.definir_aspecto((tela_viva.0 / tela_viva.1) as f32);
+                }
                 Event::KeyDown {
                     keycode: Some(k),
                     repeat: false,
@@ -423,12 +461,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     if fim {
                         reiniciar = true;
                     } else {
+                        let (x, y) = toque_logico(&render, cfg_tela.modo, tela_viva, x, y);
                         entrada.dedo_baixo(finger_id, x, y);
                     }
                 }
                 Event::FingerMotion {
                     finger_id, x, y, ..
-                } if modo_pacote => entrada.dedo_move(finger_id, x, y),
+                } if modo_pacote => {
+                    let (x, y) = toque_logico(&render, cfg_tela.modo, tela_viva, x, y);
+                    entrada.dedo_move(finger_id, x, y)
+                }
                 Event::FingerUp { finger_id, .. } if modo_pacote => entrada.dedo_cima(finger_id),
                 // Toque (carga sintética): metade de cima troca a carga (1.000 -> 5.000 -> 10.000), metade de baixo pausa.
                 Event::FingerDown { y, .. } => {
@@ -488,9 +530,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         };
         for _ in 0..passos {
             cena.entrada = entrada.eixos();
+            // Botões extras de `estado.controles` viram variáveis `botao_<nome>` (se o jogo as declarou).
+            for (nome, apertado) in entrada.estado_dos_botoes() {
+                if nome != "acao" {
+                    let _ =
+                        cena.var_definir(&format!("botao_{nome}"), &serde_json::json!(apertado));
+                }
+            }
             // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
-            cena.avancar(DT_CHAMADA, TELA).map_err(|e| e.detalhe)?;
+            cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let evs = cena.eventos_pendentes();
             if !regras_jogo.is_empty() {
@@ -615,10 +664,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let aviso = recente(ultima_sat, agora) && !pausado;
         // Sobra do acumulador (0 a 1): só para o desenho; a simulação segue em passo fixo.
         let alfa = relogio.fracao();
-        let tela = (TELA.0 as u32, TELA.1 as u32);
+        let tela = (tela_viva.0 as u32, tela_viva.1 as u32);
         if modo_pacote {
             // A câmera vale só para o mundo (sprites e retângulos); o HUD fica em coordenadas de tela.
-            let cam = VistaCamera::ler(&cena.estado, alfa, TELA);
+            let cam = VistaCamera::ler(&cena.estado, alfa, tela_viva);
             let itens = cena
                 .posicoes()
                 .zip(visuais.iter())
@@ -654,12 +703,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 });
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
-            textos.extend(crate::input::desenho_direcional(&entrada, TELA));
-            if botao_acao && toque_usado {
-                textos.extend(crate::input::desenho_acao(&entrada, TELA));
+            if entrada.controles().is_some() {
+                // Controles configurados: ficam sempre na tela do celular; no PC, só depois do primeiro toque.
+                if modo_pacote && (toque_usado || cfg!(target_os = "android")) {
+                    textos.extend(crate::input::desenho_controles(&entrada, tela_viva));
+                }
+            } else {
+                textos.extend(crate::input::desenho_direcional(&entrada, tela_viva));
+                if botao_acao && toque_usado {
+                    textos.extend(crate::input::desenho_acao(&entrada, tela_viva));
+                }
             }
             let textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
-            let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, TELA)?;
+            let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, tela_viva)?;
             desenhista.quadro_misto(
                 &mut render,
                 itens,

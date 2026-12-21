@@ -16,6 +16,9 @@ pub enum ModoTela {
     Inteiro,
     Esticar,
     Preencher,
+    /// Como `caber`, mas a tela lógica cresce para os lados até a proporção da janela (até 21:9): mostra mais do
+    /// mundo em vez de faixas pretas. Combine com `estado.camera`; o HUD continua ancorado à esquerda.
+    Expandir,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -47,7 +50,12 @@ pub fn ler(estado: &Value) -> Result<ConfigTela, String> {
         Some(Some("inteiro")) => ModoTela::Inteiro,
         Some(Some("esticar")) => ModoTela::Esticar,
         Some(Some("preencher")) => ModoTela::Preencher,
-        Some(_) => return Err("estado.tela.modo: use caber, inteiro, esticar ou preencher".into()),
+        Some(Some("expandir")) => ModoTela::Expandir,
+        Some(_) => {
+            return Err(
+                "estado.tela.modo: use caber, inteiro, esticar, preencher ou expandir".into(),
+            )
+        }
     };
     let mut resolucoes = Vec::new();
     if let Some(r) = o.get("resolucoes") {
@@ -107,7 +115,7 @@ pub fn ajuste(modo: ModoTela, logica: (u32, u32), janela: (u32, u32)) -> ((f32, 
     let (sx, sy) = (jw / lw, jh / lh);
     let escala = match modo {
         ModoTela::Esticar => (sx, sy),
-        ModoTela::Caber => (sx.min(sy), sx.min(sy)),
+        ModoTela::Caber | ModoTela::Expandir => (sx.min(sy), sx.min(sy)),
         ModoTela::Preencher => (sx.max(sy), sx.max(sy)),
         ModoTela::Inteiro => {
             let s = sx.min(sy).floor().max(1.0);
@@ -116,6 +124,31 @@ pub fn ajuste(modo: ModoTela, logica: (u32, u32), janela: (u32, u32)) -> ((f32, 
     };
     let desloc = ((jw - lw * escala.0) / 2.0, (jh - lh * escala.1) / 2.0);
     (escala, desloc)
+}
+
+/// Converte um toque normalizado na JANELA (0..1) para normalizado na tela lógica (0..1), descontando faixas e
+/// cortes do modo de ajuste. Pode sair de 0..1 (toque nas faixas); quem usa decide o que fazer.
+pub fn para_logico(
+    modo: ModoTela,
+    logica: (u32, u32),
+    janela: (u32, u32),
+    toque: (f32, f32),
+) -> (f32, f32) {
+    let (e, d) = ajuste(modo, logica, janela);
+    let (jw, jh) = (janela.0.max(1) as f32, janela.1.max(1) as f32);
+    let (lw, lh) = (logica.0.max(1) as f32, logica.1.max(1) as f32);
+    (
+        (toque.0 * jw - d.0) / (e.0 * lw),
+        (toque.1 * jh - d.1) / (e.1 * lh),
+    )
+}
+
+/// Tela lógica do modo `expandir`: mesma altura da base, largura que acompanha a janela, entre a base e 21:9.
+pub fn logica_expandida(base: (f64, f64), janela: (u32, u32)) -> (f64, f64) {
+    let aspecto = janela.0.max(1) as f64 / janela.1.max(1) as f64;
+    let max = base.1 * 21.0 / 9.0;
+    let w = (base.1 * aspecto).clamp(base.0, max.max(base.0));
+    (w.round(), base.1)
 }
 
 #[cfg(test)]
@@ -186,6 +219,43 @@ mod testes {
         let (e, _) = ajuste(ModoTela::Inteiro, l, (400, 300));
         assert_eq!(e, (1.0, 1.0), "nunca abaixo de 1");
         assert_eq!(ajuste(ModoTela::Inteiro, l, (2400, 1400)).0, (3.0, 3.0));
+    }
+
+    #[test]
+    fn expandir_acompanha_a_proporcao_com_limites() {
+        let b = (800.0, 450.0);
+        assert_eq!(logica_expandida(b, (1600, 900)), (800.0, 450.0));
+        assert_eq!(logica_expandida(b, (1600, 720)), (1000.0, 450.0)); // 20:9
+        assert_eq!(
+            logica_expandida(b, (3000, 700)),
+            (1050.0, 450.0),
+            "limita em 21:9"
+        );
+        assert_eq!(
+            logica_expandida(b, (400, 800)),
+            (800.0, 450.0),
+            "nunca menor que a base"
+        );
+        assert_eq!(logica_expandida(b, (0, 0)), (800.0, 450.0));
+        assert_eq!(
+            ler(&json!({"tela": {"modo": "expandir"}})).unwrap().modo,
+            ModoTela::Expandir
+        );
+    }
+
+    #[test]
+    fn toque_volta_para_a_tela_logica_sem_as_faixas() {
+        let l = (800, 450);
+        // Janela larga (caber): faixas dos lados; o centro da janela é o centro da tela lógica.
+        let (x, y) = para_logico(ModoTela::Caber, l, (1700, 800), (0.5, 0.5));
+        assert!((x - 0.5).abs() < 1e-4 && (y - 0.5).abs() < 1e-4);
+        // Na faixa preta da esquerda o toque sai de 0..1.
+        assert!(para_logico(ModoTela::Caber, l, (1700, 800), (0.01, 0.5)).0 < 0.0);
+        // Preencher corta em cima e embaixo: o topo da janela é o meio-do-corte, não 0.
+        assert!(para_logico(ModoTela::Preencher, l, (1700, 800), (0.5, 0.0)).1 > 0.0);
+        // Esticar é linear.
+        let (x, y) = para_logico(ModoTela::Esticar, l, (1700, 800), (0.25, 0.75));
+        assert!((x - 0.25).abs() < 1e-4 && (y - 0.75).abs() < 1e-4);
     }
 
     #[test]

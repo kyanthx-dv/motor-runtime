@@ -163,6 +163,28 @@ Boas práticas:
 ```
 
 - `modo`: `caber` (padrão, inteira com faixas pretas), `inteiro` (escala inteira, pixel nítido), `esticar`
-  (preenche a janela e deforma) ou `preencher` (preenche sem deformar e corta as bordas).
+  (preenche a janela e deforma), `preencher` (preenche sem deformar e corta as bordas) ou `expandir` (a tela
+  cresce para os lados até a proporção da janela, até 21:9: mostra mais mundo em vez de faixas; use com `estado.camera`).
 - `resolucoes`: tamanhos de janela no computador. A primeira é a inicial; **F10** passa para a próxima.
 - `tela_cheia`: abre em tela cheia. **F11** alterna a qualquer momento. No celular o jogo já ocupa a tela toda.
+
+
+## Controles de toque (`estado.controles`)
+
+Sem `controles`, valem os antigos (direcional flutuante na metade esquerda; com `botao_acao`, ação na direita). Com a
+lista, **cada controle responde só ao próprio círculo**:
+
+```json
+"controles": [
+  { "tipo": "direcional", "x": 0.14, "y": 0.74, "raio": 0.13 },
+  { "tipo": "botao", "nome": "acao",  "x": 0.88, "y": 0.76, "raio": 0.11 },
+  { "tipo": "botao", "nome": "pular", "x": 0.74, "y": 0.86, "raio": 0.07, "opacidade": 0.4, "cor": [255, 200, 64] }
+]
+```
+
+- `x`, `y`: centro, em fração da tela (0 a 1). `raio`: fração da **altura** (0,02 a 0,5; padrão 0,12).
+- `opacidade`: 0 a 1 (padrão 0,55). `cor`: `[r, g, b]` do aro.
+- `direcional`: `flutuante: true` faz a base nascer no toque, dentro de `zona: [x0, y0, x1, y1]`. Só um por jogo.
+- `botao`: o nome `acao` vira `e.acao` nos scripts; qualquer outro nome vira a variável `botao_<nome>`
+  (declare em `estado.vars`, por exemplo `"botao_pular": false`, e leia com `e.ler("botao_pular")` ou em regras).
+- No celular os controles ficam sempre na tela; no PC aparecem depois do primeiro toque.

@@ -40,7 +40,7 @@ impl RendererSdl {
         use crate::tela::{ajuste, ModoTela};
         self.coordenadas_da_janela()?;
         match self.modo {
-            ModoTela::Caber | ModoTela::Inteiro => {
+            ModoTela::Caber | ModoTela::Inteiro | ModoTela::Expandir => {
                 self.canvas
                     .set_logical_size(self.logico.0, self.logico.1)
                     .map_err(|e| e.to_string())?;
@@ -132,6 +132,14 @@ impl Renderer for RendererSdl {
         self.aplicar_modo()
     }
 
+    fn definir_tela_logica(&mut self, largura: u32, altura: u32) -> Result<(), String> {
+        if self.logico != (largura, altura) {
+            self.logico = (largura, altura);
+            self.aplicar_modo()?;
+        }
+        Ok(())
+    }
+
     fn tela_cheia(&mut self, ligada: bool) -> Result<(), String> {
         use sdl2::video::FullscreenType;
         let t = if ligada {
@@ -171,6 +179,20 @@ impl Renderer for RendererSdl {
         self.frects
             .extend(rects.iter().map(|r| FRect::new(r.x, r.y, r.w, r.h)));
         self.canvas.fill_frects(&self.frects)
+    }
+
+    fn desenhar_f_alfa(&mut self, c: Cor, alfa: u8, rects: &[RetF]) -> Result<(), String> {
+        if alfa == 255 {
+            return self.desenhar_f(c, rects);
+        }
+        self.canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
+        self.canvas.set_draw_color(Color::RGBA(c.0, c.1, c.2, alfa));
+        self.frects.clear();
+        self.frects
+            .extend(rects.iter().map(|r| FRect::new(r.x, r.y, r.w, r.h)));
+        let r = self.canvas.fill_frects(&self.frects);
+        self.canvas.set_blend_mode(sdl2::render::BlendMode::None);
+        r
     }
 
     fn carregar_sprite(&mut self, bytes: &[u8]) -> Result<SpriteHandle, String> {
