@@ -235,7 +235,84 @@
     "y": 0.76,
     "raio": 0.11
    }
-  ]
+  ],
+  "menus": {
+   "estilo": {
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "botao": [
+     30,
+     58,
+     110
+    ],
+    "destaque": [
+     255,
+     214,
+     64
+    ],
+    "opacidade_fundo": 0.6,
+    "tamanho_texto": 24,
+    "tamanho_titulo": 46
+   },
+   "inicio": "principal",
+   "pausa": "pausa",
+   "telas": {
+    "principal": {
+     "titulo": "Pulo das Moedas",
+     "botoes": [
+      {
+       "texto": "Jogar",
+       "acao": "jogar"
+      },
+      {
+       "texto": "Configurações",
+       "acao": "menu:config"
+      },
+      {
+       "texto": "Sair",
+       "acao": "sair"
+      }
+     ]
+    },
+    "pausa": {
+     "titulo": "Pausado",
+     "botoes": [
+      {
+       "texto": "Continuar",
+       "acao": "continuar"
+      },
+      {
+       "texto": "Reiniciar",
+       "acao": "reiniciar"
+      },
+      {
+       "texto": "Configurações",
+       "acao": "menu:config"
+      },
+      {
+       "texto": "Sair",
+       "acao": "sair"
+      }
+     ]
+    },
+    "config": {
+     "titulo": "Configurações",
+     "botoes": [
+      {
+       "texto": "Tela cheia: {valor}",
+       "acao": "tela_cheia"
+      },
+      {
+       "texto": "Resolução: {valor}",
+       "acao": "resolucao"
+      },
+      {
+       "texto": "Voltar",
+       "acao": "voltar"
+      }
+     ]
+    }
+   }
+  }
  },
  "entidades": [
   {

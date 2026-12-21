@@ -282,4 +282,13 @@ impl Renderer for RendererSdl {
     fn apresentar(&mut self) {
         self.canvas.present();
     }
+
+    fn capturar(&mut self, caminho: &str) -> Result<(), String> {
+        use sdl2::pixels::PixelFormatEnum;
+        let (w, h) = self.canvas.output_size()?;
+        let mut pixels = self.canvas.read_pixels(None, PixelFormatEnum::ARGB8888)?;
+        let superficie =
+            sdl2::surface::Surface::from_data(&mut pixels, w, h, w * 4, PixelFormatEnum::ARGB8888)?;
+        superficie.save_bmp(caminho)
+    }
 }

@@ -5,15 +5,19 @@ use crate::camera_vista::VistaCamera;
 use crate::hud_jogo;
 use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
+use crate::menu::{self, Controlador, Efeito, TeclaMenu, Valores};
 use crate::pacote;
 use crate::regras;
 use crate::relogio::Relogio;
-use crate::render::{ConfigJanela, Desenhista, HudJogo, ItemDesenho, Renderer, RetF, SpriteHandle};
+use crate::render::{
+    ConfigJanela, Cor, Desenhista, HudJogo, ItemDesenho, Renderer, RetF, SpriteHandle,
+};
 use crate::render_sdl::RendererSdl;
 use runtime_core::Cena;
 use sdl2::audio::{AudioCallback, AudioSpecDesired};
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Keycode;
+use sdl2::mouse::MouseButton;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -77,6 +81,10 @@ pub struct Opcoes {
     /// Mostra o erro numa caixa de mensagem (jogador sem console). Android sempre mostra; no PC o `main` liga isto
     /// quando esconde o console.
     pub caixa_de_erro: bool,
+    /// Teste sem mão humana: ao sair por `auto_sair`, salva o último quadro neste arquivo BMP.
+    pub captura: Option<String>,
+    /// Teste sem mão humana: teclas injetadas no horário (segundos desde a abertura; nome do SDL, ex. "Escape").
+    pub teclas: Vec<(f64, String)>,
 }
 
 impl Opcoes {
@@ -88,6 +96,8 @@ impl Opcoes {
             pacote: None,
             hud: None,
             caixa_de_erro: false,
+            captura: None,
+            teclas: Vec::new(),
         }
     }
 }
@@ -175,6 +185,25 @@ fn toque_logico<R: Renderer>(
         render.tamanho_janela(),
         (x, y),
     )
+}
+
+/// Identificador do "mouse" que o SDL inventa a partir do toque. Esses eventos já chegam como `Finger*`.
+const MOUSE_DO_TOQUE: u32 = u32::MAX;
+
+fn menu_aberto(menu: &Option<Controlador>) -> bool {
+    menu.as_ref().is_some_and(Controlador::aberto)
+}
+
+/// Ponto normalizado na janela (toque ou mouse) -> pixels da tela lógica (onde o menu é desenhado).
+fn ponto_logico<R: Renderer>(
+    render: &R,
+    modo: crate::tela::ModoTela,
+    viva: (f64, f64),
+    x: f32,
+    y: f32,
+) -> (f32, f32) {
+    let (lx, ly) = toque_logico(render, modo, viva, x, y);
+    (lx * viva.0 as f32, ly * viva.1 as f32)
 }
 
 /// Lê o pacote da pasta (PC) ou de dentro do APK (Android). Usado na carga e ao reiniciar a partida.
@@ -369,6 +398,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut entrada = Entrada::default();
     entrada.configurar(crate::input::ler_controles(&cena.estado)?);
     entrada.definir_aspecto((tela_viva.0 / tela_viva.1) as f32);
+    // Menus do jogo (`estado.menus`): validados na carga; a tela de início já abre antes do primeiro quadro.
+    let mut menu = if modo_pacote {
+        match menu::ler(&cena.estado, TELA.1 as f32)? {
+            Some(m) => {
+                let m = m.para_plataforma(cfg!(target_os = "android"));
+                m.conferir(&fontes)?;
+                Some(Controlador::novo(m))
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    if let Some(m) = &mut menu {
+        m.abrir_inicio();
+    }
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
     let mut sat_antes = 0u64;
@@ -386,14 +431,128 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut quadro_ms = 0.0f64;
     let (mut total_quadros, mut total_passos) = (0u64, 0u64);
 
+    // Teclas do `--teclas`: viram eventos de teclado normais quando chega a hora.
+    let mut roteiro: Vec<(f64, Keycode)> = Vec::new();
+    for (t, nome) in &op.teclas {
+        let k = Keycode::from_name(nome)
+            .ok_or_else(|| format!("--teclas: tecla \"{nome}\" desconhecida"))?;
+        roteiro.push((*t, k));
+    }
+    roteiro.sort_by(|a, b| a.0.total_cmp(&b.0));
+    roteiro.reverse();
+
     'principal: loop {
-        for ev in eventos.poll_iter() {
+        let mut efeitos: Vec<Efeito> = Vec::new();
+        let mut recebidos: Vec<Event> = eventos.poll_iter().collect();
+        let decorrido = inicio.elapsed().as_secs_f64();
+        while roteiro.last().is_some_and(|(t, _)| *t <= decorrido) {
+            let (_, k) = roteiro.pop().unwrap_or((0.0, Keycode::Escape));
+            recebidos.push(Event::KeyDown {
+                timestamp: 0,
+                window_id: 0,
+                keycode: Some(k),
+                scancode: None,
+                keymod: sdl2::keyboard::Mod::empty(),
+                repeat: false,
+            });
+        }
+        for ev in recebidos {
             match ev {
-                Event::Quit { .. }
-                | Event::KeyDown {
+                Event::Quit { .. } => break 'principal,
+                // Esc: com menus, volta (ou fecha) o menu aberto ou abre a pausa; sem eles, sai do jogo.
+                Event::KeyDown {
                     keycode: Some(Keycode::Escape),
                     ..
-                } => break 'principal,
+                } => match &mut menu {
+                    Some(m) if m.aberto() => efeitos.push(m.tecla(TeclaMenu::Voltar)),
+                    Some(m) if m.tem_pausa() => {
+                        entrada.soltar_tudo();
+                        m.abrir_pausa();
+                    }
+                    _ => break 'principal,
+                },
+                // Menu aberto: o teclado navega o menu e não chega ao jogo.
+                Event::KeyDown {
+                    keycode: Some(k), ..
+                } if menu_aberto(&menu) => {
+                    let tecla = match k {
+                        Keycode::Up | Keycode::W => TeclaMenu::Cima,
+                        Keycode::Down | Keycode::S => TeclaMenu::Baixo,
+                        Keycode::Return | Keycode::KpEnter | Keycode::Space => TeclaMenu::Confirmar,
+                        Keycode::P => TeclaMenu::Voltar,
+                        _ => continue,
+                    };
+                    if let Some(m) = &mut menu {
+                        efeitos.push(m.tecla(tecla));
+                    }
+                }
+                Event::MouseMotion { x, y, which, .. }
+                    if which != MOUSE_DO_TOQUE && menu_aberto(&menu) =>
+                {
+                    let (jw, jh) = render.tamanho_janela();
+                    let p = ponto_logico(
+                        &render,
+                        cfg_tela.modo,
+                        tela_viva,
+                        x as f32 / jw.max(1) as f32,
+                        y as f32 / jh.max(1) as f32,
+                    );
+                    if let Some(m) = &mut menu {
+                        m.apontar(p, (tela_viva.0 as f32, tela_viva.1 as f32));
+                    }
+                }
+                Event::MouseButtonDown {
+                    mouse_btn: MouseButton::Left,
+                    x,
+                    y,
+                    which,
+                    ..
+                } if which != MOUSE_DO_TOQUE && menu_aberto(&menu) => {
+                    let (jw, jh) = render.tamanho_janela();
+                    let p = ponto_logico(
+                        &render,
+                        cfg_tela.modo,
+                        tela_viva,
+                        x as f32 / jw.max(1) as f32,
+                        y as f32 / jh.max(1) as f32,
+                    );
+                    if let Some(m) = &mut menu {
+                        m.apertar(p, (tela_viva.0 as f32, tela_viva.1 as f32));
+                    }
+                }
+                Event::MouseButtonUp {
+                    mouse_btn: MouseButton::Left,
+                    x,
+                    y,
+                    which,
+                    ..
+                } if which != MOUSE_DO_TOQUE && menu_aberto(&menu) => {
+                    let (jw, jh) = render.tamanho_janela();
+                    let p = ponto_logico(
+                        &render,
+                        cfg_tela.modo,
+                        tela_viva,
+                        x as f32 / jw.max(1) as f32,
+                        y as f32 / jh.max(1) as f32,
+                    );
+                    if let Some(m) = &mut menu {
+                        efeitos.push(m.soltar(p, (tela_viva.0 as f32, tela_viva.1 as f32)));
+                    }
+                }
+                Event::FingerDown { x, y, .. } if modo_pacote && menu_aberto(&menu) => {
+                    toque_usado = true;
+                    let p = ponto_logico(&render, cfg_tela.modo, tela_viva, x, y);
+                    if let Some(m) = &mut menu {
+                        m.apertar(p, (tela_viva.0 as f32, tela_viva.1 as f32));
+                    }
+                }
+                Event::FingerUp { x, y, .. } if modo_pacote && menu_aberto(&menu) => {
+                    let p = ponto_logico(&render, cfg_tela.modo, tela_viva, x, y);
+                    if let Some(m) = &mut menu {
+                        efeitos.push(m.soltar(p, (tela_viva.0 as f32, tela_viva.1 as f32)));
+                    }
+                }
+                Event::FingerMotion { .. } if modo_pacote && menu_aberto(&menu) => {}
                 // A cena é sempre 16:9 (800x450 lógicos); o SDL escala sem deformar e deixa faixas nos lados ou em cima.
                 Event::Window {
                     win_event: WindowEvent::SizeChanged(..),
@@ -413,6 +572,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, true),
                     Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, true),
                     Keycode::R if modo_pacote => reiniciar = true,
+                    // Com menu de pausa no jogo, P abre o menu (em vez da pausa simples).
+                    Keycode::P if menu.as_ref().is_some_and(Controlador::tem_pausa) => {
+                        entrada.soltar_tudo();
+                        if let Some(m) = &mut menu {
+                            m.abrir_pausa();
+                        }
+                    }
                     // Pacote: Espaço é o botão de ação do jogo; a pausa fica só no P.
                     Keycode::Space if modo_pacote => entrada.acao_tecla(true),
                     Keycode::Space | Keycode::P => pausado = !pausado,
@@ -452,7 +618,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::Window {
                     win_event: WindowEvent::FocusLost,
                     ..
-                } => entrada.soltar_tudo(),
+                } => {
+                    entrada.soltar_tudo();
+                    // Saiu do app (celular) ou trocou de janela: com menu de pausa, o jogo espera por quem volta.
+                    if let Some(m) = &mut menu {
+                        if !m.aberto() && m.tem_pausa() {
+                            m.abrir_pausa();
+                        }
+                    }
+                }
                 // Pacote: a metade esquerda da tela é o direcional virtual (cena.entrada).
                 Event::FingerDown {
                     finger_id, x, y, ..
@@ -462,7 +636,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         reiniciar = true;
                     } else {
                         let (x, y) = toque_logico(&render, cfg_tela.modo, tela_viva, x, y);
-                        entrada.dedo_baixo(finger_id, x, y);
+                        let aspecto = (tela_viva.0 / tela_viva.1) as f32;
+                        let pausa_tocada = menu
+                            .as_ref()
+                            .and_then(|m| m.menus().botao_pausa.as_ref())
+                            .is_some_and(|b| menu::acertou_pausa(b, (x, y), aspecto));
+                        if pausa_tocada {
+                            entrada.soltar_tudo();
+                            if let Some(m) = &mut menu {
+                                m.abrir_pausa();
+                            }
+                        } else {
+                            entrada.dedo_baixo(finger_id, x, y);
+                        }
                     }
                 }
                 Event::FingerMotion {
@@ -490,6 +676,25 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 }
                 _ => {}
+            }
+        }
+
+        for ef in efeitos {
+            match ef {
+                Efeito::Nada => {}
+                Efeito::Sair => break 'principal,
+                Efeito::Reiniciar => reiniciar = true,
+                Efeito::TelaCheia if !cfg!(target_os = "android") => {
+                    tela_cheia = !tela_cheia;
+                    render.tela_cheia(tela_cheia)?;
+                }
+                Efeito::Resolucao if !cfg!(target_os = "android") && !tela_cheia => {
+                    if let Some((i, (w, h))) = cfg_tela.proxima(resolucao) {
+                        resolucao = i;
+                        render.definir_tamanho_janela(w, h)?;
+                    }
+                }
+                Efeito::TelaCheia | Efeito::Resolucao => {}
             }
         }
 
@@ -523,7 +728,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let real = agora.duration_since(ultimo).as_secs_f64();
         ultimo = agora;
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
-        let passos = if pausado || fim {
+        let passos = if pausado || fim || menu_aberto(&menu) {
             0
         } else {
             relogio.quadro(real).passos
@@ -591,7 +796,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         let pos = ids_visuais.iter().position(|i| i == modelo);
                         match pos {
                             Some(p) => {
-                                visuais.push(visuais[p].clone());
+                                visuais.push(visuais[p]);
                                 sprites_prontos.push(sprites_prontos[p]);
                                 ids_visuais.push(*novo);
                             }
@@ -703,7 +908,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 });
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
-            if entrada.controles().is_some() {
+            if menu_aberto(&menu) {
+                // Menu aberto: só o menu aparece por cima do jogo parado (sem HUD nem controles).
+            } else if entrada.controles().is_some() {
                 // Controles configurados: ficam sempre na tela do celular; no PC, só depois do primeiro toque.
                 if modo_pacote && (toque_usado || cfg!(target_os = "android")) {
                     textos.extend(crate::input::desenho_controles(&entrada, tela_viva));
@@ -714,7 +921,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     textos.extend(crate::input::desenho_acao(&entrada, tela_viva));
                 }
             }
-            let textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
+            let mut textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
+            if let Some(m) = menu.as_ref().filter(|m| m.aberto()) {
+                let valores = Valores {
+                    tela_cheia,
+                    resolucao: cfg_tela.resolucoes.get(resolucao).copied(),
+                };
+                let d = m.desenhar(tela_viva, &valores, &fontes);
+                textos = d.textos;
+                textos_ttf = d.ttf;
+            } else if !fim && (toque_usado || cfg!(target_os = "android")) {
+                if let Some(b) = menu.as_ref().and_then(|m| m.menus().botao_pausa.as_ref()) {
+                    textos.extend(menu::desenhar_botao_pausa(b, tela_viva, Cor(255, 255, 255)));
+                }
+            }
             let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, tela_viva)?;
             desenhista.quadro_misto(
                 &mut render,
@@ -763,6 +983,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         }
         if let Some(s) = op.auto_sair {
             if agora.duration_since(inicio).as_secs_f64() >= s {
+                if let Some(arq) = &op.captura {
+                    render.capturar(arq)?;
+                }
                 break;
             }
         }

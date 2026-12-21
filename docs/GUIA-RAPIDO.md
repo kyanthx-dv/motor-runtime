@@ -188,3 +188,49 @@ lista, **cada controle responde só ao próprio círculo**:
 - `botao`: o nome `acao` vira `e.acao` nos scripts; qualquer outro nome vira a variável `botao_<nome>`
   (declare em `estado.vars`, por exemplo `"botao_pular": false`, e leia com `e.ler("botao_pular")` ou em regras).
 - No celular os controles ficam sempre na tela; no PC aparecem depois do primeiro toque.
+
+## Menus (`estado.menus`)
+
+Tela de início, menu de pausa e configurações, com botões de verdade (mouse, toque e teclado). O jogo fica parado
+enquanto um menu está aberto. Tudo é opcional e configurável:
+
+```json
+"menus": {
+  "estilo": { "fonte": "fontes/MinhaFonte.ttf", "botao": [30, 58, 110], "destaque": [255, 214, 64],
+              "opacidade_fundo": 0.6, "largura_botao": 340, "altura_botao": 52, "tamanho_texto": 24 },
+  "inicio": "principal",
+  "pausa": "pausa",
+  "botao_pausa": { "x": 0.95, "y": 0.10, "raio": 0.07 },
+  "telas": {
+    "principal": { "titulo": "Meu jogo", "botoes": [
+      { "texto": "Jogar", "acao": "jogar" },
+      { "texto": "Configurações", "acao": "menu:config" },
+      { "texto": "Sair", "acao": "sair" } ] },
+    "pausa":  { "titulo": "Pausado", "botoes": [
+      { "texto": "Continuar", "acao": "continuar" }, { "texto": "Reiniciar", "acao": "reiniciar" },
+      { "texto": "Configurações", "acao": "menu:config" } ] },
+    "config": { "titulo": "Configurações", "botoes": [
+      { "texto": "Tela cheia: {valor}", "acao": "tela_cheia" },
+      { "texto": "Resolução: {valor}", "acao": "resolucao" },
+      { "texto": "Voltar", "acao": "voltar" } ] }
+  }
+}
+```
+
+- `telas`: até 16 telas com até 8 botões cada. `inicio` abre antes do jogo começar; `pausa` abre com **Esc** (no
+  celular, o botão de voltar), com **P**, com o botão redondo de pausa (`botao_pausa`, só no toque; `false` desliga)
+  e quando o jogo perde o foco (celular: ao sair do app). Sem `pausa`, Esc continua fechando o jogo.
+- `acao`: `jogar` (ou `continuar`), `reiniciar`, `sair`, `voltar`, `tela_cheia`, `resolucao` (próxima de
+  `estado.tela.resolucoes`) ou `menu:<tela>`. Em `tela_cheia` e `resolucao`, `{valor}` mostra o estado atual.
+  No celular esses dois botões somem (e a tela que ficar só com "Voltar" também).
+- Teclado: setas ou W/S escolhem, Enter ou Espaço confirmam, Esc volta. Mouse: passar por cima escolhe, clicar
+  confirma. Toque: a ação acontece ao soltar o dedo sobre o mesmo botão.
+- `estilo` (tudo opcional, em pixels lógicos): cores `fundo`, `botao`, `texto`, `destaque`; `opacidade_fundo` e
+  `opacidade` (0 a 1); `largura_botao`, `altura_botao`, `espaco`; `tamanho_texto`, `tamanho_titulo`; `fonte`
+  (TTF em `assets/`; sem ela vale a fonte de pixels, que não tem acentos: eles viram a letra simples).
+- O player confere ao abrir: nomes, ações, se o menu cabe na tela (450 px de altura) e se cada texto cabe no botão.
+
+### Testar sem mão humana
+
+`player --jogo PASTA --software --auto-sair 3 --teclas "0.3:Return,0.8:Escape" --captura quadro.bmp` injeta teclas nos
+horários indicados (nomes do SDL: `Return`, `Escape`, `Down`, `Up`...) e salva o último quadro em BMP.

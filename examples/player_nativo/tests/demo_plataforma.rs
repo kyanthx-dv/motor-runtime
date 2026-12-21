@@ -205,3 +205,45 @@ fn bater_a_cabeca_no_teto_nao_da_pulo_infinito() {
     assert!(j.erros.is_empty(), "{:?}", j.erros);
     assert!(pulos >= 2, "devia pular de novo ao pousar ({pulos})");
 }
+
+/// Os menus do jogo valem no PC e no celular: cabem na tela, a fonte do estilo veio no pacote e os textos cabem.
+#[test]
+fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
+    use player_nativo::menu;
+    let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+    let fontes: std::collections::HashMap<_, _> = pk.fontes.into_iter().collect();
+    let menus = menu::ler(&pk.cena.estado, TELA.1 as f32)
+        .expect("menus")
+        .expect("o jogo tem menus");
+    menus.conferir(&fontes).expect("textos cabem nos botões");
+    assert!(menus.inicio.is_some() && menus.pausa.is_some() && menus.botao_pausa.is_some());
+    // No celular a tela de configurações some inteira (só tinha tela cheia e resolução).
+    let celular = menus.clone().para_plataforma(true);
+    assert!(celular.inicio.is_some() && celular.pausa.is_some());
+    let botoes = |m: &menu::Menus, tela: &str| {
+        m.telas
+            .iter()
+            .find(|t| t.nome == tela)
+            .map(|t| t.botoes.len())
+            .unwrap()
+    };
+    assert_eq!(botoes(&menus, "principal"), 3);
+    assert_eq!(botoes(&celular, "principal"), 2);
+    assert_eq!(botoes(&celular, "pausa"), 3);
+    // Com a fonte TTF de verdade, o desenho centra o texto de cada botão (x do texto + metade da largura = centro).
+    let mut c = menu::Controlador::novo(menus);
+    c.abrir_inicio();
+    let d = c.desenhar(
+        TELA,
+        &menu::Valores {
+            tela_cheia: false,
+            resolucao: None,
+        },
+        &fontes,
+    );
+    assert_eq!(d.ttf.len(), 4, "título e 3 botões");
+    assert!(d
+        .ttf
+        .iter()
+        .all(|t| t.fonte == "fontes/LiberationSans-Bold.ttf"));
+}

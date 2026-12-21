@@ -139,6 +139,10 @@ pub trait Renderer {
     }
     /// Mostra o quadro.
     fn apresentar(&mut self);
+    /// Salva o último quadro desenhado em BMP (só para teste sem mão humana, com o renderer por software).
+    fn capturar(&mut self, _caminho: &str) -> Result<(), String> {
+        Err("captura não suportada por este renderer".to_string())
+    }
 }
 
 const FAIXAS: Cor = Cor(0, 0, 0);

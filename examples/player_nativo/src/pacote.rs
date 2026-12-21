@@ -237,6 +237,16 @@ where
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
     }
+    // A fonte do estilo dos menus entra junto (e `estado.menus` é validado já na carga do pacote).
+    if let Some(arq) = crate::menu::ler(&pacote.cena.estado, TELA.1 as f32)?
+        .and_then(|m| m.estilo.fonte)
+        .filter(|arq| vistas.insert(arq.clone()))
+    {
+        let bytes = ler(&arq).map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
+        let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
+            .map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
+        pacote.fontes.push((arq, Arc::new(fonte)));
+    }
     let mut caminhos: Vec<String> = Vec::new();
     for id in pacote.cena.ids() {
         let Some(comp) = pacote.cena.get(id).and_then(|e| e.componente("Script")) else {
