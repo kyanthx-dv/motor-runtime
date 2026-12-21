@@ -186,13 +186,16 @@ fn bater_a_cabeca_no_teto_nao_da_pulo_infinito() {
     for _ in 0..90 {
         j.passo(false);
     }
+    let mut pulos = 0;
     for _ in 0..240 {
         j.passo(true); // segura o pulo por 4 segundos
+        let agora = j.emitidos.iter().filter(|n| *n == "pulo").count();
+        if agora > pulos {
+            // Cada pulo começa no chão (y ≈ 366); no teto (y ≈ 307) seria o bug.
+            assert!(j.y() > 350.0, "pulou no ar, em y = {}", j.y());
+            pulos = agora;
+        }
     }
     assert!(j.erros.is_empty(), "{:?}", j.erros);
-    let pulos = j.emitidos.iter().filter(|n| *n == "pulo").count();
-    assert!(
-        (1..=6).contains(&pulos),
-        "{pulos} pulos em 4 s: o teto está contando como chão"
-    );
+    assert!(pulos >= 2, "devia pular de novo ao pousar ({pulos})");
 }
