@@ -143,6 +143,24 @@ pub fn para_logico(
     )
 }
 
+/// Toque/mouse como o SDL entrega -> normalizado na tela lógica (0..1).
+///
+/// `caber`, `inteiro` e `expandir` usam a tela lógica do SDL, e o próprio SDL já devolve o toque normalizado na área
+/// do jogo (sem as faixas): converter de novo deslocaria tudo nos aparelhos com faixas. `esticar` e `preencher`
+/// desenham com escala própria (sem `set_scale`/`set_viewport`), então o toque chega normalizado na JANELA e é
+/// convertido aqui.
+pub fn toque_sdl_para_logico(
+    modo: ModoTela,
+    logica: (u32, u32),
+    janela: (u32, u32),
+    toque: (f32, f32),
+) -> (f32, f32) {
+    match modo {
+        ModoTela::Caber | ModoTela::Inteiro | ModoTela::Expandir => toque,
+        ModoTela::Esticar | ModoTela::Preencher => para_logico(modo, logica, janela, toque),
+    }
+}
+
 /// Tela lógica do modo `expandir`: mesma altura da base, largura que acompanha a janela, entre a base e 21:9.
 pub fn logica_expandida(base: (f64, f64), janela: (u32, u32)) -> (f64, f64) {
     let aspecto = janela.0.max(1) as f64 / janela.1.max(1) as f64;
@@ -153,6 +171,31 @@ pub fn logica_expandida(base: (f64, f64), janela: (u32, u32)) -> (f64, f64) {
 
 #[cfg(test)]
 mod testes {
+    #[test]
+    fn toque_do_sdl_so_e_convertido_em_esticar_e_preencher() {
+        let (logica, janela) = ((800, 450), (2400, 1080));
+        for modo in [ModoTela::Caber, ModoTela::Inteiro, ModoTela::Expandir] {
+            // O SDL já tirou as faixas: o valor vale como está.
+            assert_eq!(
+                toque_sdl_para_logico(modo, logica, janela, (0.14, 0.74)),
+                (0.14, 0.74)
+            );
+        }
+        for modo in [ModoTela::Esticar, ModoTela::Preencher] {
+            let t = (0.3, 0.6);
+            assert_eq!(
+                toque_sdl_para_logico(modo, logica, janela, t),
+                para_logico(modo, logica, janela, t)
+            );
+        }
+        // Esticar sem faixas: o toque da janela já é o da tela lógica. Preencher corta os lados.
+        let (x, y) = toque_sdl_para_logico(ModoTela::Esticar, logica, janela, (0.25, 0.5));
+        assert!((x - 0.25).abs() < 1e-6 && (y - 0.5).abs() < 1e-6);
+        // Janela mais larga que o jogo: preencher corta em cima e embaixo (o topo da janela já é 10% do jogo).
+        let (_, y) = toque_sdl_para_logico(ModoTela::Preencher, logica, janela, (0.5, 0.0));
+        assert!((y - 0.1).abs() < 1e-3, "{y}");
+    }
+
     use super::*;
     use serde_json::json;
 

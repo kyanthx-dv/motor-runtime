@@ -368,6 +368,14 @@ pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> 
     };
     let inicio = alvo("inicio")?;
     let pausa = alvo("pausa")?;
+    if let Some(i) = inicio {
+        if !alcanca_saida(&telas, i) {
+            return Err(format!(
+                "{ctx}.inicio: a tela \"{}\" não leva a nenhum botão que comece o jogo (jogar), reinicie ou saia; o jogador ficaria preso",
+                telas[i].nome
+            ));
+        }
+    }
     let botao_pausa = match o.get("botao_pausa") {
         None => pausa.map(|_| BotaoPausa::default()),
         Some(b) => {
@@ -396,6 +404,25 @@ pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> 
         pausa,
         botao_pausa,
     }))
+}
+
+/// A partir da tela `inicio`, existe um caminho (por `menu:<tela>`) até um botão que sai da tela de início?
+fn alcanca_saida(telas: &[Tela], inicio: usize) -> bool {
+    let mut vistas = vec![false; telas.len()];
+    let mut fila = vec![inicio];
+    while let Some(i) = fila.pop() {
+        if std::mem::replace(&mut vistas[i], true) {
+            continue;
+        }
+        for b in &telas[i].botoes {
+            match b.acao {
+                Acao::Jogar | Acao::Reiniciar | Acao::Sair => return true,
+                Acao::Abrir(j) => fila.push(j),
+                _ => {}
+            }
+        }
+    }
+    false
 }
 
 /// Altura que a tela de menu ocupa: título (se houver) e botões empilhados.
@@ -482,7 +509,7 @@ impl Menus {
         let fonte_ttf = match &e.fonte {
             None => None,
             Some(nome) => Some(fontes.get(nome).ok_or(format!(
-                "estado.menus.estilo: a fonte \"{nome}\" não está em estado.fontes"
+                "estado.menus.estilo: a fonte \"{nome}\" não foi carregada do pacote"
             ))?),
         };
         let max_larg = e.largura_botao - 2.0 * FOLGA_TEXTO;
@@ -759,7 +786,7 @@ impl Controlador {
     }
 
     pub fn tecla(&mut self, t: TeclaMenu) -> Efeito {
-        let Some(n) = self.tela().map(|t| t.botoes.len()) else {
+        let Some(n) = self.tela().map(|t| t.botoes.len()).filter(|&n| n > 0) else {
             return Efeito::Nada;
         };
         match t {
@@ -1086,6 +1113,25 @@ mod testes {
         .contains("botao_pausa"));
         assert!(com(&|m| m["botao_pausa"] = json!("sim")).contains("botao_pausa"));
         assert!(com(&|m| m["botao_pausa"] = json!({"raio": 0.9})).contains("raio"));
+    }
+
+    #[test]
+    fn tela_de_inicio_precisa_ter_saida() {
+        let sem_saida = json!({"menus": {"inicio": "a", "telas": {
+            "a": {"botoes": [{"texto": "Config", "acao": "menu:b"}, {"texto": "Voltar", "acao": "voltar"}]},
+            "b": {"botoes": [{"texto": "Tela: {valor}", "acao": "tela_cheia"}, {"texto": "Voltar", "acao": "voltar"}]}}}});
+        let e = ler(&sem_saida, 450.0).unwrap_err();
+        assert!(e.contains("preso"), "{e}");
+        // A saída pode estar numa tela mais adiante.
+        let com_saida = json!({"menus": {"inicio": "a", "telas": {
+            "a": {"botoes": [{"texto": "Mais", "acao": "menu:b"}]},
+            "b": {"botoes": [{"texto": "Jogar", "acao": "jogar"}]}}}});
+        assert!(ler(&com_saida, 450.0).is_ok());
+        // Ciclos entre telas não travam a busca.
+        let ciclo = json!({"menus": {"inicio": "a", "telas": {
+            "a": {"botoes": [{"texto": "B", "acao": "menu:b"}]},
+            "b": {"botoes": [{"texto": "A", "acao": "menu:a"}]}}}});
+        assert!(ler(&ciclo, 450.0).is_err());
     }
 
     #[test]

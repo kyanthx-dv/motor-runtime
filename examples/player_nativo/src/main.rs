@@ -36,10 +36,10 @@ fn main() {
             "--teclas" => {
                 let txt = a.next().unwrap_or_default();
                 for par in txt.split(',').filter(|p| !p.is_empty()) {
-                    match par
-                        .split_once(':')
-                        .and_then(|(t, k)| Some((t.parse().ok()?, k)))
-                    {
+                    match par.split_once(':').and_then(|(t, k)| {
+                        let t: f64 = t.parse().ok()?;
+                        (t.is_finite() && t >= 0.0).then_some((t, k))
+                    }) {
                         Some((t, k)) => o.teclas.push((t, k.to_string())),
                         None => {
                             eprintln!(
@@ -96,6 +96,10 @@ fn main() {
                 std::process::exit(2);
             }
         }
+    }
+    if o.captura.is_some() && o.auto_sair.is_none() {
+        eprintln!("--captura precisa de --auto-sair (o quadro é salvo na saída)");
+        std::process::exit(2);
     }
     if let Some(passos) = despejar {
         let Some(pasta) = o.pacote.as_deref() else {

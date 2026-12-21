@@ -171,7 +171,7 @@ fn reajustar_logica<R: Renderer>(
     render.definir_tela_logica(viva.0 as u32, viva.1 as u32)
 }
 
-/// Toque normalizado na janela -> normalizado na tela lógica (sem as faixas e cortes do modo de ajuste).
+/// Toque como o SDL entrega -> normalizado na tela lógica (ver `tela::toque_sdl_para_logico`).
 fn toque_logico<R: Renderer>(
     render: &R,
     modo: crate::tela::ModoTela,
@@ -179,7 +179,7 @@ fn toque_logico<R: Renderer>(
     x: f32,
     y: f32,
 ) -> (f32, f32) {
-    crate::tela::para_logico(
+    crate::tela::toque_sdl_para_logico(
         modo,
         (viva.0 as u32, viva.1 as u32),
         render.tamanho_janela(),
@@ -204,6 +204,31 @@ fn ponto_logico<R: Renderer>(
 ) -> (f32, f32) {
     let (lx, ly) = toque_logico(render, modo, viva, x, y);
     (lx * viva.0 as f32, ly * viva.1 as f32)
+}
+
+/// Ponteiro do mouse como o SDL entrega -> pixels da tela lógica. Com a tela lógica do SDL (`caber`, `inteiro`,
+/// `expandir`) o próprio SDL já devolve pixels lógicos; em `esticar` e `preencher` chega em pixels da janela.
+fn mouse_logico<R: Renderer>(
+    render: &R,
+    modo: crate::tela::ModoTela,
+    viva: (f64, f64),
+    x: i32,
+    y: i32,
+) -> (f32, f32) {
+    use crate::tela::ModoTela;
+    match modo {
+        ModoTela::Caber | ModoTela::Inteiro | ModoTela::Expandir => (x as f32, y as f32),
+        ModoTela::Esticar | ModoTela::Preencher => {
+            let (jw, jh) = render.tamanho_janela();
+            ponto_logico(
+                render,
+                modo,
+                viva,
+                x as f32 / jw.max(1) as f32,
+                y as f32 / jh.max(1) as f32,
+            )
+        }
+    }
 }
 
 /// Lê o pacote da pasta (PC) ou de dentro do APK (Android). Usado na carga e ao reiniciar a partida.
@@ -413,6 +438,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     };
     if let Some(m) = &mut menu {
         m.abrir_inicio();
+        // Celular: com menu de pausa, o botão Voltar do aparelho vira a tecla `AcBack` (abre a pausa ou volta no menu)
+        // em vez de fechar o app.
+        if cfg!(target_os = "android") && m.tem_pausa() {
+            sdl2::hint::set("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+        }
     }
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
@@ -461,7 +491,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::Quit { .. } => break 'principal,
                 // Esc: com menus, volta (ou fecha) o menu aberto ou abre a pausa; sem eles, sai do jogo.
                 Event::KeyDown {
-                    keycode: Some(Keycode::Escape),
+                    keycode: Some(Keycode::Escape | Keycode::AcBack),
+                    repeat: false,
                     ..
                 } => match &mut menu {
                     Some(m) if m.aberto() => efeitos.push(m.tecla(TeclaMenu::Voltar)),
@@ -472,14 +503,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     _ => break 'principal,
                 },
                 // Menu aberto: o teclado navega o menu e não chega ao jogo.
+                // (Segurar a tecla repete só as setas: Enter, Espaço e P repetidos acionariam o botão seguinte.)
                 Event::KeyDown {
-                    keycode: Some(k), ..
+                    keycode: Some(k),
+                    repeat,
+                    ..
                 } if menu_aberto(&menu) => {
                     let tecla = match k {
                         Keycode::Up | Keycode::W => TeclaMenu::Cima,
                         Keycode::Down | Keycode::S => TeclaMenu::Baixo,
-                        Keycode::Return | Keycode::KpEnter | Keycode::Space => TeclaMenu::Confirmar,
-                        Keycode::P => TeclaMenu::Voltar,
+                        Keycode::Return | Keycode::KpEnter | Keycode::Space if !repeat => {
+                            TeclaMenu::Confirmar
+                        }
+                        Keycode::P if !repeat => TeclaMenu::Voltar,
                         _ => continue,
                     };
                     if let Some(m) = &mut menu {
@@ -489,14 +525,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::MouseMotion { x, y, which, .. }
                     if which != MOUSE_DO_TOQUE && menu_aberto(&menu) =>
                 {
-                    let (jw, jh) = render.tamanho_janela();
-                    let p = ponto_logico(
-                        &render,
-                        cfg_tela.modo,
-                        tela_viva,
-                        x as f32 / jw.max(1) as f32,
-                        y as f32 / jh.max(1) as f32,
-                    );
+                    let p = mouse_logico(&render, cfg_tela.modo, tela_viva, x, y);
                     if let Some(m) = &mut menu {
                         m.apontar(p, (tela_viva.0 as f32, tela_viva.1 as f32));
                     }
@@ -508,14 +537,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     which,
                     ..
                 } if which != MOUSE_DO_TOQUE && menu_aberto(&menu) => {
-                    let (jw, jh) = render.tamanho_janela();
-                    let p = ponto_logico(
-                        &render,
-                        cfg_tela.modo,
-                        tela_viva,
-                        x as f32 / jw.max(1) as f32,
-                        y as f32 / jh.max(1) as f32,
-                    );
+                    let p = mouse_logico(&render, cfg_tela.modo, tela_viva, x, y);
                     if let Some(m) = &mut menu {
                         m.apertar(p, (tela_viva.0 as f32, tela_viva.1 as f32));
                     }
@@ -527,14 +549,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     which,
                     ..
                 } if which != MOUSE_DO_TOQUE && menu_aberto(&menu) => {
-                    let (jw, jh) = render.tamanho_janela();
-                    let p = ponto_logico(
-                        &render,
-                        cfg_tela.modo,
-                        tela_viva,
-                        x as f32 / jw.max(1) as f32,
-                        y as f32 / jh.max(1) as f32,
-                    );
+                    let p = mouse_logico(&render, cfg_tela.modo, tela_viva, x, y);
                     if let Some(m) = &mut menu {
                         efeitos.push(m.soltar(p, (tela_viva.0 as f32, tela_viva.1 as f32)));
                     }
