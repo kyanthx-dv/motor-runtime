@@ -7,6 +7,7 @@ use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
 use crate::menu::{self, Controlador, Efeito, TeclaMenu, Valores};
 use crate::pacote;
+use crate::progresso::{self, Save};
 use crate::regras;
 use crate::relogio::Relogio;
 use crate::render::{
@@ -85,6 +86,8 @@ pub struct Opcoes {
     pub captura: Option<String>,
     /// Teste sem mão humana: teclas injetadas no horário (segundos desde a abertura; nome do SDL, ex. "Escape").
     pub teclas: Vec<(f64, String)>,
+    /// Pasta do save (testes). Sem isto vale a pasta de dados do usuário do sistema.
+    pub pasta_save: Option<String>,
 }
 
 impl Opcoes {
@@ -98,6 +101,7 @@ impl Opcoes {
             caixa_de_erro: false,
             captura: None,
             teclas: Vec::new(),
+            pasta_save: None,
         }
     }
 }
@@ -134,9 +138,9 @@ fn criar_cena(n: u32) -> Result<Cena, String> {
 
 /// Lê o texto do `cena.json`. Android: de dentro do APK (SDL lê os assets); computador: da pasta indicada.
 #[cfg(target_os = "android")]
-fn ler_cena(origem: &str) -> Result<String, String> {
+fn ler_cena(origem: &str, cena: Option<&str>) -> Result<String, String> {
     use std::io::Read;
-    let caminho = format!("{origem}/{}", pacote::ARQUIVO_CENA);
+    let caminho = format!("{origem}/{}", pacote::caminho_da_cena(cena)?);
     let mut f = sdl2::rwops::RWops::from_file(&caminho, "rb")
         .map_err(|e| format!("não foi possível abrir {caminho} dentro do APK: {e}"))?;
     let mut t = String::new();
@@ -231,17 +235,85 @@ fn mouse_logico<R: Renderer>(
     }
 }
 
-/// Lê o pacote da pasta (PC) ou de dentro do APK (Android). Usado na carga e ao reiniciar a partida.
-fn carregar_pacote(origem: &str) -> Result<pacote::Pacote, String> {
+/// Cria os sprites (texturas) de uma cena, na ordem das entidades com Transform.
+fn preparar_sprites(
+    render: &mut RendererSdl,
+    sprites: &[Option<pacote::SpriteVisual>],
+    assets: &pacote::AssetCache,
+) -> Result<Vec<Option<SpritePronto>>, String> {
+    sprites
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let Some(s) = s else { return Ok(None) };
+            let (info, bytes) = assets.obter(&s.arquivo).ok_or_else(|| {
+                format!(
+                    "cena.json: entidade na posição {i}: asset ausente {}",
+                    s.arquivo
+                )
+            })?;
+            let handle = render
+                .carregar_sprite(bytes)
+                .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?;
+            let folha = match s.quadro {
+                Some((qw, qh)) => Some(
+                    Folha::nova(info.largura, info.altura, qw, qh)
+                        .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?,
+                ),
+                None => None,
+            };
+            let (largura, altura) = match folha {
+                Some(f) => (f.quadro_w as f32, f.quadro_h as f32),
+                None => (info.largura as f32, info.altura as f32),
+            };
+            Ok(Some(SpritePronto {
+                handle,
+                largura,
+                altura,
+                folha,
+                origem_x: s.origem_x,
+                origem_y: s.origem_y,
+                escala: s.escala,
+                rotacao: s.rotacao,
+                flip_x: s.flip_x,
+                flip_y: s.flip_y,
+            }))
+        })
+        .collect()
+}
+
+/// Lê o pacote da pasta (PC) ou de dentro do APK (Android): a cena principal (`None`) ou `cenas/<nome>.json`.
+/// Usado na carga, ao reiniciar a partida e ao trocar de cena.
+fn carregar_pacote(origem: &str, cena: Option<&str>) -> Result<pacote::Pacote, String> {
     #[cfg(target_os = "android")]
     {
-        let texto = ler_cena(origem)?;
+        let texto = ler_cena(origem, cena)?;
         pacote::carregar_texto_com_assets(&texto, |rel| ler_asset(origem, rel))
     }
     #[cfg(not(target_os = "android"))]
     {
-        crate::empacotar::carregar_origem(origem)
+        crate::empacotar::carregar_origem_cena(origem, cena)
     }
+}
+
+/// Para onde a próxima recarga leva.
+enum Destino {
+    /// Outra cena (`None` = a principal), levando as variáveis persistidas.
+    Cena(Option<String>),
+    /// Volta ao progresso salvo.
+    Salvo,
+    /// Apaga o save e volta à cena principal.
+    Novo,
+}
+
+/// Pasta do save: a pedida em `--pasta-save` ou a pasta de dados do usuário (SDL).
+fn pasta_do_save(op: &Opcoes, id: &str) -> Option<std::path::PathBuf> {
+    if let Some(p) = &op.pasta_save {
+        return Some(std::path::PathBuf::from(p));
+    }
+    sdl2::filesystem::pref_path("motor", id)
+        .ok()
+        .map(std::path::PathBuf::from)
 }
 
 /// Roda o player. Qualquer erro vira mensagem legível: no console (stderr) e, no Android, numa caixa de mensagem.
@@ -284,7 +356,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
     let (mut cena, mut visuais, sprites, assets, sons, fontes, fontes_script) = match &op.pacote {
         Some(origem) => {
-            let pk = carregar_pacote(origem)?;
+            let pk = carregar_pacote(origem, None)?;
             println!(
                 "player: pacote \"{origem}\": {} entidades, {} desenháveis",
                 pk.cena.len(),
@@ -320,46 +392,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             render.definir_tamanho_janela(w, h)?;
         }
     }
-    let mut sprites_prontos: Vec<Option<SpritePronto>> = sprites
-        .iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let Some(s) = s else { return Ok(None) };
-            let (info, bytes) = assets.obter(&s.arquivo).ok_or_else(|| {
-                format!(
-                    "cena.json: entidade na posição {i}: asset ausente {}",
-                    s.arquivo
-                )
-            })?;
-            let handle = render
-                .carregar_sprite(bytes)
-                .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?;
-            let folha = match s.quadro {
-                Some((qw, qh)) => Some(
-                    Folha::nova(info.largura, info.altura, qw, qh)
-                        .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?,
-                ),
-                None => None,
-            };
-            let (largura, altura) = match folha {
-                Some(f) => (f.quadro_w as f32, f.quadro_h as f32),
-                None => (info.largura as f32, info.altura as f32),
-            };
-            Ok(Some(SpritePronto {
-                handle,
-                largura,
-                altura,
-                folha,
-                origem_x: s.origem_x,
-                origem_y: s.origem_y,
-                escala: s.escala,
-                rotacao: s.rotacao,
-                flip_x: s.flip_x,
-                flip_y: s.flip_y,
-            }))
-        })
-        .collect::<Result<_, String>>()?;
-    let fontes: HashMap<String, Arc<crate::texto_ttf::Fonte>> = fontes.into_iter().collect();
+    let mut sprites_prontos = preparar_sprites(&mut render, &sprites, &assets)?;
+    let mut fontes: HashMap<String, Arc<crate::texto_ttf::Fonte>> = fontes.into_iter().collect();
     let mut cache_glifos = crate::texto_ttf::CacheGlifos::default();
     // Áudio: se não houver dispositivo (CI, aparelho sem som) o jogo segue mudo, sem erro.
     let sons: HashMap<String, Arc<Som>> = sons.into_iter().collect();
@@ -400,25 +434,63 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut toque_usado = false;
     let mut erros_vistos: std::collections::HashSet<String> = std::collections::HashSet::new();
     // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
-    let hud_elementos = if modo_pacote {
+    let mut hud_elementos = if modo_pacote {
         hud_jogo::ler(&cena.estado)?
     } else {
         Vec::new()
     };
     // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
     // (uma entrada por entidade com Transform, na ordem da cena) para sobreviver às entidades destruídas.
-    let regras_jogo = if modo_pacote {
+    let mut regras_jogo = if modo_pacote {
         regras::ler(&cena.estado)?
     } else {
         Vec::new()
     };
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
-    let sprites_iniciais = sprites_prontos.clone();
-    let visuais_iniciais = visuais.clone();
+    // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
+    // As outras cenas são lidas e conferidas já aqui, para o erro aparecer na abertura e não no meio da partida.
+    let cenas_extra = if modo_pacote {
+        progresso::ler_cenas(&cena.estado)?
+    } else {
+        Vec::new()
+    };
+    let persistir = progresso::ler_persistir(&cena.estado)?;
+    let id_jogo = progresso::ler_id(&cena.estado)?;
+    let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
+    if let Some(origem) = &op.pacote {
+        let mut destinos = regras::destinos(&regras_jogo);
+        for n in &cenas_extra {
+            let pk = carregar_pacote(origem, Some(n)).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            progresso::conferir_extra(&pk.cena.estado, n)?;
+            let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            for d in regras::destinos(&r) {
+                if !destinos.contains(&d) {
+                    destinos.push(d);
+                }
+            }
+        }
+        for d in destinos {
+            if d != "principal" && !cenas_extra.contains(&d) {
+                return Err(format!(
+                    "regra ir_para: a cena \"{d}\" não está em estado.cenas"
+                ));
+            }
+        }
+    }
+    // Cada cena já preparada (visuais e texturas) fica guardada: reiniciar e voltar a uma cena não recria texturas.
+    let mut preparadas: HashMap<String, (Vec<pacote::Visual>, Vec<Option<SpritePronto>>)> =
+        HashMap::new();
+    preparadas.insert(String::new(), (visuais.clone(), sprites_prontos.clone()));
+    let mut cena_atual: Option<String> = None;
+    let mut destino: Option<Destino> = None;
+    // Valores das variáveis persistidas na entrada da cena atual (reiniciar a cena volta a eles).
+    let mut ao_entrar = progresso::capturar(&cena, &persistir);
     // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
     let mut fim = false;
     let mut reiniciar = false;
+    let mut reiniciar_mesma = false;
     let mut ids_visuais: Vec<u64> = cena.posicoes().map(|(id, _, _)| id).collect();
     let mut entrada = Entrada::default();
     entrada.configurar(crate::input::ler_controles(&cena.estado)?);
@@ -699,6 +771,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Efeito::Nada => {}
                 Efeito::Sair => break 'principal,
                 Efeito::Reiniciar => reiniciar = true,
+                Efeito::NovoJogo => destino = Some(Destino::Novo),
+                Efeito::Carregar => destino = Some(Destino::Salvo),
                 Efeito::TelaCheia if !cfg!(target_os = "android") => {
                     tela_cheia = !tela_cheia;
                     render.tela_cheia(tela_cheia)?;
@@ -713,15 +787,56 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
 
-        if reiniciar {
-            reiniciar = false;
+        if reiniciar && destino.is_none() {
+            destino = Some(Destino::Cena(cena_atual.clone()));
+            // Reiniciar a mesma cena volta às variáveis de quando ela começou.
+            reiniciar_mesma = true;
+        }
+        reiniciar = false;
+        if let Some(dest) = destino.take() {
             if let Some(origem) = &op.pacote {
-                let pk = carregar_pacote(origem)?;
+                let (alvo, vars) = match dest {
+                    Destino::Cena(n) if reiniciar_mesma => (n, ao_entrar.clone()),
+                    Destino::Cena(n) => (n, progresso::capturar(&cena, &persistir)),
+                    Destino::Salvo => {
+                        let salvo = match (&dir_save, &id_jogo) {
+                            (Some(d), Some(id)) => progresso::ler_save(d, id, &cenas_extra),
+                            _ => None,
+                        };
+                        match salvo {
+                            Some(sv) => ((!sv.cena.is_empty()).then_some(sv.cena), sv.vars),
+                            None => (None, serde_json::Map::new()),
+                        }
+                    }
+                    Destino::Novo => {
+                        if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
+                            progresso::apagar(d, id);
+                        }
+                        (None, serde_json::Map::new())
+                    }
+                };
+                reiniciar_mesma = false;
+                let alvo = alvo.filter(|n| n != "principal");
+                let pk = carregar_pacote(origem, alvo.as_deref())?;
+                let chave = alvo.clone().unwrap_or_default();
+                if !preparadas.contains_key(&chave) {
+                    let sp = preparar_sprites(&mut render, &pk.sprites, &pk.assets)?;
+                    preparadas.insert(chave.clone(), (pk.visuais.clone(), sp));
+                }
+                let (vis, spr) = &preparadas[&chave];
+                for (arq, f) in &pk.fontes {
+                    fontes.insert(arq.clone(), f.clone());
+                }
                 cena = pk.cena;
+                progresso::aplicar(&mut cena, &persistir, &vars);
+                ao_entrar = progresso::capturar(&cena, &persistir);
+                cena_atual = alvo;
+                hud_elementos = hud_jogo::ler(&cena.estado)?;
+                regras_jogo = regras::ler(&cena.estado)?;
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
-                visuais = visuais_iniciais.clone();
+                visuais = vis.clone();
                 ids_visuais = cena.posicoes().map(|(id, _, _)| id).collect();
-                sprites_prontos = sprites_iniciais.clone();
+                sprites_prontos = spr.clone();
                 etiquetas = regras::Etiquetas::de_cena(&cena);
                 entrada.soltar_tudo();
                 if let Some(d) = &mut audio {
@@ -774,6 +889,31 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if saida.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                if saida.salvar || saida.ir_para.is_some() {
+                    if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
+                        // `ir_para` grava a cena de destino (voltar ao jogo recomeça nela); `salvar`, a atual.
+                        let onde = match &saida.ir_para {
+                            Some(n) if n != "principal" => n.clone(),
+                            Some(_) => String::new(),
+                            None => cena_atual.clone().unwrap_or_default(),
+                        };
+                        let sv = Save {
+                            cena: onde,
+                            vars: progresso::capturar(&cena, &persistir),
+                        };
+                        if let Err(e) = progresso::gravar(d, id, &sv) {
+                            eprintln!("player: não foi possível salvar: {e}");
+                        }
+                    }
+                }
+                if let Some(n) = &saida.ir_para {
+                    let n = if n == "principal" {
+                        None
+                    } else {
+                        Some(n.clone())
+                    };
+                    destino = Some(Destino::Cena(n));
                 }
                 if !saida.destruidos.is_empty() {
                     cena.flush();

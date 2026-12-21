@@ -14,11 +14,16 @@ struct Jogo {
     emitidos: Vec<String>,
     erros: Vec<String>,
     parou: bool,
+    ir_para: Option<String>,
 }
 
 impl Jogo {
     fn novo() -> Jogo {
-        let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+        Jogo::da_cena(None)
+    }
+
+    fn da_cena(nome: Option<&str>) -> Jogo {
+        let pk = pacote::carregar_pasta_cena(Path::new(PASTA), nome).expect("pacote");
         let regras = regras::ler(&pk.cena.estado).expect("regras");
         let scripts = Scripts::novo(&pk.scripts, &pk.cena).expect("scripts");
         Jogo {
@@ -28,6 +33,7 @@ impl Jogo {
             emitidos: Vec::new(),
             erros: Vec::new(),
             parou: false,
+            ir_para: None,
         }
     }
 
@@ -39,6 +45,9 @@ impl Jogo {
         let s = regras::aplicar(&self.regras, &mut self.cena, &et, &evs).expect("regras");
         self.emitidos.extend(s.emitidos);
         self.parou |= s.parar;
+        if s.ir_para.is_some() {
+            self.ir_para = s.ir_para.clone();
+        }
         if !s.destruidos.is_empty() {
             self.cena.flush();
         }
@@ -178,8 +187,9 @@ fn dez_moedas_vencem_o_jogo() {
             j.passo(false);
         }
     }
-    assert!(j.parou);
-    assert_eq!(j.cena.var_ler("venceu").unwrap(), json!(true));
+    // A fase 1 não termina o jogo: manda para a fase 2.
+    assert!(!j.parou);
+    assert_eq!(j.ir_para.as_deref(), Some("fase2"));
     assert!(j.erros.is_empty(), "{:?}", j.erros);
 }
 
@@ -227,8 +237,8 @@ fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
             .map(|t| t.botoes.len())
             .unwrap()
     };
-    assert_eq!(botoes(&menus, "principal"), 3);
-    assert_eq!(botoes(&celular, "principal"), 2);
+    assert_eq!(botoes(&menus, "principal"), 5);
+    assert_eq!(botoes(&celular, "principal"), 4);
     assert_eq!(botoes(&celular, "pausa"), 3);
     // Com a fonte TTF de verdade, o desenho centra o texto de cada botão (x do texto + metade da largura = centro).
     let mut c = menu::Controlador::novo(menus);
@@ -241,9 +251,77 @@ fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
         },
         &fontes,
     );
-    assert_eq!(d.ttf.len(), 4, "título e 3 botões");
+    assert_eq!(d.ttf.len(), 6, "título e 5 botões");
     assert!(d
         .ttf
         .iter()
         .all(|t| t.fonte == "fontes/LiberationSans-Bold.ttf"));
+}
+
+/// As duas fases: a fase 2 é válida, só traz o que uma cena extra pode trazer, e a vitória da fase 1 leva a ela.
+#[test]
+fn as_duas_fases_se_encaixam() {
+    use player_nativo::progresso;
+    let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("fase 1");
+    let cenas = progresso::ler_cenas(&pk.cena.estado).unwrap();
+    assert_eq!(cenas, vec!["fase2"]);
+    let persistir = progresso::ler_persistir(&pk.cena.estado).unwrap();
+    assert_eq!(persistir, vec!["pontos", "vidas"]);
+    assert!(progresso::ler_id(&pk.cena.estado).unwrap().is_some());
+    let r1 = regras::ler(&pk.cena.estado).unwrap();
+    assert_eq!(regras::destinos(&r1), vec!["fase2"]);
+
+    let f2 = pacote::carregar_pasta_cena(Path::new(PASTA), Some("fase2")).expect("fase 2");
+    progresso::conferir_extra(&f2.cena.estado, "fase2").unwrap();
+    assert!(regras::destinos(&regras::ler(&f2.cena.estado).unwrap()).is_empty());
+    assert!(f2.cena.ids().len() > 10);
+
+    // As variáveis persistidas passam: 10 moedas e 2 vidas na fase 1 viram o começo da fase 2.
+    let mut f1 = pk.cena;
+    f1.var_definir("pontos", &json!(10)).unwrap();
+    f1.var_definir("vidas", &json!(2)).unwrap();
+    let mut nova = f2.cena;
+    progresso::aplicar(&mut nova, &persistir, &progresso::capturar(&f1, &persistir));
+    assert_eq!(nova.estado["vars"]["pontos"].as_f64(), Some(10.0));
+    assert_eq!(nova.estado["vars"]["vidas"].as_f64(), Some(2.0));
+    assert_eq!(nova.estado["vars"]["fase"].as_f64(), Some(2.0));
+    assert!(pacote::carregar_pasta_cena(Path::new(PASTA), Some("../x")).is_err());
+    assert!(pacote::carregar_pasta_cena(Path::new(PASTA), Some("nao-existe")).is_err());
+}
+
+/// Fase 2: com as 10 moedas da fase 1 já na conta, mais 8 moedas vencem o jogo.
+#[test]
+fn oito_moedas_da_fase_2_vencem_o_jogo() {
+    let mut j = Jogo::da_cena(Some("fase2"));
+    j.cena
+        .var_definir("pontos", &json!(10))
+        .expect("pontos persistidos");
+    let et = regras::Etiquetas::de_cena(&j.cena);
+    let moedas: Vec<u64> = j
+        .cena
+        .ids()
+        .into_iter()
+        .filter(|&id| et.tem(id, "moeda"))
+        .collect();
+    assert_eq!(moedas.len(), 10);
+    let jogador = j.cena.find("jogador").unwrap().id;
+    let mut pegas = 0;
+    for m in moedas {
+        if j.parou {
+            break;
+        }
+        pegas += 1;
+        let x = j.cena.numero(m, "Transform", "x").unwrap();
+        let y = j.cena.numero(m, "Transform", "y").unwrap();
+        j.cena.definir_numero(jogador, "Transform", "x", x);
+        j.cena.definir_numero(jogador, "Transform", "y", y);
+        for _ in 0..3 {
+            j.passo(false);
+        }
+    }
+    assert!(j.parou);
+    assert_eq!(pegas, 8, "vence na oitava moeda");
+    assert!(j.ir_para.is_none());
+    assert_eq!(j.cena.var_ler("venceu").unwrap(), json!(true));
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
 }

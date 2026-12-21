@@ -66,6 +66,7 @@ pub fn coletar(pasta: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
     arquivos.insert("cena.json".to_string(), bytes);
     let mut total: u64 = 0;
     coletar_dir(&pasta.join("assets"), "assets", &mut arquivos, &mut total)?;
+    coletar_dir(&pasta.join("cenas"), "cenas", &mut arquivos, &mut total)?;
     Ok(arquivos)
 }
 
@@ -192,11 +193,17 @@ pub fn desempacotar(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, String> {
 
 /// Monta o `Pacote` do jogo a partir dos bytes de um `.motor`.
 pub fn carregar_bytes(bytes: &[u8]) -> Result<Pacote, String> {
+    carregar_bytes_cena(bytes, None)
+}
+
+/// Como `carregar_bytes`, de uma cena extra (`cenas/<nome>.json`) quando `cena` é dada.
+pub fn carregar_bytes_cena(bytes: &[u8], cena: Option<&str>) -> Result<Pacote, String> {
     let arquivos = desempacotar(bytes)?;
+    let nome = pacote::caminho_da_cena(cena)?;
     let cena = arquivos
-        .get("cena.json")
-        .ok_or_else(|| "o pacote não tem cena.json".to_string())?;
-    let texto = String::from_utf8(cena.clone()).map_err(|_| "cena.json não é UTF-8".to_string())?;
+        .get(&nome)
+        .ok_or_else(|| format!("o pacote não tem {nome}"))?;
+    let texto = String::from_utf8(cena.clone()).map_err(|_| format!("{nome} não é UTF-8"))?;
     pacote::carregar_texto_com_assets(&texto, |rel| {
         arquivos
             .get(&format!("assets/{rel}"))
@@ -261,19 +268,24 @@ pub fn tem_jogo_embutido() -> bool {
 
 /// Lê o pacote de `origem`: `@exe`, um arquivo `.motor` ou uma pasta com `cena.json`.
 pub fn carregar_origem(origem: &str) -> Result<Pacote, String> {
+    carregar_origem_cena(origem, None)
+}
+
+/// Como `carregar_origem`, de uma cena extra quando `cena` é dada.
+pub fn carregar_origem_cena(origem: &str, cena: Option<&str>) -> Result<Pacote, String> {
     if origem == ORIGEM_EXE {
         let exe = std::env::current_exe().map_err(|e| format!("executável: {e}"))?;
         let bytes = pacote_do_exe(&exe)
             .ok_or_else(|| "este executável não tem um jogo anexado".to_string())?;
-        return carregar_bytes(&bytes);
+        return carregar_bytes_cena(&bytes, cena);
     }
     let p = Path::new(origem);
     if p.is_file() {
         let bytes =
             std::fs::read(p).map_err(|e| format!("não foi possível ler {}: {e}", p.display()))?;
-        return carregar_bytes(&bytes);
+        return carregar_bytes_cena(&bytes, cena);
     }
-    pacote::carregar_pasta(p)
+    pacote::carregar_pasta_cena(p, cena)
 }
 
 /// Cria `saida` = este executável + o jogo da `pasta` (jogo num arquivo só).
@@ -372,6 +384,19 @@ mod testes {
         assert_eq!(do_pacote.fontes.len(), da_pasta.fontes.len());
         assert_eq!(do_pacote.scripts, da_pasta.scripts);
         assert_eq!(do_pacote.sprites, da_pasta.sprites);
+    }
+
+    #[test]
+    fn pacote_leva_as_cenas_extras() {
+        let pasta = Path::new(env!("CARGO_MANIFEST_DIR")).join("jogos/pulo-das-moedas");
+        let bytes = empacotar_pasta(&pasta).unwrap();
+        let arquivos = desempacotar(&bytes).unwrap();
+        assert!(arquivos.contains_key("cenas/fase2.json"));
+        let do_pacote = carregar_bytes_cena(&bytes, Some("fase2")).expect("fase 2 do pacote");
+        let da_pasta = pacote::carregar_pasta_cena(&pasta, Some("fase2")).expect("fase 2 da pasta");
+        assert_eq!(do_pacote.cena.len(), da_pasta.cena.len());
+        assert!(carregar_bytes_cena(&bytes, Some("nao-existe")).is_err());
+        assert!(carregar_bytes_cena(&bytes, Some("../cena")).is_err());
     }
 
     #[test]

@@ -12,7 +12,8 @@
 //!   "telas": { "principal": { "titulo":"Meu jogo", "botoes":[ {"texto":"Jogar","acao":"jogar"} ] } }
 //! }
 //! ```
-//! Ações: `jogar` (ou `continuar`), `reiniciar`, `sair`, `voltar`, `tela_cheia`, `resolucao`, `menu:<tela>`.
+//! Ações: `jogar` (ou `continuar`), `reiniciar` (recomeça a cena atual), `novo_jogo` (apaga o save e volta à primeira
+//! cena), `carregar` (volta ao progresso salvo; sem save, começa um jogo novo), `sair`, `voltar`, `tela_cheia`, `resolucao`, `menu:<tela>`.
 //! `{valor}` no texto de `tela_cheia` e `resolucao` vira o estado atual. `tela_cheia` e `resolucao` somem no celular.
 use crate::fonte;
 use crate::hud_jogo::TextoPronto;
@@ -35,6 +36,8 @@ const LARGURA_BASE: f32 = 800.0;
 pub enum Acao {
     Jogar,
     Reiniciar,
+    NovoJogo,
+    Carregar,
     Sair,
     Voltar,
     TelaCheia,
@@ -325,6 +328,8 @@ pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> 
             let acao = match acao_txt {
                 "jogar" | "continuar" => Acao::Jogar,
                 "reiniciar" => Acao::Reiniciar,
+                "novo_jogo" => Acao::NovoJogo,
+                "carregar" => Acao::Carregar,
                 "sair" => Acao::Sair,
                 "voltar" => Acao::Voltar,
                 "tela_cheia" => Acao::TelaCheia,
@@ -416,7 +421,9 @@ fn alcanca_saida(telas: &[Tela], inicio: usize) -> bool {
         }
         for b in &telas[i].botoes {
             match b.acao {
-                Acao::Jogar | Acao::Reiniciar | Acao::Sair => return true,
+                Acao::Jogar | Acao::Reiniciar | Acao::NovoJogo | Acao::Carregar | Acao::Sair => {
+                    return true
+                }
                 Acao::Abrir(j) => fila.push(j),
                 _ => {}
             }
@@ -586,6 +593,8 @@ pub enum TeclaMenu {
 pub enum Efeito {
     Nada,
     Reiniciar,
+    NovoJogo,
+    Carregar,
     Sair,
     TelaCheia,
     Resolucao,
@@ -771,6 +780,14 @@ impl Controlador {
             Acao::Reiniciar => {
                 self.fechar();
                 Efeito::Reiniciar
+            }
+            Acao::NovoJogo => {
+                self.fechar();
+                Efeito::NovoJogo
+            }
+            Acao::Carregar => {
+                self.fechar();
+                Efeito::Carregar
             }
             Acao::Sair => Efeito::Sair,
             Acao::Voltar => self.voltar(),
@@ -1411,6 +1428,22 @@ mod testes {
             .conferir(&sem_fontes())
             .unwrap_err();
         assert!(e.contains("Falta.ttf"), "{e}");
+    }
+
+    #[test]
+    fn novo_jogo_e_carregar_devolvem_o_efeito_e_fecham_o_menu() {
+        let mut v = exemplo();
+        v["menus"]["telas"]["principal"]["botoes"] = json!([
+            {"texto": "Continuar", "acao": "carregar"},
+            {"texto": "Novo jogo", "acao": "novo_jogo"}]);
+        let mut c = Controlador::novo(ler(&v, 450.0).unwrap().unwrap());
+        c.abrir_inicio();
+        assert_eq!(c.tecla(TeclaMenu::Confirmar), Efeito::Carregar);
+        assert!(!c.aberto());
+        c.abrir_inicio();
+        c.tecla(TeclaMenu::Baixo);
+        assert_eq!(c.tecla(TeclaMenu::Confirmar), Efeito::NovoJogo);
+        assert!(!c.aberto());
     }
 
     #[test]
