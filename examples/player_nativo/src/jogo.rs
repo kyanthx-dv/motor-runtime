@@ -552,6 +552,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    // Componentes (`estado.componentes`): definições e a fila de comandos chamados (valem no começo do passo seguinte).
+    let mut defs_comp = crate::componentes::ler(&cena.estado)?;
+    let mut fila_comp: Vec<crate::componentes::Chamada> = Vec::new();
     let mut imagens_ui: ImagensUi = HashMap::new();
     carregar_imagens_ui(&mut render, &interface, &assets, &mut imagens_ui)?;
     // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
@@ -1132,6 +1135,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
+                defs_comp = crate::componentes::ler(&cena.estado)?;
+                fila_comp.clear();
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
                 visuais = vis.clone();
                 ids_visuais = cena.posicoes().map(|(id, _, _)| id).collect();
@@ -1243,8 +1248,29 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     serde_json::json!({"nome": id, "tipo": tipo}),
                 ));
             }
+            if !fila_comp.is_empty() {
+                let r = crate::componentes::executar(
+                    &defs_comp,
+                    &mut cena,
+                    std::mem::take(&mut fila_comp),
+                );
+                for erro in &r.erros {
+                    if erros_vistos.len() < 64 && erros_vistos.insert(erro.clone()) {
+                        eprintln!("player: {erro}");
+                    }
+                }
+                if let Some(d) = &mut audio {
+                    for n in &r.emitidos {
+                        if let Some(som) = sons.get(n) {
+                            d.lock().0.tocar(som.clone());
+                        }
+                    }
+                }
+                evs.extend(r.eventos);
+            }
             if !regras_jogo.is_empty() {
                 let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
+                fila_comp.extend(saida.chamadas.iter().cloned());
                 if let Some(d) = &mut audio {
                     for n in &saida.emitidos {
                         if let Some(som) = sons.get(n) {
@@ -1312,6 +1338,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Scripts (Rhai) das entidades: depois da física e das regras do passo.
             if !scripts.vazio() {
                 let s = scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao());
+                fila_comp.extend(s.chamadas.iter().cloned());
                 for erro in &s.erros {
                     // Cada mensagem aparece uma vez (um erro que se repete a 60 Hz não pode inundar o console).
                     if erros_vistos.len() < 64 && erros_vistos.insert(erro.clone()) {

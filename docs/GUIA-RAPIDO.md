@@ -471,3 +471,42 @@ Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `ass
 - `{"tipo":"imagem","arquivo":"ui/icone.png","w":64,"h":64}` é o atalho para uma imagem solta.
 - Vale em `estilo`, `hover` e `pressionado`; `opacidade` funciona; a sombra continua atrás.
 - A mesma imagem em várias cenas é carregada uma vez.
+
+## Componentes (atributos, comandos e gatilhos)
+
+Um componente é um pacote que você define uma vez em `estado.componentes` e usa em vários objetos.
+
+```json
+"estado": {
+  "componentes": {
+    "vida": {
+      "atributos": {"max": 100, "atual": 100, "invencivel": false},
+      "limites": {"atual": [0, "max"]},
+      "gatilhos": ["morreu"],
+      "comandos": {
+        "dano": {"parametros": ["valor"],
+                 "se": [{"atributo": "invencivel", "op": "==", "valor": false}],
+                 "fazer": [{"somar": {"atributo": "atual", "valor": "-$valor"}},
+                           {"emitir": "ai"},
+                           {"se": [{"atributo": "atual", "op": "<=", "valor": 0}], "gatilho": "morreu"}]},
+        "curar": {"parametros": ["valor"], "fazer": [{"somar": {"atributo": "atual", "valor": "$valor"}}]}
+      }
+    }
+  },
+  "regras": [
+    {"quando": {"evento": "gatilho", "a": {"etiqueta": "tiro"}, "b": {"etiqueta": "inimigo"}},
+     "fazer": [{"chamar": {"alvo": "b", "comando": "vida.dano", "args": {"valor": 25}}}, {"destruir": {"alvo": "a"}}]},
+    {"quando": {"evento": "componente", "nome": "vida.morreu", "a": {"etiqueta": "inimigo"}},
+     "fazer": [{"destruir": {"alvo": "a"}}, {"somar": {"variavel": "pontos", "valor": 10}}]}
+  ]
+}
+```
+
+- No objeto, escreva o nome do componente com só o que muda: `"vida": {"atual": 50}`. O resto vem dos padrões. Atributo é número, booleano ou texto (o tipo não muda).
+- **Chamar um comando:** na regra, `{"chamar": {"alvo": "a" | "b" | {"nome": "objeto"}, "comando": "vida.dano", "args": {...}}}`; no script, `e.chamar("eu" | "#etiqueta" | "nome", "vida.dano", #{valor: 10})`. Vale em qualquer cena e de qualquer objeto.
+- **Quando vale:** a chamada entra numa fila e roda no começo do próximo passo, na ordem em que chegou. Não devolve valor.
+- **Ler:** no script, `e.atributo("vida", "atual")` (do próprio objeto, valor do começo da chamada).
+- **Gatilhos:** a ação `gatilho` gera o evento `componente`, que as regras recebem (`a` = o objeto).
+- Erros (comando que não existe, parâmetro faltando, tipo errado) nunca derrubam o jogo: a chamada é ignorada e o erro aparece uma vez no console. Erros de definição aparecem na carga, com o caminho exato.
+- Limites: 32 componentes, 16 atributos e 16 comandos cada, 256 chamadas por passo.
+- Cada arquivo de cena (`cena.json`, `cenas/*.json`) declara os componentes que usa.

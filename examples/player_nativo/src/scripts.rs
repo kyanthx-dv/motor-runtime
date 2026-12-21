@@ -71,6 +71,12 @@ enum Cmd {
     Emitir(String),
     Destruir,
     Parar,
+    /// `chamar(alvo, "componente.comando", args)`: alvo é "eu", "#etiqueta" ou o nome do objeto.
+    Chamar {
+        alvo: String,
+        comando: String,
+        args: serde_json::Map<String, Value>,
+    },
     Clonar {
         modelo: String,
         x: f64,
@@ -94,6 +100,8 @@ struct Dados {
     tempo: f64,
     vars: serde_json::Map<String, Value>,
     mem: HashMap<String, Value>,
+    /// Atributos dos componentes (`estado.componentes`) do próprio objeto, no começo da chamada.
+    comps: serde_json::Map<String, Value>,
     cmds: Vec<Cmd>,
 }
 
@@ -197,6 +205,42 @@ fn criar_engine() -> Engine {
             e.0.borrow_mut().cmds.push(Cmd::Somar(nome.to_string(), n));
         }
     });
+    e.register_fn(
+        "atributo",
+        |e: &mut Ent, comp: ImmutableString, attr: ImmutableString| -> Dynamic {
+            json_para_dyn(
+                e.0.borrow()
+                    .comps
+                    .get(comp.as_str())
+                    .and_then(|c| c.get(attr.as_str())),
+            )
+        },
+    );
+    e.register_fn(
+        "chamar",
+        |e: &mut Ent, alvo: ImmutableString, comando: ImmutableString, args: rhai::Map| {
+            // Só valores simples (número, booleano, texto); o resto é ignorado.
+            let a: serde_json::Map<String, Value> = args
+                .iter()
+                .filter_map(|(k, v)| dyn_para_json(v).map(|j| (k.to_string(), j)))
+                .collect();
+            e.0.borrow_mut().cmds.push(Cmd::Chamar {
+                alvo: alvo.to_string(),
+                comando: comando.to_string(),
+                args: a,
+            });
+        },
+    );
+    e.register_fn(
+        "chamar",
+        |e: &mut Ent, alvo: ImmutableString, comando: ImmutableString| {
+            e.0.borrow_mut().cmds.push(Cmd::Chamar {
+                alvo: alvo.to_string(),
+                comando: comando.to_string(),
+                args: serde_json::Map::new(),
+            });
+        },
+    );
     e.register_fn("emitir", |e: &mut Ent, nome: ImmutableString| {
         e.0.borrow_mut().cmds.push(Cmd::Emitir(nome.to_string()));
     });
@@ -290,9 +334,13 @@ pub struct SaidaScripts {
     /// `(nova, modelo)`: entidades criadas por `clonar`; o chamador copia o visual do modelo.
     pub criados: Vec<(u64, u64)>,
     pub erros: Vec<String>,
+    /// Comandos de componentes chamados pelos scripts (valem no começo do próximo passo).
+    pub chamadas: Vec<crate::componentes::Chamada>,
 }
 
 pub struct Scripts {
+    /// Nomes dos componentes de `estado.componentes` (para o script ler os atributos do próprio objeto).
+    nomes_comp: Vec<String>,
     engine: Engine,
     scripts: Vec<Compilado>,
     instancias: BTreeMap<u64, Instancia>,
@@ -375,6 +423,9 @@ impl Scripts {
             );
         }
         Ok(Scripts {
+            nomes_comp: crate::componentes::ler(&cena.estado)
+                .map(|d| d.nomes())
+                .unwrap_or_default(),
             engine,
             scripts,
             instancias,
@@ -518,6 +569,15 @@ impl Scripts {
                 _ => serde_json::Map::new(),
             },
             mem: inst.mem.clone(),
+            comps: self
+                .nomes_comp
+                .iter()
+                .filter_map(|n| {
+                    cena.get(id)
+                        .and_then(|e| e.componente(n))
+                        .map(|c| (n.clone(), c))
+                })
+                .collect(),
             cmds: Vec::new(),
         };
         let ent = Ent(Rc::new(RefCell::new(dados)));
@@ -574,6 +634,34 @@ impl Scripts {
                     saida.destruiu = true;
                 }
                 Cmd::Parar => saida.parar = true,
+                Cmd::Chamar {
+                    alvo,
+                    comando,
+                    args,
+                } => {
+                    let ids: Vec<u64> = if alvo == "eu" {
+                        vec![id]
+                    } else if let Some(tag) = alvo.strip_prefix('#') {
+                        cena.ids()
+                            .into_iter()
+                            .filter(|i| {
+                                cena.get(*i)
+                                    .and_then(|e| e.componente("Etiquetas"))
+                                    .and_then(|v| v.as_array().cloned())
+                                    .is_some_and(|a| a.iter().any(|t| t.as_str() == Some(tag)))
+                            })
+                            .collect()
+                    } else {
+                        cena.find_all(&alvo)
+                    };
+                    for alvo in ids {
+                        saida.chamadas.push(crate::componentes::Chamada {
+                            alvo,
+                            comando: comando.clone(),
+                            args: args.clone(),
+                        });
+                    }
+                }
                 Cmd::Clonar { modelo, x, y, vel } => {
                     if saida.criados.len() >= MAX_CRIADOS_PASSO || cena.len() >= MAX_ENTIDADES {
                         saida.erros.push(format!(
@@ -881,5 +969,39 @@ mod testes {
             c.get(1).unwrap().componente("Velocity").unwrap()["vx"],
             json!(0.0)
         );
+    }
+
+    #[test]
+    fn script_le_atributo_e_chama_comando_em_si_e_por_nome_e_etiqueta() {
+        let texto = json!({"formato": 1,
+            "estado": {"componentes": {"vida": {"atributos": {"atual": 10},
+                "comandos": {"dano": {"parametros": ["valor"],
+                    "fazer": [{"somar": {"atributo": "atual", "valor": "-$valor"}}]}}}},
+                "vars": {"lido": 0}},
+            "entidades": [
+                {"id": 1, "nome": "a", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/a.rhai"}, "vida": {"atual": 7}},
+                {"id": 2, "nome": "b", "Etiquetas": ["inimigo"], "Transform": {"x": 0, "y": 0}, "vida": {}},
+                {"id": 3, "nome": "c", "Etiquetas": ["inimigo"], "Transform": {"x": 0, "y": 0}, "vida": {}}]})
+        .to_string();
+        let mut c = pacote::carregar_texto(&texto).expect("cena").cena;
+        let mut s = scripts(
+            r##"fn a_cada_passo(e, dt) {
+                   e.definir("lido", e.atributo("vida", "atual"));
+                   e.chamar("eu", "vida.dano", #{valor: 1});
+                   e.chamar("#inimigo", "vida.dano", #{valor: 2});
+                   e.chamar("b", "vida.dano", #{valor: 3});
+               }"##,
+            &c,
+        );
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        let alvos: Vec<(u64, f64)> = saida
+            .chamadas
+            .iter()
+            .map(|x| (x.alvo, x.args["valor"].as_f64().unwrap()))
+            .collect();
+        assert_eq!(alvos, vec![(1, 1.0), (2, 2.0), (3, 2.0), (2, 3.0)]);
+        assert_eq!(c.var_todas()["lido"], json!(7.0));
+        assert_eq!(saida.chamadas[0].comando, "vida.dano");
     }
 }

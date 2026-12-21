@@ -32,6 +32,8 @@ pub enum Gatilho {
     Colisao,
     /// Evento da interface (`{"evento":"ui","nome":"id","tipo":"clicou|entrou|saiu"}`).
     Ui,
+    /// Gatilho de um componente (`{"evento":"componente","nome":"vida.morreu"}`); `a` = o objeto.
+    Componente,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +72,12 @@ pub enum Acao {
     },
     Destruir(Alvo),
     Emitir(String),
+    /// Chama um comando de componente (`vida.dano`) em `a`, `b` ou em todos os objetos com esse nome.
+    Chamar {
+        alvo: AlvoChamada,
+        comando: String,
+        args: serde_json::Map<String, Value>,
+    },
     /// Troca de cena, com transição (cor e duração) se pedida.
     IrPara {
         cena: String,
@@ -95,6 +103,13 @@ pub enum Onde {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub enum AlvoChamada {
+    A,
+    B,
+    Nome(String),
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Regra {
     pub se: Vec<Condicao>,
     pub evento: Gatilho,
@@ -102,6 +117,8 @@ pub struct Regra {
     pub b: String,
     /// Só para `Gatilho::Ui`: (id do elemento, tipo do evento).
     pub ui: Option<(String, String)>,
+    /// Só para `Gatilho::Componente`: nome completo do gatilho (`vida.morreu`).
+    pub comp: Option<String>,
     pub fazer: Vec<Acao>,
 }
 
@@ -123,6 +140,8 @@ pub struct Saida {
     pub particulas: Vec<(String, f64, f64)>,
     /// Alguma regra pediu `salvar`.
     pub salvar: bool,
+    /// Comandos de componentes chamados pelas regras (valem no começo do próximo passo).
+    pub chamadas: Vec<crate::componentes::Chamada>,
 }
 
 /// Etiquetas por entidade, lidas uma vez na carga (ler JSON por evento seria caro e desnecessário).
@@ -266,7 +285,67 @@ pub fn avaliar(condicoes: &[Condicao], estado: &Value) -> bool {
     })
 }
 
-fn acao(a: &Value, onde: &str, vars: &Value, estado: &Value) -> Result<Acao, String> {
+fn chamar_de(
+    corpo: &Value,
+    onde: &str,
+    componentes: &crate::componentes::Defs,
+) -> Result<Acao, String> {
+    let m = corpo
+        .as_object()
+        .ok_or_else(|| format!("{onde}: chamar precisa ser um objeto (alvo, comando, args)"))?;
+    if let Some(k) = m
+        .keys()
+        .find(|k| !["alvo", "comando", "args"].contains(&k.as_str()))
+    {
+        return Err(format!("{onde}: chamar não tem a chave \"{k}\""));
+    }
+    let alvo = match m.get("alvo") {
+        Some(Value::String(s)) if s == "a" => AlvoChamada::A,
+        Some(Value::String(s)) if s == "b" => AlvoChamada::B,
+        Some(Value::Object(o)) if o.len() == 1 => match o.get("nome").and_then(Value::as_str) {
+            Some(n) if !n.is_empty() => AlvoChamada::Nome(n.to_string()),
+            _ => {
+                return Err(format!(
+                    "{onde}: `alvo` é \"a\", \"b\" ou {{\"nome\": \"objeto\"}}"
+                ))
+            }
+        },
+        _ => {
+            return Err(format!(
+                "{onde}: `alvo` é \"a\", \"b\" ou {{\"nome\": \"objeto\"}}"
+            ))
+        }
+    };
+    let comando = m
+        .get("comando")
+        .and_then(Value::as_str)
+        .filter(|c| componentes.tem_comando(c))
+        .ok_or_else(|| format!("{onde}: `comando` precisa ser um comando de estado.componentes (ex.: \"vida.dano\")"))?;
+    let args = match m.get("args") {
+        None => serde_json::Map::new(),
+        Some(Value::Object(a)) => a.clone(),
+        Some(_) => return Err(format!("{onde}: `args` precisa ser um objeto")),
+    };
+    if let Some(p) = componentes
+        .parametros(comando)
+        .and_then(|ps| ps.iter().find(|p| !args.contains_key(*p)))
+    {
+        return Err(format!("{onde}: falta o argumento \"{p}\" de {comando}"));
+    }
+    Ok(Acao::Chamar {
+        alvo,
+        comando: comando.to_string(),
+        args,
+    })
+}
+
+fn acao(
+    a: &Value,
+    onde: &str,
+    vars: &Value,
+    estado: &Value,
+    componentes: &crate::componentes::Defs,
+) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
         format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas)")
     })?;
@@ -312,6 +391,7 @@ fn acao(a: &Value, onde: &str, vars: &Value, estado: &Value) -> Result<Acao, Str
             _ => Err(format!("{onde}: destruir precisa de `alvo` \"a\" ou \"b\"")),
         },
         "parar" => Ok(Acao::Parar),
+        "chamar" => chamar_de(corpo, onde, componentes),
         "emitir" => {
             let n = corpo
                 .get("nome")
@@ -411,6 +491,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
         .as_array()
         .ok_or("estado.regras precisa ser uma lista")?;
     let vars = estado.get("vars").cloned().unwrap_or(Value::Null);
+    let componentes = crate::componentes::ler(estado)?;
     let mut saida = Vec::with_capacity(lista.len());
     for (i, r) in lista.iter().enumerate() {
         let onde = format!("regras[{i}]");
@@ -421,13 +502,30 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             Some("gatilho") => Gatilho::Gatilho,
             Some("colisao") => Gatilho::Colisao,
             Some("ui") => Gatilho::Ui,
+            Some("componente") => Gatilho::Componente,
             _ => {
                 return Err(format!(
-                    "{onde}: `evento` precisa ser \"gatilho\", \"colisao\" ou \"ui\""
-                ))
+                "{onde}: `evento` precisa ser \"gatilho\", \"colisao\", \"ui\" ou \"componente\""
+            ))
             }
         };
-        let (a, b, ui) = if evento == Gatilho::Ui {
+        let mut comp = None;
+        let (a, b, ui) = if evento == Gatilho::Componente {
+            let n = q.get("nome").and_then(Value::as_str).ok_or_else(|| {
+                format!("{onde}.quando: evento componente precisa de `nome` (ex.: \"vida.morreu\")")
+            })?;
+            if !componentes.tem_gatilho(n) {
+                return Err(format!(
+                    "{onde}.quando: não existe o gatilho \"{n}\" em estado.componentes"
+                ));
+            }
+            comp = Some(n.to_string());
+            let a = match q.get("a") {
+                Some(v) => etiqueta_de(v, &format!("{onde}.quando.a"))?,
+                None => String::new(),
+            };
+            (a, String::new(), None)
+        } else if evento == Gatilho::Ui {
             let id = q.get("nome").and_then(Value::as_str).ok_or_else(|| {
                 format!("{onde}.quando: evento ui precisa de `nome` (id do elemento)")
             })?;
@@ -472,11 +570,25 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
         let fazer = fazer
             .iter()
             .enumerate()
-            .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars, estado))
+            .map(|(j, a)| {
+                acao(
+                    a,
+                    &format!("{onde}.fazer[{j}]"),
+                    &vars,
+                    estado,
+                    &componentes,
+                )
+            })
             .collect::<Result<Vec<_>, _>>()?;
         if evento == Gatilho::Ui
             && fazer.iter().any(|a| {
-                matches!(a, Acao::Destruir(_))
+                matches!(
+                    a,
+                    Acao::Chamar {
+                        alvo: AlvoChamada::A | AlvoChamada::B,
+                        ..
+                    }
+                ) || matches!(a, Acao::Destruir(_))
                     || matches!(
                         a,
                         Acao::Particulas {
@@ -497,6 +609,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             a,
             b,
             ui,
+            comp,
             fazer,
         });
     }
@@ -530,6 +643,24 @@ fn executar(
                 }
             }
             Acao::Emitir(n) => saida.emitidos.push(n.clone()),
+            Acao::Chamar {
+                alvo,
+                comando,
+                args,
+            } => {
+                let ids = match alvo {
+                    AlvoChamada::A => vec![par.0],
+                    AlvoChamada::B => vec![par.1],
+                    AlvoChamada::Nome(n) => cena.find_all(n),
+                };
+                for id in ids {
+                    saida.chamadas.push(crate::componentes::Chamada {
+                        alvo: id,
+                        comando: comando.clone(),
+                        args: args.clone(),
+                    });
+                }
+            }
             Acao::Parar => saida.parar = true,
             Acao::Salvar => saida.salvar = true,
             Acao::Alternar(v) => {
@@ -601,6 +732,27 @@ pub fn aplicar(
                     continue;
                 }
                 executar(&r.fazer, i, (0, 0), cena, &mut saida, &mut mortos)?;
+            }
+            continue;
+        }
+        if nome == "componente" {
+            let (Some(n), Some(id)) = (
+                dados.get("nome").and_then(Value::as_str),
+                dados.get("entidade").and_then(Value::as_u64),
+            ) else {
+                continue;
+            };
+            for (i, r) in regras.iter().enumerate() {
+                if saida.ir_para.is_some() || saida.parar {
+                    break;
+                }
+                if r.comp.as_deref() != Some(n)
+                    || (!r.a.is_empty() && !etiquetas.tem(id, &r.a))
+                    || !avaliar(&r.se, &cena.estado)
+                {
+                    continue;
+                }
+                executar(&r.fazer, i, (id, 0), cena, &mut saida, &mut mortos)?;
             }
             continue;
         }
