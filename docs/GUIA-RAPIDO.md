@@ -347,6 +347,6 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - **Estilo**: `cor`, `cor2` + `gradiente` (`vertical`/`horizontal`), `raio` (cantos, até 64), `borda {largura, cor}`, `sombra {x, y, cor, alfa}`.
 - **Visibilidade**: `visivel`, `se` (condições de `vars`, como no HUD) e `opacidade` (vale também para os filhos).
 - **Recorte**: `recorta: true` corta tudo o que os filhos desenham fora da caixa do pai (úteis para listas e lojas). O corte é retangular; os filhos desenham por cima da borda do pai.
-- **Texto**: `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
+- **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
 - **Barra**: `valor` e `max` (variável ou número), `direcao` (`direita`, `esquerda`, `cima`, `baixo`), `preenchimento`.
 - Limites: 256 elementos, 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.
