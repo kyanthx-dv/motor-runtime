@@ -308,3 +308,19 @@ Explosões de quadradinhos que mudam de cor, tamanho e opacidade: faíscas, poei
 - `gravidade` em pixels/s² (positivo puxa para baixo). `cor_fim`, `tamanho_fim` e `opacidade_fim` são onde a partícula chega no fim da vida (se faltarem, não mudam).
 - Limites: 32 emissores por cena, 200 partículas por disparo, 3000 vivas ao mesmo tempo. A câmera vale (as partículas ficam no mundo), elas param junto com o jogo e somem ao trocar de cena. A mesma explosão sai igual em qualquer máquina.
 
+## Efeitos nos botões dos menus
+
+Mais chaves em `estado.menus.estilo` (todas opcionais; sem elas o menu fica como era):
+
+```json
+"estilo": {
+  "escala_selecionado": 0.06, "escala_clique": 0.05,
+  "entrada": "deslizar", "duracao_entrada": 0.25,
+  "som_mover": "pulo", "som_clique": "moeda"
+}
+```
+
+- `escala_selecionado`: quanto o botão escolhido (mouse em cima ou teclado) cresce, aos poucos (0,06 = 6%, até 0,3). `escala_clique`: quanto o botão apertado encolhe.
+- `entrada`: `"nenhuma"` (padrão), `"fade"` ou `"deslizar"`. Os botões entram um depois do outro, em `duracao_entrada` segundos (0,05 a 2), cada vez que uma tela do menu abre.
+- `som_mover` e `som_clique`: nomes de sons de `estado.sons`, tocados quando a seleção muda e quando um botão é ativado. Nome que não existe dá erro na abertura do jogo.
+

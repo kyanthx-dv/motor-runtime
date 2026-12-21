@@ -596,6 +596,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             Some(m) => {
                 let m = m.para_plataforma(cfg!(target_os = "android"));
                 m.conferir(&fontes)?;
+                for (k, n) in [
+                    ("som_mover", &m.estilo.som_mover),
+                    ("som_clique", &m.estilo.som_clique),
+                ] {
+                    if let Some(n) = n {
+                        if !sons.contains_key(n) {
+                            return Err(format!(
+                                "estado.menus.estilo.{k}: o som \"{n}\" não existe em estado.sons"
+                            ));
+                        }
+                    }
+                }
                 Some(Controlador::novo(m))
             }
             None => None,
@@ -978,6 +990,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
         fx.avancar(real);
+        if let Some(m) = &mut menu {
+            m.animar(real as f32);
+            for s in m.tomar_sons() {
+                let nome = match s {
+                    menu::SomMenu::Mover => m.menus().estilo.som_mover.as_ref(),
+                    menu::SomMenu::Clicar => m.menus().estilo.som_clique.as_ref(),
+                };
+                if let (Some(d), Some(som)) = (&mut audio, nome.and_then(|n| sons.get(n))) {
+                    d.lock().0.tocar(som.clone());
+                }
+            }
+        }
         if let Some(p) = &mut troca_pendente {
             p.1 -= real;
             if p.1 <= 0.0 {

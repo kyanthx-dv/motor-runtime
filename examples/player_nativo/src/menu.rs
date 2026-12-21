@@ -73,6 +73,26 @@ pub struct Estilo {
     pub tamanho_texto: f32,
     pub tamanho_titulo: f32,
     pub fonte: Option<String>,
+    /// Quanto o botão escolhido cresce (0,06 = 6%). 0 = não cresce.
+    pub escala_selecionado: f32,
+    /// Quanto o botão apertado encolhe (0,06 = 6%).
+    pub escala_clique: f32,
+    pub entrada: Entrada,
+    /// Duração da animação de entrada de cada botão, em segundos.
+    pub duracao_entrada: f32,
+    /// Sons (nomes de `estado.sons`) ao mudar a seleção e ao ativar um botão.
+    pub som_mover: Option<String>,
+    pub som_clique: Option<String>,
+}
+
+/// Como a tela do menu aparece.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entrada {
+    Nenhuma,
+    /// Os botões surgem um depois do outro.
+    Fade,
+    /// Os botões sobem de baixo, um depois do outro, enquanto surgem.
+    Deslizar,
 }
 
 impl Default for Estilo {
@@ -90,6 +110,12 @@ impl Default for Estilo {
             tamanho_texto: 26.0,
             tamanho_titulo: 44.0,
             fonte: None,
+            escala_selecionado: 0.0,
+            escala_clique: 0.0,
+            entrada: Entrada::Nenhuma,
+            duracao_entrada: 0.25,
+            som_mover: None,
+            som_clique: None,
         }
     }
 }
@@ -194,6 +220,12 @@ fn estilo_de(v: &Value) -> Result<Estilo, String> {
             "tamanho_texto",
             "tamanho_titulo",
             "fonte",
+            "escala_selecionado",
+            "escala_clique",
+            "entrada",
+            "duracao_entrada",
+            "som_mover",
+            "som_clique",
         ],
         ctx,
     )?;
@@ -220,7 +252,35 @@ fn estilo_de(v: &Value) -> Result<Estilo, String> {
         tamanho_texto: numero(o, "tamanho_texto", 8.0, 120.0, p.tamanho_texto, ctx)?,
         tamanho_titulo: numero(o, "tamanho_titulo", 8.0, 120.0, p.tamanho_titulo, ctx)?,
         fonte,
+        escala_selecionado: numero(o, "escala_selecionado", 0.0, 0.3, p.escala_selecionado, ctx)?,
+        escala_clique: numero(o, "escala_clique", 0.0, 0.3, p.escala_clique, ctx)?,
+        entrada: match o.get("entrada").map(Value::as_str) {
+            None | Some(Some("nenhuma")) => Entrada::Nenhuma,
+            Some(Some("fade")) => Entrada::Fade,
+            Some(Some("deslizar")) => Entrada::Deslizar,
+            _ => {
+                return Err(format!(
+                    "{ctx}: entrada precisa ser \"nenhuma\", \"fade\" ou \"deslizar\""
+                ))
+            }
+        },
+        duracao_entrada: numero(o, "duracao_entrada", 0.05, 2.0, p.duracao_entrada, ctx)?,
+        som_mover: nome_som(o, "som_mover", ctx)?,
+        som_clique: nome_som(o, "som_clique", ctx)?,
     })
+}
+
+fn nome_som(o: &Map<String, Value>, k: &str, ctx: &str) -> Result<Option<String>, String> {
+    match o.get(k) {
+        None => Ok(None),
+        Some(v) => v
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(|s| Some(s.to_string()))
+            .ok_or(format!(
+                "{ctx}: {k} precisa ser o nome de um som de estado.sons"
+            )),
+    }
 }
 
 fn botao_pausa_de(v: &Value) -> Result<Option<BotaoPausa>, String> {
@@ -693,6 +753,20 @@ pub struct Controlador {
     sel: usize,
     pressionado: Option<usize>,
     origem: Origem,
+    /// Animação: tempo desde que a tela atual abriu, quanto cada botão está "escolhido" e "apertado" (0 a 1).
+    t: f32,
+    escolha: [f32; MAX_BOTOES],
+    aperto: [f32; MAX_BOTOES],
+    tela_anim: Option<usize>,
+    sel_anim: usize,
+    sons: Vec<SomMenu>,
+}
+
+/// Som que o menu pede ao jogo (o nome vem do estilo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SomMenu {
+    Mover,
+    Clicar,
 }
 
 impl Controlador {
@@ -703,7 +777,47 @@ impl Controlador {
             sel: 0,
             pressionado: None,
             origem: Origem::Inicio,
+            t: 0.0,
+            escolha: [0.0; MAX_BOTOES],
+            aperto: [0.0; MAX_BOTOES],
+            tela_anim: None,
+            sel_anim: 0,
+            sons: Vec::new(),
         }
+    }
+
+    /// Passa o tempo das animações (hover, clique, entrada) e junta os sons de "mudou a seleção".
+    pub fn animar(&mut self, dt: f32) {
+        let dt = dt.clamp(0.0, 0.1);
+        let atual = self.pilha.last().copied();
+        if atual != self.tela_anim {
+            self.tela_anim = atual;
+            self.t = 0.0;
+            self.escolha = [0.0; MAX_BOTOES];
+            self.aperto = [0.0; MAX_BOTOES];
+            self.sel_anim = self.sel;
+        }
+        if atual.is_none() {
+            return;
+        }
+        self.t += dt;
+        if self.sel != self.sel_anim {
+            self.sel_anim = self.sel;
+            self.sons.push(SomMenu::Mover);
+        }
+        let passo = dt / 0.12;
+        for i in 0..MAX_BOTOES {
+            let alvo = |ligado: bool| if ligado { 1.0 } else { 0.0 };
+            let a = alvo(self.sel == i);
+            self.escolha[i] += (a - self.escolha[i]).clamp(-passo, passo);
+            let p = alvo(self.pressionado == Some(i));
+            self.aperto[i] += (p - self.aperto[i]).clamp(-passo, passo);
+        }
+    }
+
+    /// Sons pedidos desde a última chamada.
+    pub fn tomar_sons(&mut self) -> Vec<SomMenu> {
+        std::mem::take(&mut self.sons)
     }
 
     pub fn menus(&self) -> &Menus {
@@ -772,7 +886,9 @@ impl Controlador {
         let Some(b) = self.tela().and_then(|t| t.botoes.get(i)) else {
             return Efeito::Nada;
         };
-        match b.acao.clone() {
+        let acao = b.acao.clone();
+        self.sons.push(SomMenu::Clicar);
+        match acao {
             Acao::Jogar => {
                 self.fechar();
                 Efeito::Nada
@@ -874,17 +990,42 @@ impl Controlador {
             e.opacidade_fundo,
         ));
         let ttf = e.fonte.as_ref().and_then(|n| fontes.get(n).map(|f| (n, f)));
+        // Animações: cada botão entra um pouco depois do anterior; o escolhido cresce e o apertado encolhe.
+        let suave = |x: f32| {
+            let x = x.clamp(0.0, 1.0);
+            x * x * (3.0 - 2.0 * x)
+        };
+        let dur = e.duracao_entrada.max(0.05);
+        let entrada = |atraso: f32| match e.entrada {
+            Entrada::Nenhuma => 1.0,
+            _ => suave((self.t - atraso) / dur),
+        };
         if let Some(titulo) = &t.titulo {
             self.texto(
                 &mut saida,
                 titulo,
                 d.titulo_centro,
                 e.tamanho_titulo,
-                e.texto,
+                misturar(e.fundo, e.texto, entrada(0.0)),
                 ttf,
             );
         }
         for (i, (b, r)) in t.botoes.iter().zip(&d.botoes).enumerate() {
+            let ki = entrada(0.06 * (i as f32 + 1.0));
+            let esc = 1.0 + e.escala_selecionado * suave(self.escolha[i.min(MAX_BOTOES - 1)])
+                - e.escala_clique * suave(self.aperto[i.min(MAX_BOTOES - 1)]);
+            let desl = if e.entrada == Entrada::Deslizar {
+                (1.0 - ki) * 28.0
+            } else {
+                0.0
+            };
+            let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0 + desl);
+            let r = &RetF {
+                x: cx - r.w * esc / 2.0,
+                y: cy - r.h * esc / 2.0,
+                w: r.w * esc,
+                h: r.h * esc,
+            };
             let escolhido = i == self.sel;
             let mut fundo = e.botao;
             if escolhido {
@@ -893,7 +1034,7 @@ impl Controlador {
             if self.pressionado == Some(i) {
                 fundo = misturar(fundo, Cor(0, 0, 0), 0.35);
             }
-            saida.textos.push(camada(vec![*r], fundo, e.opacidade));
+            saida.textos.push(camada(vec![*r], fundo, e.opacidade * ki));
             if escolhido {
                 let g = 3.0;
                 saida.textos.push(camada(
@@ -924,7 +1065,7 @@ impl Controlador {
                         },
                     ],
                     e.destaque,
-                    1.0,
+                    ki,
                 ));
             }
             let texto = b.texto.replace("{valor}", &v.texto(&b.acao));
@@ -932,8 +1073,8 @@ impl Controlador {
                 &mut saida,
                 &texto,
                 (r.x + r.w / 2.0, r.y + r.h / 2.0),
-                e.tamanho_texto,
-                e.texto,
+                e.tamanho_texto * esc,
+                misturar(fundo, e.texto, ki),
                 ttf,
             );
         }
@@ -1444,6 +1585,140 @@ mod testes {
         c.tecla(TeclaMenu::Baixo);
         assert_eq!(c.tecla(TeclaMenu::Confirmar), Efeito::NovoJogo);
         assert!(!c.aberto());
+    }
+
+    fn animado(extra: Value) -> Controlador {
+        let mut v = exemplo();
+        v["menus"]["estilo"] = extra;
+        Controlador::novo(ler(&v, 450.0).unwrap().unwrap())
+    }
+
+    /// Fundos dos botões (retângulos largos) do desenho, com a opacidade de cada um.
+    fn botoes_desenhados(c: &Controlador) -> Vec<(RetF, u8)> {
+        let v = Valores {
+            tela_cheia: false,
+            resolucao: None,
+        };
+        c.desenhar((800.0, 450.0), &v, &sem_fontes())
+            .textos
+            .iter()
+            .filter(|t| t.rects.len() == 1 && t.rects[0].w > 300.0 && t.rects[0].w < 400.0)
+            .map(|t| (t.rects[0], t.alfa))
+            .collect()
+    }
+
+    #[test]
+    fn estilo_animado_le_e_recusa_valores_ruins() {
+        let c = animado(json!({
+            "escala_selecionado": 0.08, "escala_clique": 0.05, "entrada": "deslizar",
+            "duracao_entrada": 0.4, "som_mover": "mover", "som_clique": "clique"}));
+        let e = &c.menus().estilo;
+        assert_eq!((e.escala_selecionado, e.escala_clique), (0.08, 0.05));
+        assert_eq!(e.entrada, Entrada::Deslizar);
+        assert_eq!(e.duracao_entrada, 0.4);
+        assert_eq!(e.som_mover.as_deref(), Some("mover"));
+        let padrao = Estilo::default();
+        assert_eq!(padrao.entrada, Entrada::Nenhuma);
+        assert_eq!(padrao.escala_selecionado, 0.0);
+        for ruim in [
+            json!({"escala_selecionado": 0.5}),
+            json!({"escala_clique": -1}),
+            json!({"entrada": "voar"}),
+            json!({"entrada": 3}),
+            json!({"duracao_entrada": 0}),
+            json!({"som_mover": 5}),
+            json!({"som_clique": ""}),
+        ] {
+            let mut v = exemplo();
+            v["menus"]["estilo"] = ruim.clone();
+            assert!(ler(&v, 450.0).is_err(), "{ruim}");
+        }
+    }
+
+    #[test]
+    fn botao_escolhido_cresce_aos_poucos_e_o_apertado_encolhe() {
+        let mut c = animado(json!({"escala_selecionado": 0.1, "escala_clique": 0.1}));
+        c.abrir_inicio();
+        c.animar(0.0);
+        let largura = |c: &Controlador, i: usize| botoes_desenhados(c)[i].0.w;
+        assert!(
+            (largura(&c, 0) - 340.0).abs() < 0.01,
+            "começa do tamanho normal"
+        );
+        c.animar(0.06);
+        let meio = largura(&c, 0);
+        assert!(meio > 340.0 && meio < 374.0, "{meio}");
+        c.animar(0.1);
+        assert!((largura(&c, 0) - 374.0).abs() < 0.01, "chega a 10% maior");
+        assert!((largura(&c, 1) - 340.0).abs() < 0.01, "os outros não mudam");
+        // Apertar o primeiro encolhe de volta (cresce 10% e encolhe 10% = 1,0 de novo... menos o que já tinha).
+        c.apertar((400.0, 190.0), AREA);
+        c.animar(0.2);
+        assert!(largura(&c, 0) < 345.0, "{}", largura(&c, 0));
+    }
+
+    #[test]
+    fn entrada_em_fade_e_deslizar_escalonada() {
+        for modo in ["fade", "deslizar"] {
+            let mut c = animado(json!({"entrada": modo, "duracao_entrada": 0.2}));
+            c.abrir_inicio();
+            c.animar(0.0);
+            let b = botoes_desenhados(&c);
+            assert!(
+                b.iter().all(|(_, a)| *a == 0),
+                "{modo}: tudo invisível no instante 0"
+            );
+            let fim = {
+                let mut d = animado(json!({"entrada": modo, "duracao_entrada": 0.2}));
+                d.abrir_inicio();
+                d.animar(0.0);
+                for _ in 0..10 {
+                    d.animar(0.05);
+                }
+                botoes_desenhados(&d)
+            };
+            assert!(
+                fim.iter().all(|(_, a)| *a >= 230),
+                "{modo}: tudo aparece no fim: {fim:?}"
+            );
+            // No meio da animação o primeiro botão aparece antes do último.
+            c.animar(0.1);
+            let meio = botoes_desenhados(&c);
+            assert!(meio[0].1 > meio[meio.len() - 1].1, "{modo}: {meio:?}");
+            if modo == "deslizar" {
+                assert!(meio[0].0.y > fim[0].0.y, "ainda está mais embaixo");
+            }
+        }
+    }
+
+    #[test]
+    fn menu_sem_animacao_desenha_como_antes() {
+        let mut c = Controlador::novo(menus());
+        c.abrir_inicio();
+        let antes = botoes_desenhados(&c);
+        c.animar(0.5);
+        assert_eq!(botoes_desenhados(&c), antes);
+        assert!(antes.iter().all(|(r, _)| (r.w - 340.0).abs() < 0.01));
+    }
+
+    #[test]
+    fn sons_de_mover_e_clicar_so_depois_que_o_menu_esta_aberto() {
+        let mut c = animado(json!({"som_mover": "m", "som_clique": "c"}));
+        c.abrir_inicio();
+        c.animar(0.016);
+        assert!(c.tomar_sons().is_empty(), "abrir não faz barulho");
+        c.tecla(TeclaMenu::Baixo);
+        c.animar(0.016);
+        assert_eq!(c.tomar_sons(), vec![SomMenu::Mover]);
+        c.animar(0.016);
+        assert!(c.tomar_sons().is_empty(), "um som por mudança");
+        c.tecla(TeclaMenu::Confirmar); // Configurações: abre outra tela
+        assert_eq!(c.tomar_sons(), vec![SomMenu::Clicar]);
+        c.animar(0.016);
+        assert!(
+            c.tomar_sons().is_empty(),
+            "tela nova não toca o som de mover"
+        );
     }
 
     #[test]
