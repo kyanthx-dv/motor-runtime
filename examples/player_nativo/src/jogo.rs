@@ -89,6 +89,8 @@ pub struct Opcoes {
     pub captura: Option<String>,
     /// Teste sem mão humana: teclas injetadas no horário (segundos desde a abertura; nome do SDL, ex. "Escape").
     pub teclas: Vec<(f64, String)>,
+    /// Teste sem mão humana: cliques do mouse (segundos, x, y em pixels da janela).
+    pub cliques: Vec<(f64, i32, i32)>,
     /// Pasta do save (testes). Sem isto vale a pasta de dados do usuário do sistema.
     pub pasta_save: Option<String>,
 }
@@ -104,6 +106,7 @@ impl Opcoes {
             caixa_de_erro: false,
             captura: None,
             teclas: Vec::new(),
+            cliques: Vec::new(),
             pasta_save: None,
         }
     }
@@ -568,13 +571,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     preparadas.insert(String::new(), (visuais.clone(), sprites_prontos.clone()));
     // Cursor do mouse (`estado.cursor`): só no computador; um erro aqui nunca derruba o jogo.
     let cursores = if modo_pacote && !cfg!(target_os = "android") {
-        cursor::ler(&cena.estado)?
+        // Sem `estado.cursor` ainda vale a mãozinha sobre os elementos clicáveis da interface.
+        Some(cursor::ler(&cena.estado)?.unwrap_or_default())
     } else {
         None
     };
+    let mao_padrao = Forma::Sistema("mao".into());
     let mut cursores_sdl: HashMap<String, sdl2::mouse::Cursor> = HashMap::new();
-    let mut cursor_no_menu: Option<bool> = None;
+    let mut cursor_no_menu: Option<u8> = None;
     let mut cena_atual: Option<String> = None;
+    // Mouse e toque sobre a interface: `ui_eventos` espera o próximo passo para virar regras.
+    let mut ponteiro_ui = crate::ui::Ponteiro::default();
+    let mut ui_eventos: Vec<crate::ui::EventoUi> = Vec::new();
     let mut destino: Option<Destino> = None;
     // Efeitos de tela e câmera; troca de cena com transição espera o fade de saída terminar.
     let mut fx = Efeitos::default();
@@ -655,6 +663,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     }
     roteiro.sort_by(|a, b| a.0.total_cmp(&b.0));
     roteiro.reverse();
+    let mut cliques_roteiro = op.cliques.clone();
+    cliques_roteiro.sort_by(|a, b| a.0.total_cmp(&b.0));
+    cliques_roteiro.reverse();
 
     'principal: loop {
         let mut efeitos: Vec<Efeito> = Vec::new();
@@ -671,7 +682,89 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 repeat: false,
             });
         }
+        while cliques_roteiro
+            .last()
+            .is_some_and(|(t, _, _)| *t <= decorrido)
+        {
+            let (_, x, y) = cliques_roteiro.pop().unwrap_or((0.0, 0, 0));
+            let estado_mouse = sdl2::mouse::MouseState::from_sdl_state(0);
+            recebidos.push(Event::MouseMotion {
+                timestamp: 0,
+                window_id: 0,
+                which: 0,
+                mousestate: estado_mouse,
+                x,
+                y,
+                xrel: 0,
+                yrel: 0,
+            });
+            for baixo in [true, false] {
+                let (timestamp, window_id, which, mouse_btn, clicks) =
+                    (0, 0, 0, MouseButton::Left, 1);
+                recebidos.push(if baixo {
+                    Event::MouseButtonDown {
+                        timestamp,
+                        window_id,
+                        which,
+                        mouse_btn,
+                        clicks,
+                        x,
+                        y,
+                    }
+                } else {
+                    Event::MouseButtonUp {
+                        timestamp,
+                        window_id,
+                        which,
+                        mouse_btn,
+                        clicks,
+                        x,
+                        y,
+                    }
+                });
+            }
+        }
         for ev in recebidos {
+            // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
+            if modo_pacote && !menu_aberto(&menu) && !interface.is_empty() {
+                match &ev {
+                    Event::MouseMotion { x, y, which, .. } if *which != MOUSE_DO_TOQUE => {
+                        let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        ui_eventos.extend(ponteiro_ui.mover(p));
+                    }
+                    Event::MouseButtonDown {
+                        mouse_btn: MouseButton::Left,
+                        x,
+                        y,
+                        which,
+                        ..
+                    } if *which != MOUSE_DO_TOQUE => {
+                        let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        ui_eventos.extend(ponteiro_ui.apertar(p));
+                    }
+                    Event::MouseButtonUp {
+                        mouse_btn: MouseButton::Left,
+                        x,
+                        y,
+                        which,
+                        ..
+                    } if *which != MOUSE_DO_TOQUE => {
+                        let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        ui_eventos.extend(ponteiro_ui.soltar(p));
+                    }
+                    Event::FingerDown { x, y, .. } => {
+                        let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        ui_eventos.extend(ponteiro_ui.apertar(p));
+                    }
+                    Event::FingerUp { x, y, .. } => {
+                        let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        ui_eventos.extend(ponteiro_ui.soltar(p));
+                        // Dedo levantado: nada fica "em cima" do elemento.
+                        ui_eventos.extend(ponteiro_ui.limpar_sobre());
+                    }
+                    _ => {}
+                }
+            }
             match ev {
                 Event::Quit { .. } => break 'principal,
                 // Esc: com menus, volta (ou fecha) o menu aberto ou abre a pausa; sem eles, sai do jogo.
@@ -954,6 +1047,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 cena_atual = alvo;
                 hud_elementos = hud_jogo::ler(&cena.estado)?;
                 interface = crate::ui::ler(&cena.estado)?;
+                ui_eventos.clear();
+                ponteiro_ui.limpar();
                 emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
@@ -982,10 +1077,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         ultimo = agora;
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
         if let Some(c) = &cursores {
-            let no_menu = menu_aberto(&menu);
-            if cursor_no_menu != Some(no_menu) {
-                cursor_no_menu = Some(no_menu);
-                let forma = if no_menu { &c.menu } else { &c.jogo };
+            // 1 = menu aberto, 2 = sobre um elemento clicável da interface, 0 = jogo.
+            let modo_cursor = if menu_aberto(&menu) {
+                1
+            } else if ponteiro_ui.sobre_algo() {
+                2
+            } else {
+                0
+            };
+            if cursor_no_menu != Some(modo_cursor) {
+                cursor_no_menu = Some(modo_cursor);
+                let botao = Some(c.botao.clone().unwrap_or_else(|| mao_padrao.clone()));
+                let forma = match modo_cursor {
+                    1 => &c.menu,
+                    2 => &botao,
+                    _ => &c.jogo,
+                };
                 if let Err(e) = trocar_cursor(
                     &sdl.mouse(),
                     forma.as_ref(),
@@ -1036,7 +1143,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
             cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
-            let evs = cena.eventos_pendentes();
+            let mut evs = cena.eventos_pendentes();
+            for (id, tipo) in ui_eventos.drain(..) {
+                evs.push((
+                    "ui".to_string(),
+                    serde_json::json!({"nome": id, "tipo": tipo}),
+                ));
+            }
             if !regras_jogo.is_empty() {
                 let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
                 if let Some(d) = &mut audio {
@@ -1297,14 +1410,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Interface: sem menu aberto (o menu cobre o jogo). Letras TTF viram texturas uma a uma, para o
             // recorte e a ordem de desenho valerem também para o texto.
             let mut cmds_ui: Vec<crate::render::CmdUi> = Vec::new();
-            if !interface.is_empty() && !menu_aberto(&menu) {
+            if menu_aberto(&menu) {
+                ui_eventos.extend(ponteiro_ui.limpar());
+            } else if !interface.is_empty() {
                 let ctx = crate::ui::Contexto {
                     estado: &cena.estado,
                     fontes: &fontes,
                 };
-                for c in
-                    crate::ui::montar(&interface, &ctx, (tela_viva.0 as f32, tela_viva.1 as f32))
-                {
+                let m = crate::ui::montar(
+                    &interface,
+                    &ctx,
+                    (tela_viva.0 as f32, tela_viva.1 as f32),
+                    &ponteiro_ui.inter,
+                );
+                ponteiro_ui.alvos = m.alvos;
+                for c in m.cmds {
                     match c {
                         crate::ui::Cmd::Ret(cor, a, r) => {
                             cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))

@@ -120,6 +120,28 @@
       "parar": {}
      }
     ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "btn_salvar"
+    },
+    "fazer": [
+     {
+      "salvar": {}
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        190,
+        255,
+        200
+       ],
+       "duracao": 0.25
+      }
+     }
+    ]
    }
   ],
   "hud": [
@@ -397,6 +419,86 @@
        ],
        "gradiente": "vertical"
       }
+     }
+    ]
+   },
+   {
+    "id": "btn_salvar",
+    "tipo": "painel",
+    "ancora": "topo_dir",
+    "x": -12,
+    "y": 64,
+    "w": 190,
+    "h": 36,
+    "estilo": {
+     "cor": [
+      70,
+      150,
+      90
+     ],
+     "cor2": [
+      34,
+      96,
+      54
+     ],
+     "gradiente": "vertical",
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       190,
+       255,
+       200
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 3,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.4
+     }
+    },
+    "hover": {
+     "cor": [
+      96,
+      190,
+      118
+     ],
+     "cor2": [
+      48,
+      124,
+      70
+     ]
+    },
+    "pressionado": {
+     "cor": [
+      34,
+      96,
+      54
+     ],
+     "cor2": [
+      24,
+      70,
+      40
+     ],
+     "opacidade": 0.9
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "SALVAR",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "ancora": "centro"
      }
     ]
    }
