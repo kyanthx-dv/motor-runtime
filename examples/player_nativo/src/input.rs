@@ -21,6 +21,153 @@ struct Dedo {
     id: i64,
     origem: (f32, f32),
     atual: (f32, f32),
+    /// Raio do direcional, em unidades de altura de tela.
+    raio: f32,
+}
+
+/// Tipo de um controle de toque configurado em `estado.controles`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TipoControle {
+    /// Direcional (analógico). Fixo: a base fica em (x, y). Flutuante: a base nasce no primeiro toque dentro da `zona`
+    /// `(x0, y0, x1, y1)`, em frações da tela.
+    Direcional {
+        flutuante: bool,
+        zona: (f32, f32, f32, f32),
+    },
+    /// Botão redondo. `acao` vira `e.acao` nos scripts; qualquer outro nome vira a variável `botao_<nome>`.
+    Botao { nome: String },
+}
+
+/// Um controle de toque. Posição em frações da tela; `raio` em fração da ALTURA (o círculo não achata).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Controle {
+    pub tipo: TipoControle,
+    pub x: f32,
+    pub y: f32,
+    pub raio: f32,
+    pub opacidade: f32,
+    pub cor: (u8, u8, u8),
+}
+
+const MAX_CONTROLES: usize = 8;
+
+/// Lê `estado.controles`. `None` = ausente (valem os controles padrão: direcional flutuante na metade esquerda e,
+/// com `botao_acao`, ação na direita). Lista vazia = sem controles na tela.
+pub fn ler_controles(estado: &serde_json::Value) -> Result<Option<Vec<Controle>>, String> {
+    use serde_json::Value;
+    let Some(v) = estado.get("controles") else {
+        return Ok(None);
+    };
+    let lista = v
+        .as_array()
+        .ok_or("estado.controles precisa ser uma lista")?;
+    if lista.len() > MAX_CONTROLES {
+        return Err(format!("estado.controles: no máximo {MAX_CONTROLES}"));
+    }
+    let mut saida = Vec::new();
+    for (i, c) in lista.iter().enumerate() {
+        let o = c
+            .as_object()
+            .ok_or(format!("estado.controles[{i}] precisa ser um objeto"))?;
+        let ctx = |m: &str| format!("estado.controles[{i}]: {m}");
+        let quem = |k: &str| o.get(k).and_then(Value::as_f64).filter(|n| n.is_finite());
+        let fracao = |k: &str, min: f64, max: f64, padrao: Option<f64>| -> Result<f32, String> {
+            match quem(k).or(padrao) {
+                Some(n) if (min..=max).contains(&n) => Ok(n as f32),
+                _ => Err(ctx(&format!("{k} precisa ser um número de {min} a {max}"))),
+            }
+        };
+        let tipo_txt = o.get("tipo").and_then(Value::as_str).unwrap_or("");
+        let (tipo, validos): (TipoControle, &[&str]) = match tipo_txt {
+            "direcional" => {
+                let flutuante = match o.get("flutuante") {
+                    None => false,
+                    Some(f) => f
+                        .as_bool()
+                        .ok_or(ctx("flutuante precisa ser true ou false"))?,
+                };
+                let zona = match o.get("zona") {
+                    None => (0.0, 0.0, 0.5, 1.0),
+                    Some(z) => {
+                        let a: Vec<f64> = z
+                            .as_array()
+                            .map(|a| a.iter().filter_map(Value::as_f64).collect())
+                            .unwrap_or_default();
+                        let ok = a.len() == 4
+                            && a.iter().all(|n| (0.0..=1.0).contains(n))
+                            && a[0] < a[2]
+                            && a[1] < a[3];
+                        if !ok {
+                            return Err(ctx("zona precisa ser [x0, y0, x1, y1] em frações, com x0 < x1 e y0 < y1"));
+                        }
+                        (a[0] as f32, a[1] as f32, a[2] as f32, a[3] as f32)
+                    }
+                };
+                (
+                    TipoControle::Direcional { flutuante, zona },
+                    &[
+                        "tipo",
+                        "x",
+                        "y",
+                        "raio",
+                        "opacidade",
+                        "cor",
+                        "flutuante",
+                        "zona",
+                    ],
+                )
+            }
+            "botao" => {
+                let nome = o
+                    .get("nome")
+                    .and_then(Value::as_str)
+                    .filter(|n| {
+                        (1..=24).contains(&n.len())
+                            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    })
+                    .ok_or(ctx("nome precisa ter 1 a 24 letras, números ou _"))?;
+                (
+                    TipoControle::Botao {
+                        nome: nome.to_string(),
+                    },
+                    &["tipo", "x", "y", "raio", "opacidade", "cor", "nome"],
+                )
+            }
+            _ => return Err(ctx("tipo precisa ser \"direcional\" ou \"botao\"")),
+        };
+        if let Some(k) = o.keys().find(|k| !validos.contains(&k.as_str())) {
+            return Err(ctx(&format!("campo desconhecido \"{k}\"")));
+        }
+        let cor = match o.get("cor") {
+            None => (150, 160, 200),
+            Some(c) => {
+                let a: Vec<u64> = c
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Value::as_u64).collect())
+                    .unwrap_or_default();
+                if a.len() != 3 || a.iter().any(|n| *n > 255) {
+                    return Err(ctx("cor precisa ser [r, g, b] de 0 a 255"));
+                }
+                (a[0] as u8, a[1] as u8, a[2] as u8)
+            }
+        };
+        saida.push(Controle {
+            tipo,
+            x: fracao("x", 0.0, 1.0, None)?,
+            y: fracao("y", 0.0, 1.0, None)?,
+            raio: fracao("raio", 0.02, 0.5, Some(0.12))?,
+            opacidade: fracao("opacidade", 0.0, 1.0, Some(0.55))?,
+            cor,
+        });
+    }
+    let dirs = saida
+        .iter()
+        .filter(|c| matches!(c.tipo, TipoControle::Direcional { .. }))
+        .count();
+    if dirs > 1 {
+        return Err("estado.controles: só um direcional".into());
+    }
+    Ok(Some(saida))
 }
 
 #[derive(Debug, Default)]
@@ -30,6 +177,11 @@ pub struct Entrada {
     /// Botão de ação: tecla Espaço ou um dedo na metade direita da tela.
     acao_tecla: bool,
     acao_dedo: Option<i64>,
+    /// `estado.controles` (None = padrão antigo) e os botões apertados agora: (índice do controle, dedo).
+    controles: Option<Vec<Controle>>,
+    botoes: Vec<(usize, i64)>,
+    /// Largura / altura da tela lógica (0 = 16:9).
+    aspecto: f32,
 }
 
 fn indice(d: Direcao) -> usize {
@@ -42,6 +194,63 @@ fn indice(d: Direcao) -> usize {
 }
 
 impl Entrada {
+    /// Troca os controles de toque (`None` = padrão antigo). Solta o que estiver apertado.
+    pub fn configurar(&mut self, controles: Option<Vec<Controle>>) {
+        self.controles = controles;
+        self.dedo = None;
+        self.acao_dedo = None;
+        self.botoes.clear();
+    }
+
+    /// Proporção da tela lógica (muda no modo `expandir`).
+    pub fn definir_aspecto(&mut self, aspecto: f32) {
+        if aspecto.is_finite() && aspecto > 0.1 {
+            self.aspecto = aspecto;
+        }
+    }
+
+    fn asp(&self) -> f32 {
+        if self.aspecto > 0.0 {
+            self.aspecto
+        } else {
+            PROPORCAO
+        }
+    }
+
+    pub fn controles(&self) -> Option<&[Controle]> {
+        self.controles.as_deref()
+    }
+
+    fn raio_do_dedo(&self) -> Option<f32> {
+        self.dedo.map(|d| d.raio)
+    }
+
+    fn botao_apertado(&self, indice: usize) -> bool {
+        self.botoes.iter().any(|(i, _)| *i == indice)
+    }
+
+    /// Botão configurado com este nome apertado agora?
+    pub fn botao(&self, nome: &str) -> bool {
+        self.controles.as_ref().is_some_and(|cs| {
+            self.botoes
+                .iter()
+                .any(|(i, _)| matches!(&cs[*i].tipo, TipoControle::Botao { nome: n } if n == nome))
+        })
+    }
+
+    /// Nomes dos botões configurados e se estão apertados (para virar variáveis do jogo).
+    pub fn estado_dos_botoes(&self) -> Vec<(String, bool)> {
+        let Some(cs) = &self.controles else {
+            return Vec::new();
+        };
+        cs.iter()
+            .filter_map(|c| match &c.tipo {
+                TipoControle::Botao { nome } => Some((nome.clone(), self.botao(nome))),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn tecla(&mut self, d: Direcao, apertada: bool) {
         self.teclas[indice(d)] = apertada;
     }
@@ -52,7 +261,7 @@ impl Entrada {
 
     /// Botão de ação apertado agora (teclado ou toque).
     pub fn acao(&self) -> bool {
-        self.acao_tecla || self.acao_dedo.is_some()
+        self.acao_tecla || self.acao_dedo.is_some() || self.botao("acao")
     }
 
     /// Janela perdeu o foco etc.: nada fica "preso" apertado.
@@ -61,11 +270,15 @@ impl Entrada {
         self.dedo = None;
         self.acao_tecla = false;
         self.acao_dedo = None;
+        self.botoes.clear();
     }
 
     /// Toque começou em (x, y) normalizados 0..1. A metade esquerda comanda o direcional (um dedo por vez); a
     /// direita é o botão de ação. Devolve `true` se o toque foi usado como direcional.
     pub fn dedo_baixo(&mut self, id: i64, x: f32, y: f32) -> bool {
+        if let Some(cs) = self.controles.clone() {
+            return self.dedo_baixo_configurado(&cs, id, x, y);
+        }
         if x >= 0.5 && self.acao_dedo.is_none() {
             self.acao_dedo = Some(id);
             return false;
@@ -75,8 +288,49 @@ impl Entrada {
                 id,
                 origem: (x, y),
                 atual: (x, y),
+                raio: RAIO_TOQUE,
             });
             return true;
+        }
+        false
+    }
+
+    /// Toque com `estado.controles`: cada botão responde só ao próprio círculo (com 15% de folga); o direcional fixo, a
+    /// até 1,6 raio do centro; o flutuante, dentro da `zona`. Devolve `true` se virou direcional.
+    fn dedo_baixo_configurado(&mut self, cs: &[Controle], id: i64, x: f32, y: f32) -> bool {
+        let asp = self.asp();
+        let dist = |c: &Controle| ((x - c.x) * asp).hypot(y - c.y);
+        for (i, c) in cs.iter().enumerate() {
+            if matches!(c.tipo, TipoControle::Botao { .. })
+                && dist(c) <= c.raio * 1.15
+                && !self.botoes.iter().any(|(j, _)| *j == i)
+            {
+                self.botoes.push((i, id));
+                return false;
+            }
+        }
+        if self.dedo.is_some() {
+            return false;
+        }
+        for c in cs {
+            let TipoControle::Direcional { flutuante, zona } = &c.tipo else {
+                continue;
+            };
+            let dentro = if *flutuante {
+                x >= zona.0 && x <= zona.2 && y >= zona.1 && y <= zona.3
+            } else {
+                dist(c) <= c.raio * 1.6
+            };
+            if dentro {
+                let origem = if *flutuante { (x, y) } else { (c.x, c.y) };
+                self.dedo = Some(Dedo {
+                    id,
+                    origem,
+                    atual: (x, y),
+                    raio: c.raio,
+                });
+                return true;
+            }
         }
         false
     }
@@ -91,6 +345,7 @@ impl Entrada {
         if self.acao_dedo == Some(id) {
             self.acao_dedo = None;
         }
+        self.botoes.retain(|(_, d)| *d != id);
         if self.dedo.is_some_and(|d| d.id == id) {
             self.dedo = None;
         }
@@ -106,8 +361,8 @@ impl Entrada {
             return (0.0, 0.0);
         };
         // Em unidades de altura, para o círculo não ficar achatado em telas largas.
-        let dx = (d.atual.0 - d.origem.0) * PROPORCAO / RAIO_TOQUE;
-        let dy = (d.atual.1 - d.origem.1) / RAIO_TOQUE;
+        let dx = (d.atual.0 - d.origem.0) * self.asp() / d.raio;
+        let dy = (d.atual.1 - d.origem.1) / d.raio;
         let m = dx.hypot(dy);
         if !m.is_finite() || m < ZONA_MORTA {
             return (0.0, 0.0);
@@ -183,20 +438,71 @@ fn faixas(cx: f32, cy: f32, r: f32, r_in: f32) -> Vec<crate::render::RetF> {
     v
 }
 
-fn camada(rects: Vec<crate::render::RetF>, r: u8, g: u8, b: u8) -> crate::hud_jogo::TextoPronto {
+fn camada(
+    rects: Vec<crate::render::RetF>,
+    cor: (u8, u8, u8),
+    alfa: f32,
+) -> crate::hud_jogo::TextoPronto {
     crate::hud_jogo::TextoPronto {
-        cor: crate::render::Cor(r, g, b),
+        cor: crate::render::Cor(cor.0, cor.1, cor.2),
+        alfa: (alfa.clamp(0.0, 1.0) * 255.0).round() as u8,
         rects,
     }
 }
 
-/// Direcional virtual redondo: base (disco escuro + aro) e botão que acompanha o dedo; vazio sem dedo na tela.
+/// Opacidade padrão dos controles de toque.
+const OPACIDADE: f32 = 0.55;
+
+/// Base redonda (disco escuro, aro e botão que acompanha o dedo), com a opacidade `op` (0 a 1).
+#[allow(clippy::too_many_arguments)]
+fn desenhar_direcional(
+    cx: f32,
+    cy: f32,
+    r: f32,
+    dx: f32,
+    dy: f32,
+    cor: (u8, u8, u8),
+    op: f32,
+) -> Vec<crate::hud_jogo::TextoPronto> {
+    vec![
+        camada(disco(cx, cy, r), (30, 36, 60), op * 0.7),
+        camada(anel(cx, cy, r, 3.0), cor, (op * 1.4).min(1.0)),
+        camada(
+            disco(cx + dx, cy + dy, r * 0.42),
+            (225, 230, 248),
+            (op * 1.5).min(1.0),
+        ),
+    ]
+}
+
+/// Botão redondo, mais claro enquanto apertado.
+fn desenhar_botao(
+    cx: f32,
+    cy: f32,
+    r: f32,
+    apertado: bool,
+    cor: (u8, u8, u8),
+    op: f32,
+) -> Vec<crate::hud_jogo::TextoPronto> {
+    let (fundo, miolo, mult) = if apertado {
+        ((90, 110, 180), (235, 240, 255), 1.5)
+    } else {
+        ((30, 36, 60), cor, 1.0)
+    };
+    vec![
+        camada(disco(cx, cy, r), fundo, (op * 0.7 * mult).min(1.0)),
+        camada(anel(cx, cy, r, 3.0), cor, (op * 1.4).min(1.0)),
+        camada(disco(cx, cy, r * 0.5), miolo, (op * mult).min(1.0)),
+    ]
+}
+
+/// Direcional virtual (padrão antigo: flutuante, sob o dedo); vazio sem dedo na tela.
 pub fn desenho_direcional(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::TextoPronto> {
     let Some((o, a)) = e.direcional() else {
         return Vec::new();
     };
     let (w, h) = (tela.0 as f32, tela.1 as f32);
-    let r = RAIO_TOQUE * h;
+    let r = e.raio_do_dedo().unwrap_or(RAIO_TOQUE) * h;
     let (cx, cy) = (o.0 * w, o.1 * h);
     // O botão acompanha o dedo, preso ao círculo da base.
     let (mut dx, mut dy) = ((a.0 - o.0) * w, (a.1 - o.1) * h);
@@ -205,33 +511,82 @@ pub fn desenho_direcional(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo:
         dx *= r / m;
         dy *= r / m;
     }
-    vec![
-        camada(disco(cx, cy, r), 40, 46, 70),
-        camada(anel(cx, cy, r, 3.0), 150, 160, 200),
-        camada(disco(cx + dx, cy + dy, r * 0.42), 220, 226, 245),
-    ]
+    desenhar_direcional(cx, cy, r, dx, dy, (150, 160, 200), OPACIDADE)
 }
 
-/// Botão de ação virtual redondo (canto inferior direito), só em telas de toque; acende enquanto apertado.
+/// Botão de ação virtual do padrão antigo (canto inferior direito).
 pub fn desenho_acao(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::TextoPronto> {
     let (w, h) = (tela.0 as f32, tela.1 as f32);
-    let r = RAIO_TOQUE * h;
-    let (cx, cy) = (0.88 * w, 0.78 * h);
-    let (fundo, miolo) = if e.acao() {
-        ((90, 110, 180), (235, 240, 255))
-    } else {
-        ((40, 46, 70), (120, 130, 175))
+    desenhar_botao(
+        0.88 * w,
+        0.78 * h,
+        RAIO_TOQUE * h,
+        e.acao(),
+        (120, 130, 175),
+        OPACIDADE,
+    )
+}
+
+/// Todos os controles de `estado.controles`, na ordem da lista. Direcional flutuante só aparece com o dedo na tela.
+pub fn desenho_controles(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::TextoPronto> {
+    let Some(cs) = e.controles() else {
+        return Vec::new();
     };
-    vec![
-        camada(disco(cx, cy, r), fundo.0, fundo.1, fundo.2),
-        camada(anel(cx, cy, r, 3.0), 150, 160, 200),
-        camada(disco(cx, cy, r * 0.5), miolo.0, miolo.1, miolo.2),
-    ]
+    let (w, h) = (tela.0 as f32, tela.1 as f32);
+    let mut v = Vec::new();
+    for (i, c) in cs.iter().enumerate() {
+        let r = c.raio * h;
+        match &c.tipo {
+            TipoControle::Botao { .. } => {
+                v.extend(desenhar_botao(
+                    c.x * w,
+                    c.y * h,
+                    r,
+                    e.botao_apertado(i),
+                    c.cor,
+                    c.opacidade,
+                ));
+            }
+            TipoControle::Direcional { flutuante, .. } => match e.direcional() {
+                Some((o, a)) => {
+                    let (mut dx, mut dy) = ((a.0 - o.0) * w, (a.1 - o.1) * h);
+                    let m = dx.hypot(dy);
+                    if m > r {
+                        dx *= r / m;
+                        dy *= r / m;
+                    }
+                    v.extend(desenhar_direcional(
+                        o.0 * w,
+                        o.1 * h,
+                        r,
+                        dx,
+                        dy,
+                        c.cor,
+                        c.opacidade,
+                    ));
+                }
+                None if !*flutuante => {
+                    v.extend(desenhar_direcional(
+                        c.x * w,
+                        c.y * h,
+                        r,
+                        0.0,
+                        0.0,
+                        c.cor,
+                        c.opacidade,
+                    ));
+                }
+                None => {}
+            },
+        }
+    }
+    v
 }
 
 #[cfg(test)]
 mod testes {
     use super::*;
+    use serde_json::json;
 
     fn perto(a: (f64, f64), b: (f64, f64)) -> bool {
         (a.0 - b.0).abs() < 1e-4 && (a.1 - b.1).abs() < 1e-4
@@ -407,5 +762,122 @@ mod testes {
         e.dedo_baixo(1, 0.2, 0.7);
         e.dedo_move(1, 0.3, 0.7);
         assert_eq!(desenho_direcional(&e, (800.0, 450.0)).len(), 3);
+    }
+
+    fn controles(json: serde_json::Value) -> Option<Vec<Controle>> {
+        ler_controles(&json!({ "controles": json })).unwrap()
+    }
+
+    fn jogo_com_controles() -> Entrada {
+        let mut e = Entrada::default();
+        e.configurar(controles(json!([
+            {"tipo": "direcional", "x": 0.15, "y": 0.75, "raio": 0.12},
+            {"tipo": "botao", "nome": "acao", "x": 0.9, "y": 0.75, "raio": 0.1},
+            {"tipo": "botao", "nome": "pular", "x": 0.75, "y": 0.85, "raio": 0.06}
+        ])));
+        e
+    }
+
+    #[test]
+    fn controles_ausentes_valem_o_padrao_antigo() {
+        assert_eq!(ler_controles(&json!({})).unwrap(), None);
+        assert_eq!(
+            ler_controles(&json!({"controles": []})).unwrap(),
+            Some(vec![])
+        );
+    }
+
+    #[test]
+    fn controles_invalidos_dao_mensagem() {
+        for ruim in [
+            json!({"controles": 3}),
+            json!([{"tipo": "joystick", "x": 0.5, "y": 0.5}]),
+            json!([{"tipo": "botao", "x": 0.5, "y": 0.5}]),
+            json!([{"tipo": "botao", "nome": "a b", "x": 0.5, "y": 0.5}]),
+            json!([{"tipo": "botao", "nome": "a", "x": 1.5, "y": 0.5}]),
+            json!([{"tipo": "botao", "nome": "a", "x": 0.5}]),
+            json!([{"tipo": "botao", "nome": "a", "x": 0.5, "y": 0.5, "raio": 0.9}]),
+            json!([{"tipo": "botao", "nome": "a", "x": 0.5, "y": 0.5, "zona": [0, 0, 1, 1]}]),
+            json!([{"tipo": "botao", "nome": "a", "x": 0.5, "y": 0.5, "cor": [1, 2]}]),
+            json!([{"tipo": "direcional", "x": 0.1, "y": 0.5, "zona": [0.6, 0, 0.5, 1]}]),
+            json!([{"tipo": "direcional", "x": 0.1, "y": 0.5}, {"tipo": "direcional", "x": 0.3, "y": 0.5}]),
+        ] {
+            let estado = if ruim.is_array() {
+                json!({"controles": ruim})
+            } else {
+                ruim.clone()
+            };
+            let e = ler_controles(&estado).unwrap_err();
+            assert!(e.contains("estado.controles"), "{ruim}: {e}");
+        }
+    }
+
+    #[test]
+    fn botao_so_responde_ao_proprio_circulo() {
+        let mut e = jogo_com_controles();
+        // Metade direita da tela, longe dos botões: não aperta nada.
+        assert!(!e.dedo_baixo(1, 0.6, 0.2));
+        assert!(!e.acao() && !e.botao("pular"));
+        // Dentro do botão de ação.
+        e.dedo_baixo(2, 0.9, 0.75);
+        assert!(e.acao());
+        assert!(!e.botao("pular"));
+        // Botão pequeno de pular.
+        e.dedo_baixo(3, 0.75, 0.85);
+        assert!(e.botao("pular"));
+        e.dedo_cima(2);
+        assert!(!e.acao() && e.botao("pular"));
+        assert_eq!(
+            e.estado_dos_botoes(),
+            vec![("acao".to_string(), false), ("pular".to_string(), true)]
+        );
+    }
+
+    #[test]
+    fn direcional_fixo_usa_a_base_configurada_e_ignora_toque_longe() {
+        let mut e = jogo_com_controles();
+        assert!(!e.dedo_baixo(1, 0.45, 0.1), "longe da base");
+        assert!(e.dedo_baixo(2, 0.16, 0.75), "perto da base");
+        // A origem é a base (0.15, 0.75), não o ponto do toque: 0.01 de largura é pouco, fica na zona morta.
+        assert_eq!(e.eixos(), (0.0, 0.0));
+        e.dedo_move(2, 0.15 + 0.12 / PROPORCAO, 0.75);
+        assert!(perto(e.eixos(), (1.0, 0.0)), "{:?}", e.eixos());
+    }
+
+    #[test]
+    fn direcional_flutuante_respeita_a_zona() {
+        let mut e = Entrada::default();
+        e.configurar(controles(json!([
+            {"tipo": "direcional", "x": 0.2, "y": 0.5, "flutuante": true, "zona": [0.0, 0.5, 0.4, 1.0]}
+        ])));
+        assert!(!e.dedo_baixo(1, 0.2, 0.2), "acima da zona");
+        assert!(e.dedo_baixo(2, 0.2, 0.8));
+        assert_eq!(e.direcional().unwrap().0, (0.2, 0.8));
+    }
+
+    #[test]
+    fn controles_desenham_todos_e_botao_fica_mais_forte_apertado() {
+        let mut e = jogo_com_controles();
+        let solto = desenho_controles(&e, (800.0, 450.0));
+        assert_eq!(solto.len(), 9, "direcional fixo + 2 botões, 3 camadas cada");
+        assert!(
+            solto.iter().all(|t| t.alfa < 255 && t.alfa > 0),
+            "transparentes"
+        );
+        e.dedo_baixo(1, 0.9, 0.75);
+        let apertado = desenho_controles(&e, (800.0, 450.0));
+        assert!(apertado[5].alfa > solto[5].alfa);
+        assert_eq!(
+            desenho_controles(&Entrada::default(), (800.0, 450.0)).len(),
+            0
+        );
+    }
+
+    #[test]
+    fn soltar_tudo_solta_botoes_configurados() {
+        let mut e = jogo_com_controles();
+        e.dedo_baixo(1, 0.9, 0.75);
+        e.soltar_tudo();
+        assert!(!e.acao());
     }
 }

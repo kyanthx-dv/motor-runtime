@@ -205,7 +205,7 @@
   "botao_acao": true,
   "musica": "musica",
   "tela": {
-   "modo": "caber",
+   "modo": "expandir",
    "resolucoes": [
     [
      800,
@@ -220,7 +220,22 @@
      900
     ]
    ]
-  }
+  },
+  "controles": [
+   {
+    "tipo": "direcional",
+    "x": 0.14,
+    "y": 0.74,
+    "raio": 0.13
+   },
+   {
+    "tipo": "botao",
+    "nome": "acao",
+    "x": 0.88,
+    "y": 0.76,
+    "raio": 0.11
+   }
+  ]
  },
  "entidades": [
   {

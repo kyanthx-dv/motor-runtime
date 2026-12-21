@@ -40,6 +40,8 @@ pub struct ElementoHud {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextoPronto {
     pub cor: Cor,
+    /// Opacidade de 0 (invisível) a 255 (opaco).
+    pub alfa: u8,
     pub rects: Vec<RetF>,
 }
 
@@ -246,6 +248,7 @@ pub fn montar(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoPronto> {
         fonte::retangulos(&e.texto(estado), 0, 0, e.escala, &mut tmp);
         saida.push(TextoPronto {
             cor: e.cor,
+            alfa: 255,
             rects: tmp
                 .iter()
                 .map(|&(x, y, w, h)| RetF {

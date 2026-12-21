@@ -85,6 +85,11 @@ pub trait Renderer {
     fn desenhar(&mut self, cor: Cor, rects: &[Ret]) -> Result<(), String>;
     /// Igual a `desenhar`, com retângulos de posição fracionária (entidades do jogo).
     fn desenhar_f(&mut self, cor: Cor, rects: &[RetF]) -> Result<(), String>;
+    /// Igual a `desenhar_f`, com opacidade (0 a 255). Sem suporte a mistura, desenha opaco.
+    fn desenhar_f_alfa(&mut self, cor: Cor, alfa: u8, rects: &[RetF]) -> Result<(), String> {
+        let _ = alfa;
+        self.desenhar_f(cor, rects)
+    }
     /// Decodifica e guarda uma textura. O chamador deve fazê-lo fora do laço por quadro.
     fn carregar_sprite(&mut self, png: &[u8]) -> Result<SpriteHandle, String> {
         let _ = png;
@@ -115,6 +120,11 @@ pub trait Renderer {
     /// Como a tela lógica se ajusta à janela (`estado.tela.modo`). Sem janela de verdade não faz nada.
     fn definir_modo_tela(&mut self, modo: crate::tela::ModoTela) -> Result<(), String> {
         let _ = modo;
+        Ok(())
+    }
+    /// Muda o tamanho da tela lógica (modo `expandir`: a largura acompanha a proporção da janela).
+    fn definir_tela_logica(&mut self, largura: u32, altura: u32) -> Result<(), String> {
+        let _ = (largura, altura);
         Ok(())
     }
     /// Liga ou desliga a tela cheia (só PC).
@@ -297,7 +307,7 @@ impl Desenhista {
         }
         // HUD de jogo (coordenadas de tela, depois do mundo) e por cima o HUD de diagnóstico.
         for t in hud_jogo.textos.iter().filter(|t| !t.rects.is_empty()) {
-            r.desenhar_f(t.cor, &t.rects)?;
+            r.desenhar_f_alfa(t.cor, t.alfa, &t.rects)?;
         }
         // Texto com fonte TTF: uma textura por letra.
         for (h, destino) in hud_jogo.glifos {
