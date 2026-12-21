@@ -19,14 +19,14 @@
 //! ```
 //! - Posição: `ancora` (`topo_esq` padrão, `topo`, `topo_dir`, `esq`, `centro`, `dir`, `base_esq`, `base`,
 //!   `base_dir`) liga o mesmo ponto do elemento ao ponto do PAI (a tela, para elementos da raiz); `x` e `y` são o
-//!   deslocamento em pixels a partir dali. `w` e `h` em pixels; painel e barra precisam deles, texto usa a largura do
-//!   pai e a altura da linha se faltarem.
+//!   deslocamento em pixels a partir dali. `w` e `h` em pixels; painel e barra precisam deles, texto abraça o conteúdo
+//!   (largura e altura da linha) se faltarem.
 //! - `visivel` (padrão true), `se` (condições de `estado.vars`, como no HUD) e `opacidade` (0 a 1, vale também para
 //!   os filhos) controlam o que aparece. `recorta: true` corta tudo o que os filhos desenharem fora da caixa.
 //! - `estilo` (painel, barra): `cor`, `cor2` (gradiente de `cor` até `cor2`, `gradiente` vertical ou horizontal),
 //!   `raio` (cantos, até 64), `borda` (`largura`, `cor`) e `sombra` (`x`, `y`, `cor`, `alfa`).
 //! - `texto`: `{variavel}` vira o valor de `estado.vars`; `fonte` (TTF em `assets/`) com `tamanho`, ou a fonte de
-//!   pixels com `escala` (1 a 8); `alinhar` (`esq`, `centro`, `dir`) dentro da caixa; `cor`.
+//!   pixels com `escala` (1 a 8); `alinhar` (`esq`, `centro`, `dir`) dentro da caixa (vale quando há `w`); `cor`.
 //! - `barra`: `valor` (variável ou número), `max` (variável ou número), `direcao` do enchimento (`direita` padrão,
 //!   `esquerda`, `cima`, `baixo`) e `preenchimento` (mesmas chaves de `estilo`; sem `raio` usa o do estilo).
 //! - Limites: 256 elementos e 6 níveis de filhos.
@@ -758,6 +758,17 @@ fn desenhar_barra(
     );
 }
 
+fn largura_texto(t: &TextoUi, ctx: &Contexto) -> Option<f32> {
+    let texto = hud_jogo::expandir(&t.partes, ctx.estado);
+    match &t.fonte {
+        Some(nome) => {
+            let (x0, x1, _, _) = crate::menu::caixa_ttf(ctx.fontes.get(nome)?, &texto, t.tamanho)?;
+            Some((x1 - x0).max(1.0))
+        }
+        None => Some(crate::fonte::largura(&texto, t.escala).max(1) as f32),
+    }
+}
+
 fn percorrer(
     elementos: &[Elemento],
     pai: RetF,
@@ -771,13 +782,14 @@ fn percorrer(
         .filter(|e| e.visivel && regras::avaliar(&e.se, ctx.estado))
     {
         let (altura_padrao, w_padrao) = match &e.tipo {
+            // Texto sem `w`: a caixa abraça o texto, para a âncora posicionar o texto de verdade.
             Tipo::Texto(t) => (
                 if t.fonte.is_some() {
                     t.tamanho * 1.3
                 } else {
                     (crate::fonte::ALTURA_LINHA * t.escala) as f32
                 },
-                pai.w,
+                largura_texto(t, ctx).unwrap_or(pai.w),
             ),
             _ => (pai.h, pai.w),
         };
@@ -1008,7 +1020,7 @@ mod testes {
     fn texto_de_pixels_expande_variaveis_e_alinha() {
         let c = montar_json(json!([
             {"tipo":"painel","w":400,"h":50,"filhos":[
-              {"tipo":"texto","texto":"Oi {nome} {pontos}","alinhar":"centro","cor":[5,6,7]}]}]));
+              {"tipo":"texto","texto":"Oi {nome} {pontos}","w":400,"alinhar":"centro","cor":[5,6,7]}]}]));
         let r = rets(&c);
         assert!(!r.is_empty() && r.iter().all(|x| x.0 == Cor(5, 6, 7)));
         let (min_x, max_x) = r.iter().fold((f32::MAX, f32::MIN), |a, x| {
@@ -1018,11 +1030,21 @@ mod testes {
         assert!((meio - 200.0).abs() < 8.0, "centrado: {meio}");
         // Mais variáveis, mais largura.
         let esq = montar_json(json!([
-            {"tipo":"texto","texto":"abc","alinhar":"esq"}]));
+            {"tipo":"texto","texto":"abc","w":800,"alinhar":"esq"}]));
         assert!(rets(&esq).iter().all(|x| x.2.x < 30.0));
         let dir = montar_json(json!([
-            {"tipo":"texto","texto":"abc","alinhar":"dir"}]));
+            {"tipo":"texto","texto":"abc","w":800,"alinhar":"dir"}]));
         assert!(rets(&dir).iter().all(|x| x.2.x > 700.0));
+    }
+
+    #[test]
+    fn texto_sem_largura_abraca_o_texto_e_a_ancora_funciona() {
+        let c = montar_json(json!([
+            {"tipo":"painel","w":400,"h":50,"filhos":[
+              {"tipo":"texto","texto":"abc","ancora":"dir","x":-10}]}]));
+        let r = rets(&c);
+        let max_x = r.iter().map(|x| x.2.x + x.2.w).fold(0.0, f32::max);
+        assert!((max_x - 390.0).abs() < 8.0, "{max_x}");
     }
 
     #[test]

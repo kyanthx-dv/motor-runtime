@@ -124,20 +124,6 @@
   ],
   "hud": [
    {
-    "id": "placar",
-    "tipo": "texto",
-    "texto": "Fase {fase}   Moedas: {pontos}   Vidas: {vidas}",
-    "x": 16,
-    "y": 8,
-    "cor": [
-     255,
-     255,
-     255
-    ],
-    "fonte": "fontes/LiberationSans-Bold.ttf",
-    "tamanho": 26
-   },
-   {
     "id": "venceu",
     "tipo": "texto",
     "texto": "VOCE VENCEU!",
@@ -257,6 +243,75 @@
    }
   },
   "interface": [
+   {
+    "id": "painel_placar",
+    "tipo": "painel",
+    "ancora": "topo_esq",
+    "x": 12,
+    "y": 10,
+    "w": 300,
+    "h": 44,
+    "estilo": {
+     "cor": [
+      44,
+      56,
+      120
+     ],
+     "cor2": [
+      20,
+      26,
+      66
+     ],
+     "gradiente": "vertical",
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 4,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.45
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "FASE {fase}",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       214,
+       64
+      ],
+      "ancora": "esq",
+      "x": 14
+     },
+     {
+      "tipo": "texto",
+      "texto": "MOEDAS {pontos}",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "ancora": "dir",
+      "x": -14
+     }
+    ]
+   },
    {
     "id": "painel_vidas",
     "tipo": "painel",
