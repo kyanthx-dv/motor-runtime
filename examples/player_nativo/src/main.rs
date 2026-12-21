@@ -31,6 +31,25 @@ fn main() {
             "--auto-sair" => o.auto_sair = a.next().and_then(|v| v.parse().ok()),
             "--software" => o.software = true,
             "--console" => console = true,
+            // Ferramentas de teste sem mão humana: salva o último quadro em BMP e injeta teclas em horários certos.
+            "--captura" => o.captura = a.next(),
+            "--teclas" => {
+                let txt = a.next().unwrap_or_default();
+                for par in txt.split(',').filter(|p| !p.is_empty()) {
+                    match par.split_once(':').and_then(|(t, k)| {
+                        let t: f64 = t.parse().ok()?;
+                        (t.is_finite() && t >= 0.0).then_some((t, k))
+                    }) {
+                        Some((t, k)) => o.teclas.push((t, k.to_string())),
+                        None => {
+                            eprintln!(
+                                "--teclas: use SEGUNDOS:TECLA,SEGUNDOS:TECLA (ex.: 1.5:Escape)"
+                            );
+                            std::process::exit(2);
+                        }
+                    }
+                }
+            }
             "--hud" => o.hud = Some(true),
             "--sem-hud" => o.hud = Some(false),
             "--despejar" => match a.next().and_then(|v| v.parse().ok()) {
@@ -77,6 +96,10 @@ fn main() {
                 std::process::exit(2);
             }
         }
+    }
+    if o.captura.is_some() && o.auto_sair.is_none() {
+        eprintln!("--captura precisa de --auto-sair (o quadro é salvo na saída)");
+        std::process::exit(2);
     }
     if let Some(passos) = despejar {
         let Some(pasta) = o.pacote.as_deref() else {

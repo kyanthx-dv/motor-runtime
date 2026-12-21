@@ -287,6 +287,13 @@ jobs:
           grep -q "saiu normalmente" saida-defensor.txt
           "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --auto-sair 3 | tee saida-pulo.txt
           grep -q "saiu normalmente" saida-pulo.txt
+          # Menus sem mão humana: Enter (Jogar), Esc (pausa), duas descidas + Enter (Configurações), captura do quadro.
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 2.5 --teclas "0.3:Return,0.8:Escape,1.1:Down,1.3:Down,1.5:Return" --captura menu.bmp | tee saida-menu.txt
+          grep -q "saiu normalmente" saida-menu.txt
+          test "$(wc -c < menu.bmp)" -gt 100000
+          # Pausa e Sair pelo teclado: o jogo fecha sozinho antes do auto-sair.
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 20 --teclas "0.3:Return,0.8:Escape,1.0:Up,1.2:Return" | tee saida-sair.txt
+          grep -q "saiu normalmente" saida-sair.txt
       - name: Jogo em arquivo único (.motor e .exe com jogo anexado)
         shell: bash
         env:

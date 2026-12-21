@@ -20,6 +20,17 @@ pub struct RendererSdl {
     textures: HashMap<u32, Texture<'static>>,
     proximo_sprite: u32,
     modo: crate::tela::ModoTela,
+    /// `esticar` e `preencher`: escala e deslocamento aplicados por nós ao desenhar. Sem `set_scale`/`set_viewport`
+    /// do SDL, que reescrevem as coordenadas do toque de um jeito que não dá para desfazer com segurança.
+    transf: Option<((f32, f32), (f32, f32))>,
+}
+
+/// Retângulo lógico -> retângulo de desenho, com a escala e o deslocamento do modo (se houver).
+fn rect_f(t: Option<((f32, f32), (f32, f32))>, x: f32, y: f32, w: f32, h: f32) -> FRect {
+    match t {
+        None => FRect::new(x, y, w, h),
+        Some((e, d)) => FRect::new(x * e.0 + d.0, y * e.1 + d.1, w * e.0, h * e.1),
+    }
 }
 
 impl RendererSdl {
@@ -39,6 +50,7 @@ impl RendererSdl {
     fn aplicar_modo(&mut self) -> Result<(), String> {
         use crate::tela::{ajuste, ModoTela};
         self.coordenadas_da_janela()?;
+        self.transf = None;
         match self.modo {
             ModoTela::Caber | ModoTela::Inteiro | ModoTela::Expandir => {
                 self.canvas
@@ -49,18 +61,7 @@ impl RendererSdl {
             }
             ModoTela::Esticar | ModoTela::Preencher => {
                 let (jw, jh) = self.canvas.output_size()?;
-                let (e, d) = ajuste(self.modo, self.logico, (jw, jh));
-                self.canvas.set_scale(e.0, e.1)?;
-                let (vw, vh) = (
-                    (self.logico.0 as f32 * e.0).round().max(1.0) as u32,
-                    (self.logico.1 as f32 * e.1).round().max(1.0) as u32,
-                );
-                self.canvas.set_viewport(Some(Rect::new(
-                    d.0.round() as i32,
-                    d.1.round() as i32,
-                    vw,
-                    vh,
-                )));
+                self.transf = Some(ajuste(self.modo, self.logico, (jw, jh)));
             }
         }
         Ok(())
@@ -110,6 +111,7 @@ impl RendererSdl {
             textures: HashMap::new(),
             proximo_sprite: 0,
             modo: crate::tela::ModoTela::default(),
+            transf: None,
         })
     }
 }
@@ -166,6 +168,18 @@ impl Renderer for RendererSdl {
     }
 
     fn desenhar(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {
+        if self.transf.is_some() {
+            let fr: Vec<RetF> = rects
+                .iter()
+                .map(|r| RetF {
+                    x: r.x as f32,
+                    y: r.y as f32,
+                    w: r.w as f32,
+                    h: r.h as f32,
+                })
+                .collect();
+            return self.desenhar_f(c, &fr);
+        }
         self.canvas.set_draw_color(Color::RGB(c.0, c.1, c.2));
         self.rects.clear();
         self.rects
@@ -175,9 +189,10 @@ impl Renderer for RendererSdl {
 
     fn desenhar_f(&mut self, c: Cor, rects: &[RetF]) -> Result<(), String> {
         self.canvas.set_draw_color(Color::RGB(c.0, c.1, c.2));
+        let t = self.transf;
         self.frects.clear();
         self.frects
-            .extend(rects.iter().map(|r| FRect::new(r.x, r.y, r.w, r.h)));
+            .extend(rects.iter().map(|r| rect_f(t, r.x, r.y, r.w, r.h)));
         self.canvas.fill_frects(&self.frects)
     }
 
@@ -187,9 +202,10 @@ impl Renderer for RendererSdl {
         }
         self.canvas.set_blend_mode(sdl2::render::BlendMode::Blend);
         self.canvas.set_draw_color(Color::RGBA(c.0, c.1, c.2, alfa));
+        let t = self.transf;
         self.frects.clear();
         self.frects
-            .extend(rects.iter().map(|r| FRect::new(r.x, r.y, r.w, r.h)));
+            .extend(rects.iter().map(|r| rect_f(t, r.x, r.y, r.w, r.h)));
         let r = self.canvas.fill_frects(&self.frects);
         self.canvas.set_blend_mode(sdl2::render::BlendMode::None);
         r
@@ -247,7 +263,8 @@ impl Renderer for RendererSdl {
             .ok_or_else(|| format!("handle de Sprite inexistente: {}", handle.0))?;
         // Retângulo fracionário: com a tela lógica escalada, arredondar em unidades lógicas fazia letras e sprites
         // tremerem 1–2 pixels da janela. Assim a posição cai exatamente onde o chamador calculou.
-        let rect = FRect::new(
+        let rect = rect_f(
+            self.transf,
             destino.x,
             destino.y,
             destino.w.max(0.01),
@@ -269,8 +286,10 @@ impl Renderer for RendererSdl {
 
     fn desenhar_janela(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {
         // Desliga a tela lógica só para este desenho: coordenadas em pixels da janela (texto nítido).
+        let transf = self.transf.take();
         self.coordenadas_da_janela()?;
         let r = self.desenhar(c, rects);
+        self.transf = transf;
         self.aplicar_modo()?;
         r
     }
@@ -281,5 +300,14 @@ impl Renderer for RendererSdl {
 
     fn apresentar(&mut self) {
         self.canvas.present();
+    }
+
+    fn capturar(&mut self, caminho: &str) -> Result<(), String> {
+        use sdl2::pixels::PixelFormatEnum;
+        let (w, h) = self.canvas.output_size()?;
+        let mut pixels = self.canvas.read_pixels(None, PixelFormatEnum::ARGB8888)?;
+        let superficie =
+            sdl2::surface::Surface::from_data(&mut pixels, w, h, w * 4, PixelFormatEnum::ARGB8888)?;
+        superficie.save_bmp(caminho)
     }
 }

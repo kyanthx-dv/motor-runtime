@@ -9,6 +9,7 @@ pub mod fonte;
 pub mod hud_jogo;
 pub mod input;
 pub mod interpolacao;
+pub mod menu;
 pub mod pacote;
 pub mod regras;
 pub mod relogio;
