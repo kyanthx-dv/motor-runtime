@@ -154,3 +154,15 @@ Boas práticas:
 - Tela lógica fixa em 16:9 (faixas pretas nas laterais em telas diferentes).
 - O jogo vai junto com o player: o `.motor` é ofuscado, não protegido (quem quiser extrair, consegue).
 - Uma cena por jogo (ainda sem menus nem troca de fase).
+
+
+## Tela, janela e tela cheia (`estado.tela`)
+
+```json
+"tela": { "modo": "caber", "resolucoes": [[800, 450], [1280, 720], [1920, 1080]], "tela_cheia": false }
+```
+
+- `modo`: `caber` (padrão, inteira com faixas pretas), `inteiro` (escala inteira, pixel nítido), `esticar`
+  (preenche a janela e deforma) ou `preencher` (preenche sem deformar e corta as bordas).
+- `resolucoes`: tamanhos de janela no computador. A primeira é a inicial; **F10** passa para a próxima.
+- `tela_cheia`: abre em tela cheia. **F11** alterna a qualquer momento. No celular o jogo já ocupa a tela toda.

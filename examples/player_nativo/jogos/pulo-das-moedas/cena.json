@@ -203,7 +203,24 @@
    "musica": "sons/musica.wav"
   },
   "botao_acao": true,
-  "musica": "musica"
+  "musica": "musica",
+  "tela": {
+   "modo": "caber",
+   "resolucoes": [
+    [
+     800,
+     450
+    ],
+    [
+     1280,
+     720
+    ],
+    [
+     1600,
+     900
+    ]
+   ]
+  }
  },
  "entidades": [
   {
