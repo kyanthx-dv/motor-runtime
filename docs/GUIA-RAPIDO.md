@@ -412,3 +412,15 @@ O script do jogador mostra como deixar o pulo bom só com script (sem mexer no m
 - `colunas` (1 a 8) faz grade; `rolagem: false` desliga a rolagem; até 64 itens.
 - Qualquer painel pode rolar com `"recorta": true, "rolagem": true, "conteudo": ALTURA_TOTAL`: roda do mouse sobre ele, ou arrastar com o mouse/dedo (movimento maior que 8 px deixa de ser clique).
 - Exemplo completo: a loja do Pulo das Moedas (`cenas/loja.json`), aberta entre as fases: gasta moedas e compra vidas. A vitória passou a contar moedas colhidas (`colhidas`), então gastar não atrapalha.
+
+### Interruptor e slider
+
+```json
+{"id": "som", "tipo": "alternar", "variavel": "som_ligado", "w": 64, "h": 32,
+ "estilo": {"cor": [70,70,90], "raio": 16}, "ligado": {"cor": [80,200,120]}, "cor_botao": [255,255,255]}
+{"id": "volume", "tipo": "slider", "variavel": "volume", "min": 0, "max": 10, "passo": 1, "w": 320, "h": 12,
+ "estilo": {"cor": [18,22,56], "raio": 6}, "preenchimento": {"cor": [255,214,64], "raio": 6}}
+```
+- **alternar** desenha o trilho (`estilo`, e `ligado` por cima quando a variável booleana é `true`) e o botão. Clicar gera o evento `ui`; a regra decide o que fazer, normalmente a nova ação `{"alternar": {"variavel": "som_ligado"}}`, que inverte a variável.
+- **slider** escreve direto na variável numérica enquanto se arrasta (mouse ou dedo), de `min` a `max`, em múltiplos de `passo` (0 = contínuo). Ele tem prioridade sobre a rolagem de uma lista que o contenha.
+- Os dois precisam de `id`, `w`, `h` e `variavel` existente em `estado.vars` (booleana no alternar, numérica no slider). Scripts e regras leem a variável como qualquer outra.
