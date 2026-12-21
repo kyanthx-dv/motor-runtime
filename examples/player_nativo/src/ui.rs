@@ -35,7 +35,7 @@ use crate::hud_jogo::{self, Parte};
 use crate::regras::{self, Condicao};
 use crate::render::{Cor, RetF};
 use crate::texto_ttf::{Fonte, TextoTtf};
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -605,7 +605,7 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
         pecas_para_cmds(p, (r.x + s.x, r.y + s.y), opac * s.alfa, saida);
     }
     if let Some(c) = e.cor {
-        let (largura_borda, cor_borda) = e.borda.map_or((0.0, c), |(l, cb)| (l, cb));
+        let (largura_borda, cor_borda) = e.borda.unwrap_or((0.0, c));
         if largura_borda > 0.0 {
             // Borda e miolo não se sobrepõem: a opacidade vale igual nos dois.
             let bw = largura_borda.round().max(1.0);
@@ -825,9 +825,6 @@ pub fn montar(elementos: &[Elemento], ctx: &Contexto, area: (f32, f32)) -> Vec<C
     percorrer(elementos, tela, 1.0, None, ctx, &mut saida);
     saida
 }
-
-#[allow(dead_code)]
-fn _usa(_: &Map<String, Value>) {}
 
 #[cfg(test)]
 mod testes {
