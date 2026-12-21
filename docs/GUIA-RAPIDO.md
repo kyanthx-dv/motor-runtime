@@ -392,3 +392,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 ## Hitboxes (depuração)
 
 **F3** liga e desliga o desenho das caixas de colisão (`Body`) por cima do mundo; `--hitboxes` já abre ligado. Amarelo = sensor (gatilho), verde = corpo fixo (`massa` 0), rosa = corpo que se move. Círculo, retângulo e polígono; uma cruz marca o centro usado pela física.
+
+## Sensação de plataforma (exemplo `jogador.rhai` do Pulo das Moedas)
+
+O script do jogador mostra como deixar o pulo bom só com script (sem mexer no motor): aceleração e atrito no chão e no ar, **coyote time** (pular até 0,1 s depois de sair da plataforma), **pulo guardado** (apertar um pouco antes de pousar vale), **pulo variável** (soltar o botão cedo corta o pulo) e queda mais pesada que a subida. Os números ficam no começo de `a_cada_passo`; copie o arquivo e ajuste.
