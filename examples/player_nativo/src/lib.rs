@@ -5,6 +5,7 @@ pub mod animacao_sprite;
 pub mod audio;
 pub mod camera_vista;
 pub mod cursor;
+pub mod efeitos;
 pub mod empacotar;
 pub mod fonte;
 pub mod hud_jogo;

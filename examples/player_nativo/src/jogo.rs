@@ -3,6 +3,7 @@ use crate::animacao_sprite::{self, Folha};
 use crate::audio::{Mixer, Som};
 use crate::camera_vista::VistaCamera;
 use crate::cursor::{self, Forma};
+use crate::efeitos::{self, Efeitos};
 use crate::hud_jogo;
 use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
@@ -568,6 +569,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut cursor_no_menu: Option<bool> = None;
     let mut cena_atual: Option<String> = None;
     let mut destino: Option<Destino> = None;
+    // Efeitos de tela e câmera; troca de cena com transição espera o fade de saída terminar.
+    let mut fx = Efeitos::default();
+    let mut troca_pendente: Option<(Destino, f64, crate::render::Cor)> = None;
+    let mut fade_ao_entrar: Option<(crate::render::Cor, f64)> = None;
     // Valores das variáveis persistidas na entrada da cena atual (reiniciar a cena volta a eles).
     let mut ao_entrar = progresso::capturar(&cena, &persistir);
     // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
@@ -899,6 +904,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 };
                 reiniciar_mesma = false;
+                fx.limpar();
+                if let Some((cor, d)) = fade_ao_entrar.take() {
+                    fx.iniciar(efeitos::Efeito {
+                        tipo: efeitos::Tipo::FadeEntrada { cor },
+                        duracao: d,
+                    });
+                }
                 let alvo = alvo.filter(|n| n != "principal");
                 let pk = carregar_pacote(origem, alvo.as_deref())?;
                 let chave = alvo.clone().unwrap_or_default();
@@ -956,7 +968,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
         }
-        let passos = if pausado || fim || menu_aberto(&menu) {
+        fx.avancar(real);
+        if let Some(p) = &mut troca_pendente {
+            p.1 -= real;
+            if p.1 <= 0.0 {
+                let (dest, d, cor) = troca_pendente.take().expect("pendente");
+                destino = Some(dest);
+                fade_ao_entrar = Some((cor, d));
+            }
+        }
+        let passos = if pausado || fim || menu_aberto(&menu) || troca_pendente.is_some() {
             0
         } else {
             relogio.quadro(real).passos
@@ -1005,13 +1026,27 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         }
                     }
                 }
+                for e in &saida.efeitos {
+                    fx.iniciar(*e);
+                }
                 if let Some(n) = &saida.ir_para {
                     let n = if n == "principal" {
                         None
                     } else {
                         Some(n.clone())
                     };
-                    destino = Some(Destino::Cena(n));
+                    match saida.transicao {
+                        // Com transição: a tela escurece, o jogo espera, e só então a cena troca.
+                        Some((cor, d)) => {
+                            fx.iniciar(efeitos::Efeito {
+                                tipo: efeitos::Tipo::FadeSaida { cor },
+                                duracao: d,
+                            });
+                            troca_pendente = Some((Destino::Cena(n), d, cor));
+                            entrada.soltar_tudo();
+                        }
+                        None => destino = Some(Destino::Cena(n)),
+                    }
                 }
                 if !saida.destruidos.is_empty() {
                     cena.flush();
@@ -1075,7 +1110,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             // Fim de partida ou troca de cena: os passos que sobraram deste quadro não rodam.
-            if fim || destino.is_some() {
+            if fim || destino.is_some() || troca_pendente.is_some() {
                 break;
             }
         }
@@ -1125,7 +1160,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let tela = (tela_viva.0 as u32, tela_viva.1 as u32);
         if modo_pacote {
             // A câmera vale só para o mundo (sprites e retângulos); o HUD fica em coordenadas de tela.
-            let cam = VistaCamera::ler(&cena.estado, alfa, tela_viva);
+            let visual = fx.visual();
+            let cam = VistaCamera::ler(&cena.estado, alfa, tela_viva).com_efeitos(
+                visual.dx,
+                visual.dy,
+                visual.zoom,
+            );
+            let camadas = fx.camadas();
             let itens = cena
                 .posicoes()
                 .zip(visuais.iter())
@@ -1198,6 +1239,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 &HudJogo {
                     textos: &textos,
                     glifos: &glifos,
+                    sobre: &camadas,
                 },
             )?;
         } else {
