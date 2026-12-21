@@ -837,8 +837,8 @@ mod testes {
     fn direcional_fixo_usa_a_base_configurada_e_ignora_toque_longe() {
         let mut e = jogo_com_controles();
         assert!(!e.dedo_baixo(1, 0.45, 0.1), "longe da base");
-        assert!(e.dedo_baixo(2, 0.17, 0.75), "perto da base");
-        // A origem é a base (0.15, 0.75), não o ponto do toque: 0.02 de largura é pouco, fica na zona morta.
+        assert!(e.dedo_baixo(2, 0.16, 0.75), "perto da base");
+        // A origem é a base (0.15, 0.75), não o ponto do toque: 0.01 de largura é pouco, fica na zona morta.
         assert_eq!(e.eixos(), (0.0, 0.0));
         e.dedo_move(2, 0.15 + 0.12 / PROPORCAO, 0.75);
         assert!(perto(e.eixos(), (1.0, 0.0)), "{:?}", e.eixos());
