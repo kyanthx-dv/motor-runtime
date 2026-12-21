@@ -108,6 +108,13 @@ pub enum Tipo {
     Alternar(AlternarUi),
     /// Controle deslizante que escreve numa variável numérica enquanto se arrasta.
     Slider(SliderUi),
+    /// Analógico de toque/mouse: arrastar dentro da caixa move o botão e gera um eixo (x, y).
+    Joystick(JoystickUi),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JoystickUi {
+    pub cor_botao: Cor,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -150,6 +157,9 @@ pub struct Elemento {
     pub pressionado: Option<Variante>,
     /// Altura do conteúdo, se o elemento rola (mouse, roda e arrastar): os filhos andam dentro da caixa, cortados por ela.
     pub conteudo: Option<f32>,
+    /// Controle de jogo: enquanto apertado vale como `esquerda`, `direita`, `cima`, `baixo`, `acao` ou um nome livre
+    /// (vira a variável `botao_<nome>`).
+    pub entrada: Option<String>,
 }
 
 /// Mudanças de aparência enquanto o mouse está em cima (`hover`) ou apertando (`pressionado`).
@@ -184,6 +194,9 @@ const CHAVES: &[&str] = &[
     "recorta",
     "estilo",
     "filhos",
+    "entrada",
+    "forma",
+    "cor_texto",
     "variavel",
     "min",
     "passo",
@@ -445,6 +458,64 @@ fn expandir_lista(v: &Value, onde: &str) -> Result<Value, String> {
     Ok(Value::Object(p))
 }
 
+/// `{"tipo":"botao"}` é um atalho: painel clicável com a aparência padrão (cinza transparente, retângulo ou
+/// `forma: "circulo"`), que o dev troca por `estilo`, `hover` e `pressionado`. `texto` (opcional) vira um filho.
+fn expandir_botao(v: &Value, onde: &str) -> Result<Value, String> {
+    use serde_json::json;
+    let m = v
+        .as_object()
+        .ok_or_else(|| format!("{onde}: precisa ser um objeto"))?;
+    let circulo = match m.get("forma").and_then(Value::as_str) {
+        None | Some("retangulo") => false,
+        Some("circulo") => true,
+        Some(_) => {
+            return Err(format!(
+                "{onde}: `forma` do botão é \"retangulo\" ou \"circulo\""
+            ))
+        }
+    };
+    let w = m.get("w").and_then(Value::as_f64);
+    let h = m.get("h").and_then(Value::as_f64);
+    let raio = match (circulo, w, h) {
+        (true, Some(w), Some(h)) => w.min(h) / 2.0,
+        _ => 10.0,
+    };
+    let mut p: serde_json::Map<String, Value> = m
+        .iter()
+        .filter(|(k, _)| !["forma", "texto", "fonte", "tamanho", "cor_texto"].contains(&k.as_str()))
+        .map(|(k, x)| (k.clone(), x.clone()))
+        .collect();
+    p.insert("tipo".into(), "painel".into());
+    p.entry("clicavel").or_insert(true.into());
+    if !p.contains_key("estilo") {
+        p.insert(
+            "estilo".into(),
+            json!({"cor": [150,150,160], "raio": raio, "borda": {"largura": 2, "cor": [230,230,240]}}),
+        );
+        p.entry("opacidade").or_insert(0.45.into());
+        p.entry("hover").or_insert(json!({"opacidade": 0.65}));
+        p.entry("pressionado").or_insert(json!({"opacidade": 0.85}));
+    } else if let Some(est) = p.get_mut("estilo").and_then(Value::as_object_mut) {
+        if circulo {
+            est.entry("raio").or_insert(raio.into());
+        }
+    }
+    if let Some(t) = m.get("texto") {
+        let mut f = json!({"tipo": "texto", "texto": t, "ancora": "centro",
+            "cor": m.get("cor_texto").cloned().unwrap_or(json!([255,255,255]))});
+        for k in ["fonte", "tamanho"] {
+            if let Some(x) = m.get(k) {
+                f[k] = x.clone();
+            }
+        }
+        let filhos = p.entry("filhos").or_insert(json!([]));
+        if let Some(a) = filhos.as_array_mut() {
+            a.insert(0, f);
+        }
+    }
+    Ok(Value::Object(p))
+}
+
 fn elemento(
     v: &Value,
     onde: &str,
@@ -454,11 +525,16 @@ fn elemento(
     total: &mut usize,
 ) -> Result<Elemento, String> {
     let expandido;
-    let v = if v.get("tipo").and_then(Value::as_str) == Some("lista") {
-        expandido = expandir_lista(v, onde)?;
-        &expandido
-    } else {
-        v
+    let v = match v.get("tipo").and_then(Value::as_str) {
+        Some("lista") => {
+            expandido = expandir_lista(v, onde)?;
+            &expandido
+        }
+        Some("botao") => {
+            expandido = expandir_botao(v, onde)?;
+            &expandido
+        }
+        _ => v,
     };
     let indice = *total;
     *total += 1;
@@ -593,6 +669,18 @@ fn elemento(
                 preenchimento: pre,
             })
         }
+        "joystick" => {
+            if w.is_none() || h.is_none() || id.is_none() {
+                return Err(format!("{onde}: joystick precisa de `id`, `w` e `h`"));
+            }
+            Tipo::Joystick(JoystickUi {
+                cor_botao: m
+                    .get("cor_botao")
+                    .map(|c| cor_de(c, &onde, "cor_botao"))
+                    .transpose()?
+                    .unwrap_or(Cor(255, 255, 255)),
+            })
+        }
         "alternar" | "slider" => {
             if w.is_none() || h.is_none() {
                 return Err(format!("{onde}: {tipo_nome} precisa de `w` e `h`"));
@@ -663,7 +751,7 @@ fn elemento(
         }
         outro => {
             return Err(format!(
-                "{onde}: tipo \"{outro}\" desconhecido (painel, texto, barra, alternar ou slider)"
+                "{onde}: tipo \"{outro}\" desconhecido (painel, botao, texto, barra, alternar, slider, joystick ou lista)"
             ))
         }
     };
@@ -691,11 +779,31 @@ fn elemento(
         }))
     };
     let (hover, pressionado) = (variante("hover")?, variante("pressionado")?);
+    let entrada = match m.get("entrada") {
+        None => None,
+        Some(v) => {
+            let n = v
+                .as_str()
+                .filter(|n| {
+                    !n.is_empty()
+                        && n.len() <= 24
+                        && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                })
+                .ok_or_else(|| {
+                    format!("{onde}: `entrada` é um nome com letras minúsculas, números e _ (ex.: \"esquerda\", \"acao\", \"pular\")")
+                })?;
+            Some(n.to_string())
+        }
+    };
     let clicavel = match m.get("clicavel") {
         None => {
             hover.is_some()
                 || pressionado.is_some()
-                || matches!(tipo, Tipo::Alternar(_) | Tipo::Slider(_))
+                || entrada.is_some()
+                || matches!(
+                    tipo,
+                    Tipo::Alternar(_) | Tipo::Slider(_) | Tipo::Joystick(_)
+                )
         }
         Some(v) => v
             .as_bool()
@@ -782,6 +890,7 @@ fn elemento(
         hover,
         pressionado,
         conteudo,
+        entrada,
     })
 }
 
@@ -1066,6 +1175,7 @@ struct Passo<'a> {
     ctx: &'a Contexto<'a>,
     inter: &'a Interacao,
     rolagem: &'a HashMap<usize, f32>,
+    knobs: &'a HashMap<usize, (f32, f32)>,
     alvos: Vec<Alvo>,
     areas: Vec<AreaRolagem>,
 }
@@ -1145,6 +1255,10 @@ fn percorrer(
                     indice: e.indice,
                     id: e.id.clone().unwrap_or_default(),
                     area,
+                    entrada: match &e.tipo {
+                        Tipo::Joystick(_) => Some("@joystick".to_string()),
+                        _ => e.entrada.clone(),
+                    },
                     slider: match &e.tipo {
                         Tipo::Slider(sl) => {
                             Some((sl.variavel.clone(), sl.min, sl.max, sl.passo, caixa))
@@ -1191,6 +1305,45 @@ fn percorrer(
                         h: d,
                     },
                     opac,
+                    saida,
+                );
+            }
+            Tipo::Joystick(j) => {
+                // Aparência padrão: base cinza transparente e bolinha branca; `estilo` troca a base.
+                let d = caixa.w.min(caixa.h);
+                let centro = (caixa.x + caixa.w / 2.0, caixa.y + caixa.h / 2.0);
+                let base_r = RetF {
+                    x: centro.0 - d / 2.0,
+                    y: centro.1 - d / 2.0,
+                    w: d,
+                    h: d,
+                };
+                if e.estilo.cor.is_none() && e.estilo.borda.is_none() {
+                    let base = Estilo {
+                        cor: Some(Cor(150, 150, 160)),
+                        raio: Some(d / 2.0),
+                        borda: Some((2.0, Cor(230, 230, 240))),
+                        ..Estilo::default()
+                    };
+                    desenhar_forma(&base, base_r, opac * 0.4, saida);
+                }
+                let (kx, ky) = passo.knobs.get(&e.indice).copied().unwrap_or((0.0, 0.0));
+                let kd = d * 0.45;
+                let alcance = d / 2.0 - kd / 2.0;
+                let botao = Estilo {
+                    cor: Some(j.cor_botao),
+                    raio: Some(kd / 2.0),
+                    ..Estilo::default()
+                };
+                desenhar_forma(
+                    &botao,
+                    RetF {
+                        x: centro.0 + kx * alcance - kd / 2.0,
+                        y: centro.1 + ky * alcance - kd / 2.0,
+                        w: kd,
+                        h: kd,
+                    },
+                    opac * 0.85,
                     saida,
                 );
             }
@@ -1283,6 +1436,8 @@ pub struct Alvo {
     pub area: RetF,
     /// Se for um slider: variável, faixa e o trilho inteiro (sem recorte) onde o valor é medido.
     pub slider: Option<(String, f64, f64, f64, RetF)>,
+    /// Controle de jogo: `Some(nome)` = botão de entrada; joystick = `"@joystick"`.
+    pub entrada: Option<String>,
 }
 
 /// Quem está sob o ponteiro e quem está sendo apertado (para os estilos `hover` e `pressionado`).
@@ -1305,6 +1460,7 @@ pub fn montar(
     area: (f32, f32),
     inter: &Interacao,
     rolagem: &HashMap<usize, f32>,
+    knobs: &HashMap<usize, (f32, f32)>,
 ) -> Montagem {
     let mut cmds = Vec::new();
     let tela = RetF {
@@ -1317,6 +1473,7 @@ pub fn montar(
         ctx,
         inter,
         rolagem,
+        knobs,
         alvos: Vec::new(),
         areas: Vec::new(),
     };
@@ -1521,6 +1678,159 @@ impl Ponteiro {
     }
 }
 
+/// Controles de jogo feitos na interface (`entrada` e `joystick`): vários dedos ao mesmo tempo, cada um preso ao
+/// elemento em que encostou até levantar.
+#[derive(Debug, Default)]
+pub struct EntradasUi {
+    alvos: Vec<Alvo>,
+    dedos: Vec<(i64, usize)>,
+    /// Posição do botão de cada joystick, de -1 a 1 (para desenhar e para virar o eixo).
+    pub knobs: HashMap<usize, (f32, f32)>,
+}
+
+/// Abaixo disto (fração do raio) o joystick não move o personagem.
+const ZONA_MORTA_UI: f32 = 0.2;
+
+impl EntradasUi {
+    pub fn tem_alvos(&self) -> bool {
+        !self.alvos.is_empty()
+    }
+
+    /// Atualiza a lista de controles do quadro. Dedo preso a um controle que sumiu é solto.
+    pub fn definir_alvos(&mut self, alvos: &[Alvo]) {
+        self.alvos = alvos
+            .iter()
+            .filter(|a| a.entrada.is_some())
+            .cloned()
+            .collect();
+        let existem: Vec<usize> = self.alvos.iter().map(|a| a.indice).collect();
+        self.dedos.retain(|(_, i)| existem.contains(i));
+        self.knobs.retain(|i, _| existem.contains(i));
+    }
+
+    fn alvo_em(&self, p: (f32, f32)) -> Option<&Alvo> {
+        self.alvos.iter().rev().find(|a| {
+            p.0 >= a.area.x
+                && p.0 < a.area.x + a.area.w
+                && p.1 >= a.area.y
+                && p.1 < a.area.y + a.area.h
+        })
+    }
+
+    fn mexer_joystick(&mut self, indice: usize, p: (f32, f32)) {
+        let Some(a) = self.alvos.iter().find(|a| a.indice == indice) else {
+            return;
+        };
+        let (cx, cy) = (a.area.x + a.area.w / 2.0, a.area.y + a.area.h / 2.0);
+        let r = a.area.w.min(a.area.h) / 2.0;
+        let (mut dx, mut dy) = ((p.0 - cx) / r, (p.1 - cy) / r);
+        let m = dx.hypot(dy);
+        if m > 1.0 {
+            dx /= m;
+            dy /= m;
+        }
+        self.knobs.insert(indice, (dx, dy));
+    }
+
+    /// Dedo (ou botão do mouse, com id -1) encostou em `p`. `true` = pegou um controle (o evento é consumido).
+    pub fn baixo(&mut self, id: i64, p: (f32, f32)) -> bool {
+        if self.dedos.iter().any(|(d, _)| *d == id) {
+            return true;
+        }
+        let Some((indice, joy)) = self
+            .alvo_em(p)
+            .map(|a| (a.indice, a.entrada.as_deref() == Some("@joystick")))
+        else {
+            return false;
+        };
+        self.dedos.push((id, indice));
+        if joy {
+            self.mexer_joystick(indice, p);
+        }
+        true
+    }
+
+    pub fn mover(&mut self, id: i64, p: (f32, f32)) -> bool {
+        let Some(&(_, indice)) = self.dedos.iter().find(|(d, _)| *d == id) else {
+            return false;
+        };
+        if self.knobs.contains_key(&indice)
+            || self
+                .alvos
+                .iter()
+                .any(|a| a.indice == indice && a.entrada.as_deref() == Some("@joystick"))
+        {
+            self.mexer_joystick(indice, p);
+        }
+        true
+    }
+
+    pub fn cima(&mut self, id: i64) -> bool {
+        let Some(pos) = self.dedos.iter().position(|(d, _)| *d == id) else {
+            return false;
+        };
+        let (_, indice) = self.dedos.remove(pos);
+        if !self.dedos.iter().any(|(_, i)| *i == indice) {
+            self.knobs.remove(&indice);
+        }
+        true
+    }
+
+    pub fn solta_tudo(&mut self) {
+        self.dedos.clear();
+        self.knobs.clear();
+    }
+
+    /// (esquerda, direita, cima, baixo), ação, eixo dos joysticks e nomes livres apertados agora.
+    #[allow(clippy::type_complexity)]
+    pub fn estado(&self) -> ([bool; 4], bool, (f32, f32), Vec<String>) {
+        let (mut dirs, mut acao, mut botoes) = ([false; 4], false, Vec::new());
+        let (mut ex, mut ey) = (0.0f32, 0.0f32);
+        for (_, indice) in &self.dedos {
+            let Some(a) = self.alvos.iter().find(|a| a.indice == *indice) else {
+                continue;
+            };
+            match a.entrada.as_deref() {
+                Some("esquerda") => dirs[0] = true,
+                Some("direita") => dirs[1] = true,
+                Some("cima") => dirs[2] = true,
+                Some("baixo") => dirs[3] = true,
+                Some("acao") => acao = true,
+                Some("@joystick") => {
+                    let (kx, ky) = self.knobs.get(indice).copied().unwrap_or((0.0, 0.0));
+                    if kx.hypot(ky) >= ZONA_MORTA_UI {
+                        ex += kx;
+                        ey += ky;
+                    }
+                }
+                Some(n) if !botoes.iter().any(|b| b == n) => botoes.push(n.to_string()),
+                Some(_) => {}
+                None => {}
+            }
+        }
+        let m = ex.hypot(ey);
+        if m > 1.0 {
+            ex /= m;
+            ey /= m;
+        }
+        (dirs, acao, (ex, ey), botoes)
+    }
+
+    /// Nomes livres de botão que existem na tela (para zerar `botao_<nome>` quando soltos).
+    pub fn nomes_livres(&self) -> Vec<String> {
+        let mut v: Vec<String> = Vec::new();
+        for a in &self.alvos {
+            if let Some(n) = a.entrada.as_deref() {
+                let proprio = ["esquerda", "direita", "cima", "baixo", "acao", "@joystick"];
+                if !proprio.contains(&n) && !v.iter().any(|x| x == n) {
+                    v.push(n.to_string());
+                }
+            }
+        }
+        v
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -1542,6 +1852,7 @@ mod testes {
             },
             (800.0, 450.0),
             &Interacao::default(),
+            &HashMap::new(),
             &HashMap::new(),
         )
         .cmds
@@ -1786,7 +2097,7 @@ mod testes {
         let ruim = |i: Value| ler(&estado(i)).unwrap_err();
         assert!(ruim(json!({})).contains("lista"));
         assert!(ruim(json!([1])).contains("objeto"));
-        assert!(ruim(json!([{"tipo":"botao","w":1,"h":1}])).contains("botao"));
+        assert!(ruim(json!([{"tipo":"tabela","w":1,"h":1}])).contains("tabela"));
         assert!(ruim(json!([{"w":1,"h":1}])).contains("tipo"));
         assert!(ruim(json!([{"tipo":"painel"}])).contains("`w` e `h`"));
         assert!(
@@ -1877,6 +2188,7 @@ mod testes {
             (800.0, 450.0),
             &Interacao::default(),
             &HashMap::new(),
+            &HashMap::new(),
         )
         .cmds;
         e["vars"]["vida"] = json!(100);
@@ -1888,6 +2200,7 @@ mod testes {
             },
             (800.0, 450.0),
             &Interacao::default(),
+            &HashMap::new(),
             &HashMap::new(),
         )
         .cmds;
@@ -1906,6 +2219,7 @@ mod testes {
             },
             (800.0, 450.0),
             &inter,
+            &HashMap::new(),
             &HashMap::new(),
         )
     }
@@ -2081,18 +2395,33 @@ mod testes {
             (800.0, 450.0),
             &Interacao::default(),
             &HashMap::new(),
+            &HashMap::new(),
         );
         assert_eq!(m0.areas.len(), 1);
         assert_eq!(m0.areas[0].max, 60.0);
         let mut rol = HashMap::new();
         rol.insert(0usize, 25.0);
-        let m1 = montar(&els, &ctx, (800.0, 450.0), &Interacao::default(), &rol);
+        let m1 = montar(
+            &els,
+            &ctx,
+            (800.0, 450.0),
+            &Interacao::default(),
+            &rol,
+            &HashMap::new(),
+        );
         let a0 = m0.alvos.iter().find(|a| a.id == "item_a").unwrap();
         let a1 = m1.alvos.iter().find(|a| a.id == "item_a").unwrap();
         assert!(((a0.area.y - a1.area.y) - 25.0).abs() < 0.01 || a1.area.h < a0.area.h);
         // Passou do limite: trava em `max`.
         rol.insert(0usize, 9999.0);
-        let m2 = montar(&els, &ctx, (800.0, 450.0), &Interacao::default(), &rol);
+        let m2 = montar(
+            &els,
+            &ctx,
+            (800.0, 450.0),
+            &Interacao::default(),
+            &rol,
+            &HashMap::new(),
+        );
         assert!(
             m2.alvos.iter().all(|a| a.id != "item_a"),
             "o primeiro saiu por cima"
@@ -2184,6 +2513,7 @@ mod testes {
                 (800.0, 450.0),
                 &Interacao::default(),
                 &HashMap::new(),
+                &HashMap::new(),
             );
             rets(&m.cmds)
         };
@@ -2252,5 +2582,106 @@ mod testes {
         )
         .contains("maior"));
         assert!(ruim(json!([{"id":"a","tipo":"slider","w":1,"h":1}])).contains("variavel"));
+    }
+
+    fn montar_ctl(i: Value) -> Montagem {
+        let e = estado(i);
+        let els = ler(&e).unwrap();
+        let fontes = HashMap::new();
+        montar(
+            &els,
+            &Contexto {
+                estado: &e,
+                fontes: &fontes,
+            },
+            (800.0, 450.0),
+            &Interacao::default(),
+            &HashMap::new(),
+            &HashMap::new(),
+        )
+    }
+
+    #[test]
+    fn botao_padrao_e_transparente_cinza_e_circulo_usa_o_menor_lado() {
+        let m = montar_ctl(json!([
+            {"id":"b","tipo":"botao","x":10,"y":10,"w":100,"h":100,"forma":"circulo","entrada":"acao"}]));
+        let r = rets(&m.cmds);
+        assert!(r.iter().any(|x| x.0 == Cor(150, 150, 160) && x.1 == 115));
+        assert!(r
+            .iter()
+            .all(|x| x.2.x >= 10.0 - 0.01 && x.2.x + x.2.w <= 110.0 + 0.01));
+        assert_eq!(m.alvos[0].entrada.as_deref(), Some("acao"));
+        // Sem texto, nenhum texto; com texto vira filho.
+        let els = ler(&estado(
+            json!([{"id":"b","tipo":"botao","w":50,"h":20,"texto":"Tap"}]),
+        ))
+        .unwrap();
+        assert_eq!(els[0].filhos.len(), 1);
+        let els = ler(&estado(json!([{"id":"b","tipo":"botao","w":50,"h":20}]))).unwrap();
+        assert!(els[0].filhos.is_empty());
+    }
+
+    #[test]
+    fn dois_dedos_ao_mesmo_tempo_andam_e_pulam() {
+        let m = montar_ctl(json!([
+            {"id":"e","tipo":"botao","x":0,"y":300,"w":100,"h":100,"entrada":"esquerda"},
+            {"id":"d","tipo":"botao","x":120,"y":300,"w":100,"h":100,"entrada":"direita"},
+            {"id":"p","tipo":"botao","x":600,"y":300,"w":100,"h":100,"entrada":"acao"},
+            {"id":"t","tipo":"botao","x":600,"y":100,"w":100,"h":100,"entrada":"tiro"}]));
+        let mut c = EntradasUi::default();
+        c.definir_alvos(&m.alvos);
+        assert!(!c.baixo(1, (400.0, 50.0)), "fora de tudo");
+        assert!(c.baixo(1, (50.0, 350.0)));
+        assert!(c.baixo(2, (650.0, 350.0)));
+        assert!(c.baixo(3, (650.0, 150.0)));
+        let (dirs, acao, _, botoes) = c.estado();
+        assert_eq!(
+            (dirs, acao, botoes),
+            ([true, false, false, false], true, vec!["tiro".to_string()])
+        );
+        assert!(c.cima(2));
+        assert!(!c.estado().1);
+        assert!(c.estado().0[0], "o dedo 1 continua na esquerda");
+        assert_eq!(c.nomes_livres(), vec!["tiro".to_string()]);
+        c.solta_tudo();
+        assert_eq!(c.estado().0, [false; 4]);
+    }
+
+    #[test]
+    fn joystick_gera_eixo_com_zona_morta_e_limite() {
+        let m = montar_ctl(json!([{"id":"j","tipo":"joystick","x":50,"y":250,"w":200,"h":200}]));
+        let mut c = EntradasUi::default();
+        c.definir_alvos(&m.alvos);
+        // Centro em (150, 350), raio 100.
+        assert!(c.baixo(7, (160.0, 350.0)));
+        assert_eq!(c.estado().2, (0.0, 0.0), "dentro da zona morta");
+        c.mover(7, (250.0, 350.0));
+        let (ex, ey) = c.estado().2;
+        assert!((ex - 1.0).abs() < 1e-4 && ey.abs() < 1e-4);
+        c.mover(7, (150.0 + 1000.0, 350.0 - 1000.0));
+        let (ex, ey) = c.estado().2;
+        assert!(
+            (ex.hypot(ey) - 1.0).abs() < 1e-4 && ey < 0.0,
+            "preso ao círculo: {ex} {ey}"
+        );
+        assert!(c.knobs.contains_key(&0));
+        c.cima(7);
+        assert_eq!(c.estado().2, (0.0, 0.0));
+        assert!(c.knobs.is_empty());
+    }
+
+    #[test]
+    fn entrada_e_joystick_com_contrato_ruim() {
+        let ruim = |i: Value| ler(&estado(i)).unwrap_err();
+        assert!(
+            ruim(json!([{"id":"a","tipo":"botao","w":1,"h":1,"entrada":"Pular"}]))
+                .contains("entrada")
+        );
+        assert!(
+            ruim(json!([{"id":"a","tipo":"botao","w":1,"h":1,"forma":"estrela"}]))
+                .contains("forma")
+        );
+        assert!(ruim(json!([{"tipo":"joystick","w":1,"h":1}])).contains("id"));
+        assert!(ruim(json!([{"tipo":"botao","w":1,"h":1,"entrada":"acao"}])).contains("id"));
     }
 }

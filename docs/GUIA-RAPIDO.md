@@ -424,3 +424,22 @@ O script do jogador mostra como deixar o pulo bom só com script (sem mexer no m
 - **alternar** desenha o trilho (`estilo`, e `ligado` por cima quando a variável booleana é `true`) e o botão. Clicar gera o evento `ui`; a regra decide o que fazer, normalmente a nova ação `{"alternar": {"variavel": "som_ligado"}}`, que inverte a variável.
 - **slider** escreve direto na variável numérica enquanto se arrasta (mouse ou dedo), de `min` a `max`, em múltiplos de `passo` (0 = contínuo). Ele tem prioridade sobre a rolagem de uma lista que o contenha.
 - Os dois precisam de `id`, `w`, `h` e `variavel` existente em `estado.vars` (booleana no alternar, numérica no slider). Scripts e regras leem a variável como qualquer outra.
+
+## Controles feitos por você (nada é obrigatório)
+
+Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, o motor mostra os controles padrão no celular (direcional + ação); com **um** controle seu na tela, os padrão não aparecem mais. No PC, assim que o jogador usa teclado ou mouse, só os controles **padrão** somem; os seus ficam.
+
+```json
+"interface": [
+  {"id":"esq","tipo":"botao","x":20,"y":-20,"ancora":"base_esq","w":110,"h":110,"entrada":"esquerda"},
+  {"id":"dir","tipo":"botao","x":140,"y":-20,"ancora":"base_esq","w":110,"h":110,"entrada":"direita"},
+  {"id":"pula","tipo":"botao","forma":"circulo","x":-30,"y":-30,"ancora":"base_dir","w":120,"h":120,"entrada":"acao","texto":"PULA"},
+  {"id":"stick","tipo":"joystick","x":30,"y":-30,"ancora":"base_esq","w":180,"h":180}
+]
+```
+
+- `entrada`: `esquerda`, `direita`, `cima`, `baixo`, `acao`, ou um nome livre (ex.: `tiro`, que liga a variável `botao_tiro` com true/false).
+- Vários dedos ao mesmo tempo (andar + pular). Funciona também com o mouse.
+- `botao`: retângulo, ou `"forma":"circulo"`. Aparência padrão cinza transparente, sem texto; troque com `estilo`, `hover`, `pressionado`. `texto` é opcional.
+- `joystick`: aparência padrão cinza transparente com bolinha branca; `estilo` muda a base, `cor_botao` muda a bolinha. Zona morta de 20%.
+- Botão de pausa: faça um `botao` com uma regra `ui` (ou use o padrão do motor).

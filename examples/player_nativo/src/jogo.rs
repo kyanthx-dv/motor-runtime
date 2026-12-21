@@ -592,6 +592,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Mouse e toque sobre a interface: `ui_eventos` espera o próximo passo para virar regras.
     let mut ponteiro_ui = crate::ui::Ponteiro::default();
     let mut ui_eventos: Vec<crate::ui::EventoUi> = Vec::new();
+    // Controles de jogo feitos na interface (`entrada`, `joystick`) e se o último aparelho usado foi teclado/mouse
+    // (aí somem só os controles padrão do motor; os do dev ficam).
+    let mut controles_ui = crate::ui::EntradasUi::default();
+    let mut entrada_fisica = false;
     let mut destino: Option<Destino> = None;
     // Efeitos de tela e câmera; troca de cena com transição espera o fade de saída terminar.
     let mut fx = Efeitos::default();
@@ -735,11 +739,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
         for ev in recebidos {
+            match &ev {
+                Event::KeyDown { .. } => entrada_fisica = true,
+                Event::MouseMotion { which, .. } if *which != MOUSE_DO_TOQUE => {
+                    entrada_fisica = true
+                }
+                Event::FingerDown { .. } => entrada_fisica = false,
+                _ => {}
+            }
             // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
             if modo_pacote && !menu_aberto(&menu) && !interface.is_empty() {
                 match &ev {
                     Event::MouseMotion { x, y, which, .. } if *which != MOUSE_DO_TOQUE => {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        if controles_ui.mover(-1, p) {
+                            continue;
+                        }
                         ui_eventos.extend(ponteiro_ui.mover(p));
                     }
                     Event::MouseButtonDown {
@@ -750,6 +765,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         ..
                     } if *which != MOUSE_DO_TOQUE => {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        if controles_ui.baixo(-1, p) {
+                            continue;
+                        }
                         ui_eventos.extend(ponteiro_ui.apertar(p));
                     }
                     Event::MouseButtonUp {
@@ -760,19 +778,37 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         ..
                     } if *which != MOUSE_DO_TOQUE => {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        if controles_ui.cima(-1) {
+                            continue;
+                        }
                         ui_eventos.extend(ponteiro_ui.soltar(p));
                     }
                     Event::MouseWheel { y, .. } => ponteiro_ui.roda(-(*y as f32) * 40.0),
-                    Event::FingerDown { x, y, .. } => {
+                    Event::FingerDown {
+                        finger_id, x, y, ..
+                    } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        if controles_ui.baixo(*finger_id, p) {
+                            continue;
+                        }
                         ui_eventos.extend(ponteiro_ui.apertar(p));
                     }
-                    Event::FingerMotion { x, y, .. } => {
+                    Event::FingerMotion {
+                        finger_id, x, y, ..
+                    } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        if controles_ui.mover(*finger_id, p) {
+                            continue;
+                        }
                         ui_eventos.extend(ponteiro_ui.mover(p));
                     }
-                    Event::FingerUp { x, y, .. } => {
+                    Event::FingerUp {
+                        finger_id, x, y, ..
+                    } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                        if controles_ui.cima(*finger_id) {
+                            continue;
+                        }
                         ui_eventos.extend(ponteiro_ui.soltar(p));
                         // Dedo levantado: nada fica "em cima" do elemento.
                         ui_eventos.extend(ponteiro_ui.limpar_sobre());
@@ -955,7 +991,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             if let Some(m) = &mut menu {
                                 m.abrir_pausa();
                             }
-                        } else {
+                        } else if !controles_ui.tem_alvos() {
                             entrada.dedo_baixo(finger_id, x, y);
                         }
                     }
@@ -1066,6 +1102,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 ponteiro_ui.limpar();
+                controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
@@ -1148,6 +1185,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         };
         particulas.avancar(f64::from(passos) * DT_FIXO);
         for _ in 0..passos {
+            let (dirs, acao, eixo, apertados) = controles_ui.estado();
+            for nome in controles_ui.nomes_livres() {
+                let _ = cena.var_definir(
+                    &format!("botao_{nome}"),
+                    &serde_json::json!(apertados.contains(&nome)),
+                );
+            }
+            entrada.definir_ui(dirs, acao, eixo, apertados);
             cena.entrada = entrada.eixos();
             // Botões extras de `estado.controles` viram variáveis `botao_<nome>` (se o jogo as declarou).
             for (nome, apertado) in entrada.estado_dos_botoes() {
@@ -1426,6 +1471,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if menu_aberto(&menu) {
                 // Menu aberto: só o menu aparece por cima do jogo parado (sem HUD nem controles).
+            } else if entrada_fisica || controles_ui.tem_alvos() {
+                // Teclado/mouse em uso, ou o dev fez os próprios controles: nenhum controle padrão do motor.
             } else if entrada.controles().is_some() {
                 // Controles configurados: ficam sempre na tela do celular; no PC, só depois do primeiro toque.
                 if modo_pacote && (toque_usado || cfg!(target_os = "android")) {
@@ -1446,7 +1493,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let d = m.desenhar(tela_viva, &valores, &fontes);
                 textos = d.textos;
                 textos_ttf = d.ttf;
-            } else if !fim && (toque_usado || cfg!(target_os = "android")) {
+            } else if !fim && !entrada_fisica && (toque_usado || cfg!(target_os = "android")) {
                 if let Some(b) = menu.as_ref().and_then(|m| m.menus().botao_pausa.as_ref()) {
                     textos.extend(menu::desenhar_botao_pausa(b, tela_viva, Cor(255, 255, 255)));
                 }
@@ -1457,6 +1504,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let mut cmds_ui: Vec<crate::render::CmdUi> = Vec::new();
             if menu_aberto(&menu) {
                 ui_eventos.extend(ponteiro_ui.limpar());
+                controles_ui.solta_tudo();
             } else if !interface.is_empty() {
                 let ctx = crate::ui::Contexto {
                     estado: &cena.estado,
@@ -1468,7 +1516,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     (tela_viva.0 as f32, tela_viva.1 as f32),
                     &ponteiro_ui.inter,
                     &ponteiro_ui.rolagem,
+                    &controles_ui.knobs,
                 );
+                controles_ui.definir_alvos(&m.alvos);
                 ponteiro_ui.alvos = m.alvos;
                 ponteiro_ui.areas = m.areas;
                 for c in m.cmds {
