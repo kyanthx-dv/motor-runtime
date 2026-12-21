@@ -458,11 +458,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let persistir = progresso::ler_persistir(&cena.estado)?;
     let id_jogo = progresso::ler_id(&cena.estado)?;
     let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
+    if id_jogo.is_some() && dir_save.is_none() {
+        eprintln!("player: sem pasta para salvar o progresso; o jogo segue sem save");
+    }
     if let Some(origem) = &op.pacote {
         let mut destinos = regras::destinos(&regras_jogo);
         for n in &cenas_extra {
             let pk = carregar_pacote(origem, Some(n)).map_err(|e| format!("cena \"{n}\": {e}"))?;
             progresso::conferir_extra(&pk.cena.estado, n)?;
+            progresso::conferir_persistidas(&pk.cena.estado, &persistir, n, &cena.estado)?;
             let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             for d in regras::destinos(&r) {
@@ -976,8 +980,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     anterior.limpar();
                 }
             }
-            // Fim de partida: os passos que sobraram deste quadro não rodam.
-            if fim {
+            // Fim de partida ou troca de cena: os passos que sobraram deste quadro não rodam.
+            if fim || destino.is_some() {
                 break;
             }
         }

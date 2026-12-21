@@ -385,6 +385,10 @@ pub fn aplicar(
         // Quem já morreu em eventos ANTERIORES do lote não dispara mais; regras do mesmo evento ainda o enxergam.
         let mortos_antes = mortos.clone();
         for (i, r) in regras.iter().enumerate().filter(|(_, r)| r.evento == tipo) {
+            // `ir_para` já decidido: nenhuma outra regra (nem deste evento) roda depois dele.
+            if saida.ir_para.is_some() {
+                break;
+            }
             // A ordem não importa: tenta (para, outro) e depois o inverso.
             let par = if etiquetas.tem(para, &r.a) && etiquetas.tem(outro, &r.b) {
                 (para, outro)
@@ -569,6 +573,24 @@ mod testes {
         assert_eq!(s.ir_para.as_deref(), Some("fase2"));
         assert!(s.salvar && !s.parar);
         assert_eq!(c.var_ler("pontos").unwrap(), json!(1.0));
+    }
+
+    #[test]
+    fn ir_para_corta_tambem_as_outras_regras_do_evento() {
+        let mut e = estado();
+        let regra2 = json!({
+            "quando": {"evento":"gatilho","a":{"etiqueta":"jogador"},"b":{"etiqueta":"moeda"}},
+            "fazer": [{"somar":{"variavel":"pontos","valor":100}},{"ir_para":{"cena":"outra"}},{"parar":{}}]
+        });
+        e["regras"][0]["fazer"] = json!([{"ir_para":{"cena":"fase2"}}]);
+        e["regras"].as_array_mut().unwrap().push(regra2);
+        let r = ler(&e).unwrap();
+        let mut c = cena_com(e);
+        let et = Etiquetas::de_cena(&c);
+        let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 3, 1)]).unwrap();
+        assert_eq!(s.ir_para.as_deref(), Some("fase2"));
+        assert!(!s.parar);
+        assert_eq!(c.var_ler("pontos").unwrap(), json!(0));
     }
 
     #[test]

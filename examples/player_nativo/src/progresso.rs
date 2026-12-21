@@ -136,6 +136,26 @@ pub fn conferir_extra(estado: &Value, nome: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Toda variável de `persistir` precisa existir, com o mesmo tipo, em cada cena extra (senão o valor se perderia
+/// em silêncio ao passar por ela).
+pub fn conferir_persistidas(
+    estado_extra: &Value,
+    nomes: &[String],
+    cena: &str,
+    principal: &Value,
+) -> Result<(), String> {
+    for n in nomes {
+        let esperado = principal.get("vars").and_then(|v| v.get(n)).map(tipo);
+        let achado = estado_extra.get("vars").and_then(|v| v.get(n)).map(tipo);
+        if achado != esperado {
+            return Err(format!(
+                "cena \"{cena}\": a variável persistida \"{n}\" precisa existir em estado.vars com o mesmo tipo do cena.json principal"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Valores atuais das variáveis persistidas.
 pub fn capturar(cena: &Cena, nomes: &[String]) -> Map<String, Value> {
     let mut m = Map::new();
@@ -277,6 +297,16 @@ mod testes {
             let m = conferir_extra(&e, "fase2").unwrap_err();
             assert!(m.contains(k) && m.contains("fase2"), "{m}");
         }
+    }
+
+    #[test]
+    fn variavel_persistida_precisa_existir_na_cena_extra() {
+        let nomes = vec!["pontos".to_string()];
+        let p = json!({"vars":{"pontos":0}});
+        assert!(conferir_persistidas(&json!({"vars":{"pontos":5}}), &nomes, "f2", &p).is_ok());
+        assert!(conferir_persistidas(&json!({"vars":{}}), &nomes, "f2", &p).is_err());
+        assert!(conferir_persistidas(&json!({"vars":{"pontos":"x"}}), &nomes, "f2", &p).is_err());
+        assert!(conferir_persistidas(&json!({}), &nomes, "f2", &p).is_err());
     }
 
     #[test]
