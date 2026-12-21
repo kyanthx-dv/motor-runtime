@@ -64,11 +64,16 @@ quadros lado a lado (uma linha por animação). Quadro fora da folha fica preso 
   "vars": {"pontos": 0, "vidas": 3, "fim": false},
   "camera": {"x": 600, "y": 337, "zoom": 1, "seguir": "jogador", "suavizar": 6, "modo": "restrito",
              "limites": {"x0": 0, "y0": 0, "x1": 1200, "y1": 675}},
-  "sons": {"moeda": "sons/moeda.wav"},
+  "sons": {"moeda": "sons/moeda.wav", "musica": "sons/musica.wav"},
+  "musica": "musica",
+  "botao_acao": true,
   "regras": [ ],
   "hud": [ ]
 }
 ```
+
+- `musica` é o nome de um som de `sons` que toca em laço (reinicia junto com a partida).
+- `botao_acao: true` desenha o botão de ação virtual na tela de toque (depois do primeiro toque).
 
 Sem `camera`, o mundo é a própria tela (800 × 450).
 

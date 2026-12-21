@@ -63,7 +63,7 @@ impl Jogo {
 fn carrega_com_scripts_sprites_e_regras() {
     let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
     assert_eq!(pk.scripts.len(), 5);
-    assert_eq!(pk.sons.len(), 5);
+    assert_eq!(pk.sons.len(), 6, "5 efeitos + a música");
     assert_eq!(regras::ler(&pk.cena.estado).unwrap().len(), 4);
     assert_eq!(pk.visuais.len(), pk.cena.len());
     let folhas = pk.sprites.iter().flatten().filter(|s| s.quadro.is_some());
@@ -91,6 +91,24 @@ fn segurar_o_botao_de_acao_atira_e_cria_balas() {
         })
         .count();
     assert!(balas >= 3, "balas {balas}");
+    assert!(j.cena.len() > inicio);
+}
+
+#[test]
+fn a_tela_de_titulo_segura_os_inimigos_ate_apertar_a_acao() {
+    let mut j = Jogo::novo();
+    let inicio = j.cena.len();
+    for _ in 0..300 {
+        j.passo(false);
+    }
+    assert_eq!(j.cena.len(), inicio, "nada nasce antes de começar");
+    j.passo(true);
+    assert_eq!(j.var("jogando"), 1.0);
+    // Já jogando, os inimigos passam a nascer sozinhos.
+    for _ in 0..180 {
+        j.passo(false);
+    }
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
     assert!(j.cena.len() > inicio);
 }
 

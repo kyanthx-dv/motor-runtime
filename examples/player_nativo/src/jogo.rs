@@ -25,6 +25,17 @@ const MAX_REAL: f64 = 0.25;
 const CARGAS: [u32; 3] = [1000, 5000, 10000];
 const REINICIO_S: f64 = 45.0;
 
+/// Música de fundo do jogo (`estado.musica`: nome de um som de `estado.sons`), em laço.
+fn iniciar_musica(mixer: &mut Mixer, estado: &serde_json::Value, sons: &HashMap<String, Arc<Som>>) {
+    if let Some(som) = estado
+        .get("musica")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|n| sons.get(n))
+    {
+        mixer.tocar_repetindo(som.clone());
+    }
+}
+
 /// Ponte entre o `Mixer` (sem SDL) e o callback de áudio do SDL.
 struct Voz(Mixer);
 
@@ -274,8 +285,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
     };
+    if let Some(d) = &mut audio {
+        iniciar_musica(&mut d.lock().0, &cena.estado, &sons);
+    }
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
     let mut pausado = false;
+    // Botão de ação virtual (`estado.botao_acao: true`): só aparece depois do primeiro toque na tela.
+    let botao_acao = modo_pacote
+        && cena
+            .estado
+            .get("botao_acao")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+    let mut toque_usado = false;
     // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
     let hud_elementos = if modo_pacote {
         hud_jogo::ler(&cena.estado)?
@@ -371,6 +393,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::FingerDown {
                     finger_id, x, y, ..
                 } if modo_pacote => {
+                    toque_usado = true;
                     if fim {
                         reiniciar = true;
                     } else {
@@ -414,7 +437,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 etiquetas = regras::Etiquetas::de_cena(&cena);
                 entrada.soltar_tudo();
                 if let Some(d) = &mut audio {
-                    d.lock().0.parar_tudo();
+                    let mut g = d.lock();
+                    g.0.parar_tudo();
+                    iniciar_musica(&mut g.0, &cena.estado, &sons);
                 }
                 relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
                 (fim, pausado, desde_reinicio) = (false, false, 0.0);
@@ -595,6 +620,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if let Some(p) = crate::input::desenho_direcional(&entrada, TELA) {
                 textos.push(p);
+            }
+            if botao_acao && toque_usado {
+                textos.push(crate::input::desenho_acao(&entrada, TELA));
             }
             let textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
             let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, TELA)?;

@@ -124,6 +124,8 @@ pub fn ler_sons(estado: &Value) -> Result<Vec<(String, String)>, String> {
 struct Voz {
     som: Arc<Som>,
     pos: f64,
+    /// Música de fundo: volta ao início quando acaba.
+    repetir: bool,
 }
 
 /// Mistura vozes na taxa do dispositivo. Vive dentro do callback de áudio do SDL.
@@ -143,10 +145,24 @@ impl Mixer {
 
     /// Começa a tocar do início. Com todas as vozes ocupadas, a mais antiga é cortada.
     pub fn tocar(&mut self, som: Arc<Som>) {
+        self.empurrar(som, false);
+    }
+
+    /// Música de fundo: toca em laço até `parar_tudo`. Nunca é a voz cortada quando as vozes acabam.
+    pub fn tocar_repetindo(&mut self, som: Arc<Som>) {
+        self.empurrar(som, true);
+    }
+
+    fn empurrar(&mut self, som: Arc<Som>, repetir: bool) {
         if self.vozes.len() >= MAX_VOZES {
-            self.vozes.remove(0);
+            let p = self.vozes.iter().position(|v| !v.repetir).unwrap_or(0);
+            self.vozes.remove(p);
         }
-        self.vozes.push(Voz { som, pos: 0.0 });
+        self.vozes.push(Voz {
+            som,
+            pos: 0.0,
+            repetir,
+        });
     }
 
     /// Silencia tudo (ao reiniciar a partida).
@@ -163,7 +179,11 @@ impl Mixer {
         saida.fill(0);
         for v in &mut self.vozes {
             let passo = v.som.taxa as f64 / self.taxa;
+            let n = v.som.amostras.len();
             for o in saida.iter_mut() {
+                if v.repetir && n > 0 && v.pos as usize >= n {
+                    v.pos -= n as f64;
+                }
                 let i = v.pos as usize;
                 let Some(&a) = v.som.amostras.get(i) else {
                     break;
@@ -173,7 +193,7 @@ impl Mixer {
             }
         }
         self.vozes
-            .retain(|v| (v.pos as usize) < v.som.amostras.len());
+            .retain(|v| v.repetir || (v.pos as usize) < v.som.amostras.len());
     }
 }
 
@@ -268,5 +288,37 @@ mod testes {
             m.tocar(s.clone());
         }
         assert_eq!(m.vozes(), MAX_VOZES);
+    }
+
+    #[test]
+    fn musica_repete_ate_parar_tudo() {
+        let som = Arc::new(Som {
+            taxa: 1000,
+            amostras: vec![100, 200, 300, 400],
+        });
+        let mut m = Mixer::novo(1000);
+        m.tocar_repetindo(som);
+        let mut saida = [0i16; 10];
+        m.misturar(&mut saida);
+        // Metade do valor (mistura com margem) e volta ao início depois de 4 amostras.
+        assert_eq!(saida, [50, 100, 150, 200, 50, 100, 150, 200, 50, 100]);
+        assert_eq!(m.vozes(), 1, "a música continua depois de acabar o arquivo");
+        m.parar_tudo();
+        assert_eq!(m.vozes(), 0);
+    }
+
+    #[test]
+    fn musica_nao_e_cortada_quando_as_vozes_acabam() {
+        let curto = Arc::new(Som {
+            taxa: 1000,
+            amostras: vec![1; 1000],
+        });
+        let mut m = Mixer::novo(1000);
+        m.tocar_repetindo(curto.clone());
+        for _ in 0..40 {
+            m.tocar(curto.clone());
+        }
+        assert_eq!(m.vozes(), MAX_VOZES);
+        assert!(m.vozes.iter().any(|v| v.repetir));
     }
 }

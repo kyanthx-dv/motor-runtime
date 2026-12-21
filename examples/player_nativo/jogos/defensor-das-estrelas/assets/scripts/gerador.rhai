@@ -1,5 +1,10 @@
 // Cria inimigos em ritmo crescente: quanto mais pontos, mais rápidos e mais frequentes.
 fn a_cada_passo(e, dt) {
+    // Tela de título: o jogo começa quando o botão de ação é apertado.
+    if !e.ler("jogando") {
+        if e.acao { e.definir("jogando", true); }
+        return;
+    }
     let espera = e.obter("espera");
     if type_of(espera) == "()" { espera = 1.0; }
     espera -= dt;
