@@ -1,0 +1,178 @@
+//! "Pulo das Moedas": plataforma com gravidade, pulo por script e câmera, jogável sem SDL.
+use player_nativo::{pacote, regras, scripts::Scripts};
+use runtime_core::Cena;
+use serde_json::json;
+use std::path::Path;
+
+const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/jogos/pulo-das-moedas");
+const TELA: (f64, f64) = pacote::TELA;
+
+struct Jogo {
+    cena: Cena,
+    regras: Vec<regras::Regra>,
+    scripts: Scripts,
+    emitidos: Vec<String>,
+    erros: Vec<String>,
+    parou: bool,
+}
+
+impl Jogo {
+    fn novo() -> Jogo {
+        let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+        let regras = regras::ler(&pk.cena.estado).expect("regras");
+        let scripts = Scripts::novo(&pk.scripts, &pk.cena).expect("scripts");
+        Jogo {
+            cena: pk.cena,
+            regras,
+            scripts,
+            emitidos: Vec::new(),
+            erros: Vec::new(),
+            parou: false,
+        }
+    }
+
+    /// Um passo na mesma ordem do player: física, regras, scripts, limpeza.
+    fn passo(&mut self, acao: bool) {
+        self.cena.avancar(pacote::DT_PASSO, TELA).expect("passo");
+        let evs = self.cena.eventos_pendentes();
+        let et = regras::Etiquetas::de_cena(&self.cena);
+        let s = regras::aplicar(&self.regras, &mut self.cena, &et, &evs).expect("regras");
+        self.emitidos.extend(s.emitidos);
+        self.parou |= s.parar;
+        if !s.destruidos.is_empty() {
+            self.cena.flush();
+        }
+        let ss = self
+            .scripts
+            .passo(&mut self.cena, pacote::DT_PASSO, &evs, acao);
+        self.emitidos.extend(ss.emitidos);
+        self.erros.extend(ss.erros);
+        self.parou |= ss.parar;
+        if ss.destruiu {
+            self.cena.flush();
+        }
+    }
+
+    fn var(&mut self, nome: &str) -> f64 {
+        self.cena.var_ler(nome).unwrap().as_f64().unwrap()
+    }
+}
+
+impl Jogo {
+    fn y(&self) -> f64 {
+        let id = self.cena.find("jogador").unwrap().id;
+        self.cena.numero(id, "Transform", "y").unwrap()
+    }
+    fn x(&self) -> f64 {
+        let id = self.cena.find("jogador").unwrap().id;
+        self.cena.numero(id, "Transform", "x").unwrap()
+    }
+}
+
+#[test]
+fn carrega_com_scripts_e_regras() {
+    let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+    assert_eq!(pk.scripts.len(), 2);
+    assert_eq!(regras::ler(&pk.cena.estado).unwrap().len(), 2);
+}
+
+#[test]
+fn o_jogador_cai_e_fica_em_pe_no_chao() {
+    let mut j = Jogo::novo();
+    for _ in 0..90 {
+        j.passo(false);
+    }
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+    // Chão em y = 380; o jogador tem 28 de altura.
+    assert!((j.y() - 366.0).abs() < 3.0, "y = {}", j.y());
+}
+
+#[test]
+fn pular_sobe_e_volta_ao_chao_e_nao_pula_no_ar() {
+    let mut j = Jogo::novo();
+    for _ in 0..90 {
+        j.passo(false);
+    }
+    let chao = j.y();
+    let mut menor = chao;
+    j.passo(true);
+    for _ in 0..20 {
+        j.passo(true); // segurar no ar não pode dar pulos extras
+        menor = menor.min(j.y());
+    }
+    assert!(chao - menor > 60.0, "subiu só {}", chao - menor);
+    assert!(chao - menor < 150.0, "subiu demais {}", chao - menor);
+    assert!(j.emitidos.iter().any(|n| n == "pulo"));
+    for _ in 0..90 {
+        j.passo(false);
+    }
+    assert!((j.y() - chao).abs() < 3.0, "voltou para y = {}", j.y());
+}
+
+#[test]
+fn andar_para_a_direita_move_o_jogador() {
+    let mut j = Jogo::novo();
+    for _ in 0..60 {
+        j.passo(false);
+    }
+    let x0 = j.x();
+    j.cena.entrada = (1.0, 0.0);
+    for _ in 0..30 {
+        j.passo(false);
+    }
+    assert!(j.x() - x0 > 80.0, "andou {}", j.x() - x0);
+}
+
+#[test]
+fn cair_no_buraco_custa_uma_vida_e_volta_ao_inicio() {
+    let mut j = Jogo::novo();
+    let id = j.cena.find("jogador").unwrap().id;
+    j.cena.definir_numero(id, "Transform", "x", 560.0);
+    j.cena.definir_numero(id, "Transform", "y", 600.0);
+    j.passo(false);
+    j.passo(false);
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+    assert_eq!(j.var("vidas"), 2.0);
+    assert!(j.x() < 100.0, "x = {}", j.x());
+    assert!(j.emitidos.iter().any(|n| n == "dano"));
+}
+
+#[test]
+fn tres_quedas_encerram_o_jogo() {
+    let mut j = Jogo::novo();
+    let id = j.cena.find("jogador").unwrap().id;
+    for _ in 0..3 {
+        j.cena.definir_numero(id, "Transform", "y", 600.0);
+        j.passo(false);
+        j.passo(false);
+    }
+    assert!(j.parou);
+    assert_eq!(j.cena.var_ler("fim").unwrap(), json!(true));
+    assert!(j.emitidos.iter().any(|n| n == "derrota"));
+}
+
+#[test]
+fn dez_moedas_vencem_o_jogo() {
+    let mut j = Jogo::novo();
+    let et = regras::Etiquetas::de_cena(&j.cena);
+    let moedas: Vec<u64> = j
+        .cena
+        .ids()
+        .into_iter()
+        .filter(|&id| et.tem(id, "moeda"))
+        .collect();
+    assert_eq!(moedas.len(), 10);
+    let jogador = j.cena.find("jogador").unwrap().id;
+    for m in moedas {
+        let x = j.cena.numero(m, "Transform", "x").unwrap();
+        let y = j.cena.numero(m, "Transform", "y").unwrap();
+        j.cena.definir_numero(jogador, "Transform", "x", x);
+        j.cena.definir_numero(jogador, "Transform", "y", y);
+        for _ in 0..3 {
+            j.passo(false);
+        }
+    }
+    assert!(j.parou);
+    assert_eq!(j.cena.var_ler("venceu").unwrap(), json!(true));
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
