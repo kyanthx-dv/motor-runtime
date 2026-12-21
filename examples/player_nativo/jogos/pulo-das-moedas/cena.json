@@ -399,7 +399,97 @@
     "opacidade": 1,
     "opacidade_fim": 0
    }
-  }
+  },
+  "interface": [
+   {
+    "id": "painel_vidas",
+    "tipo": "painel",
+    "ancora": "topo_dir",
+    "x": -12,
+    "y": 10,
+    "w": 190,
+    "h": 44,
+    "estilo": {
+     "cor": [
+      44,
+      56,
+      120
+     ],
+     "cor2": [
+      20,
+      26,
+      66
+     ],
+     "gradiente": "vertical",
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 4,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.45
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "VIDAS",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 14,
+      "cor": [
+       255,
+       214,
+       64
+      ],
+      "ancora": "topo_esq",
+      "x": 12,
+      "y": 4
+     },
+     {
+      "id": "barra_vidas",
+      "tipo": "barra",
+      "valor": "vidas",
+      "max": 3,
+      "ancora": "base",
+      "y": -8,
+      "w": 166,
+      "h": 14,
+      "estilo": {
+       "cor": [
+        14,
+        16,
+        40
+       ],
+       "raio": 7
+      },
+      "preenchimento": {
+       "cor": [
+        255,
+        120,
+        120
+       ],
+       "cor2": [
+        210,
+        40,
+        70
+       ],
+       "gradiente": "vertical"
+      }
+     }
+    ]
+   }
+  ]
  },
  "entidades": [
   {

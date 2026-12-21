@@ -248,6 +248,39 @@ impl Renderer for RendererSdl {
         Ok(handle)
     }
 
+    fn recortar(&mut self, area: Option<RetF>) -> Result<(), String> {
+        let rect = area.map(|a| {
+            let f = rect_f(self.transf, a.x, a.y, a.w, a.h);
+            let (x0, y0) = (f.x().floor() as i32, f.y().floor() as i32);
+            let (x1, y1) = (
+                (f.x() + f.width()).ceil() as i32,
+                (f.y() + f.height()).ceil() as i32,
+            );
+            Rect::new(x0, y0, (x1 - x0).max(0) as u32, (y1 - y0).max(0) as u32)
+        });
+        self.canvas.set_clip_rect(rect);
+        Ok(())
+    }
+
+    fn desenhar_sprite_alfa(
+        &mut self,
+        handle: SpriteHandle,
+        alfa: u8,
+        destino: RetF,
+    ) -> Result<(), String> {
+        if alfa == 255 {
+            return self.desenhar_sprite(handle, None, destino, 0.0, false, false);
+        }
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_alpha_mod(alfa);
+        }
+        let r = self.desenhar_sprite(handle, None, destino, 0.0, false, false);
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_alpha_mod(255);
+        }
+        r
+    }
+
     fn desenhar_sprite(
         &mut self,
         handle: SpriteHandle,

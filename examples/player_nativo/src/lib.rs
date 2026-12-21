@@ -8,6 +8,7 @@ pub mod cursor;
 pub mod efeitos;
 pub mod empacotar;
 pub mod fonte;
+pub mod forma;
 pub mod hud_jogo;
 pub mod input;
 pub mod interpolacao;
@@ -21,6 +22,7 @@ pub mod render;
 pub mod scripts;
 pub mod tela;
 pub mod texto_ttf;
+pub mod ui;
 
 #[cfg(feature = "sdl")]
 mod render_sdl;
