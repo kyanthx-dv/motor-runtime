@@ -19,9 +19,53 @@ pub struct RendererSdl {
     texture_creator: &'static TextureCreator<WindowContext>,
     textures: HashMap<u32, Texture<'static>>,
     proximo_sprite: u32,
+    modo: crate::tela::ModoTela,
 }
 
 impl RendererSdl {
+    /// Zera escala, viewport e tela lógica: o canvas passa a desenhar em pixels da janela.
+    fn coordenadas_da_janela(&mut self) -> Result<(), String> {
+        self.canvas
+            .set_logical_size(0, 0)
+            .map_err(|e| e.to_string())?;
+        self.canvas.set_integer_scale(false)?;
+        self.canvas.set_viewport(None::<Rect>);
+        self.canvas.set_scale(1.0, 1.0)?;
+        Ok(())
+    }
+
+    /// Aplica o modo de `estado.tela` à janela atual: `caber` e `inteiro` usam a tela lógica do SDL; `esticar` e
+    /// `preencher` usam escala e viewport próprios (ver `tela::ajuste`).
+    fn aplicar_modo(&mut self) -> Result<(), String> {
+        use crate::tela::{ajuste, ModoTela};
+        self.coordenadas_da_janela()?;
+        match self.modo {
+            ModoTela::Caber | ModoTela::Inteiro => {
+                self.canvas
+                    .set_logical_size(self.logico.0, self.logico.1)
+                    .map_err(|e| e.to_string())?;
+                self.canvas
+                    .set_integer_scale(self.modo == ModoTela::Inteiro)?;
+            }
+            ModoTela::Esticar | ModoTela::Preencher => {
+                let (jw, jh) = self.canvas.output_size()?;
+                let (e, d) = ajuste(self.modo, self.logico, (jw, jh));
+                self.canvas.set_scale(e.0, e.1)?;
+                let (vw, vh) = (
+                    (self.logico.0 as f32 * e.0).round().max(1.0) as u32,
+                    (self.logico.1 as f32 * e.1).round().max(1.0) as u32,
+                );
+                self.canvas.set_viewport(Some(Rect::new(
+                    d.0.round() as i32,
+                    d.1.round() as i32,
+                    vw,
+                    vh,
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Cria a janela e o canvas. A tela lógica (`largura` x `altura`) mantém a proporção; o SDL deixa faixas nos lados ou em cima.
     pub fn novo(video: &VideoSubsystem, cfg: &ConfigJanela) -> Result<Self, String> {
         let janela = video
@@ -65,6 +109,7 @@ impl RendererSdl {
             texture_creator,
             textures: HashMap::new(),
             proximo_sprite: 0,
+            modo: crate::tela::ModoTela::default(),
         })
     }
 }
@@ -79,9 +124,31 @@ impl Renderer for RendererSdl {
     }
 
     fn redimensionou(&mut self) -> Result<(), String> {
+        self.aplicar_modo()
+    }
+
+    fn definir_modo_tela(&mut self, modo: crate::tela::ModoTela) -> Result<(), String> {
+        self.modo = modo;
+        self.aplicar_modo()
+    }
+
+    fn tela_cheia(&mut self, ligada: bool) -> Result<(), String> {
+        use sdl2::video::FullscreenType;
+        let t = if ligada {
+            FullscreenType::Desktop
+        } else {
+            FullscreenType::Off
+        };
+        self.canvas.window_mut().set_fullscreen(t)?;
+        self.aplicar_modo()
+    }
+
+    fn definir_tamanho_janela(&mut self, largura: u32, altura: u32) -> Result<(), String> {
         self.canvas
-            .set_logical_size(self.logico.0, self.logico.1)
-            .map_err(|e| e.to_string())
+            .window_mut()
+            .set_size(largura, altura)
+            .map_err(|e| e.to_string())?;
+        self.aplicar_modo()
     }
 
     fn limpar(&mut self, c: Cor) -> Result<(), String> {
@@ -180,13 +247,9 @@ impl Renderer for RendererSdl {
 
     fn desenhar_janela(&mut self, c: Cor, rects: &[Ret]) -> Result<(), String> {
         // Desliga a tela lógica só para este desenho: coordenadas em pixels da janela (texto nítido).
-        self.canvas
-            .set_logical_size(0, 0)
-            .map_err(|e| e.to_string())?;
+        self.coordenadas_da_janela()?;
         let r = self.desenhar(c, rects);
-        self.canvas
-            .set_logical_size(self.logico.0, self.logico.1)
-            .map_err(|e| e.to_string())?;
+        self.aplicar_modo()?;
         r
     }
 
