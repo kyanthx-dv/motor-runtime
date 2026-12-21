@@ -9,6 +9,7 @@ use crate::input::{Direcao, Entrada};
 use crate::interpolacao::Anterior;
 use crate::menu::{self, Controlador, Efeito, TeclaMenu, Valores};
 use crate::pacote;
+use crate::particulas::{self, Sistema as Particulas};
 use crate::progresso::{self, Save};
 use crate::regras;
 use crate::relogio::Relogio;
@@ -571,6 +572,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut destino: Option<Destino> = None;
     // Efeitos de tela e câmera; troca de cena com transição espera o fade de saída terminar.
     let mut fx = Efeitos::default();
+    let mut particulas = Particulas::default();
+    let mut emissores = if modo_pacote {
+        particulas::ler(&cena.estado)?
+    } else {
+        Default::default()
+    };
     let mut troca_pendente: Option<(Destino, f64, crate::render::Cor)> = None;
     let mut fade_ao_entrar: Option<(crate::render::Cor, f64)> = None;
     // Valores das variáveis persistidas na entrada da cena atual (reiniciar a cena volta a eles).
@@ -905,6 +912,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 };
                 reiniciar_mesma = false;
                 fx.limpar();
+                particulas.limpar();
                 if let Some((cor, d)) = fade_ao_entrar.take() {
                     fx.iniciar(efeitos::Efeito {
                         tipo: efeitos::Tipo::FadeEntrada { cor },
@@ -927,6 +935,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 ao_entrar = progresso::capturar(&cena, &persistir);
                 cena_atual = alvo;
                 hud_elementos = hud_jogo::ler(&cena.estado)?;
+                emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
                 visuais = vis.clone();
@@ -982,6 +991,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         } else {
             relogio.quadro(real).passos
         };
+        particulas.avancar(f64::from(passos) * DT_FIXO);
         for _ in 0..passos {
             cena.entrada = entrada.eixos();
             // Botões extras de `estado.controles` viram variáveis `botao_<nome>` (se o jogo as declarou).
@@ -1028,6 +1038,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
                 for e in &saida.efeitos {
                     fx.iniciar(*e);
+                }
+                for (nome, x, y) in &saida.particulas {
+                    if let Some(e) = emissores.get(nome) {
+                        particulas.emitir(e, *x, *y);
+                    }
                 }
                 if let Some(n) = &saida.ir_para {
                     let n = if n == "principal" {
@@ -1167,6 +1182,23 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 visual.zoom,
             );
             let camadas = fx.camadas();
+            let nuvem: Vec<ItemDesenho> = particulas
+                .desenhos()
+                .into_iter()
+                .map(|d| {
+                    let l = d.lado as f32;
+                    ItemDesenho::CorAlfa(
+                        d.cor,
+                        d.alfa,
+                        cam.retangulo(RetF {
+                            x: d.x as f32 - l / 2.0,
+                            y: d.y as f32 - l / 2.0,
+                            w: l,
+                            h: l,
+                        }),
+                    )
+                })
+                .collect();
             let itens = cena
                 .posicoes()
                 .zip(visuais.iter())
@@ -1200,7 +1232,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         let (rx, ry, w, h) = pacote::retangulo(x, y, v);
                         ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
                     }
-                });
+                })
+                .chain(nuvem);
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if menu_aberto(&menu) {
                 // Menu aberto: só o menu aparece por cima do jogo parado (sem HUD nem controles).

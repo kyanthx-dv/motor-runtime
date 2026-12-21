@@ -75,6 +75,19 @@ pub enum Acao {
     },
     Salvar,
     Efeito(crate::efeitos::Efeito),
+    /// Dispara um emissor de `estado.particulas`.
+    Particulas {
+        emissor: String,
+        onde: Onde,
+    },
+}
+
+/// Onde as partículas nascem.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Onde {
+    A,
+    B,
+    Ponto(f64, f64),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,6 +113,8 @@ pub struct Saida {
     pub transicao: Option<(Cor, f64)>,
     /// Efeitos de tela e câmera pedidos neste lote.
     pub efeitos: Vec<crate::efeitos::Efeito>,
+    /// Disparos de partículas: (emissor, x, y) no mundo.
+    pub particulas: Vec<(String, f64, f64)>,
     /// Alguma regra pediu `salvar`.
     pub salvar: bool,
 }
@@ -245,9 +260,9 @@ pub fn avaliar(condicoes: &[Condicao], estado: &Value) -> bool {
     })
 }
 
-fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
+fn acao(a: &Value, onde: &str, vars: &Value, estado: &Value) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -323,6 +338,41 @@ fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
                 transicao,
             })
         }
+        "particulas" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: particulas precisa ser um objeto"))?;
+            if let Some(k) = m
+                .keys()
+                .find(|k| !["emissor", "em", "x", "y"].contains(&k.as_str()))
+            {
+                return Err(format!("{onde}: particulas não tem a chave \"{k}\""));
+            }
+            let nome = m
+                .get("emissor")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("{onde}: particulas precisa de `emissor`"))?;
+            if estado.get("particulas").and_then(|p| p.get(nome)).is_none() {
+                return Err(format!(
+                    "{onde}: emissor \"{nome}\" não existe em estado.particulas"
+                ));
+            }
+            let ponto = |k: &str| m.get(k).and_then(Value::as_f64).filter(|n| n.is_finite());
+            let onde_nasce = match (m.get("em").and_then(Value::as_str), ponto("x"), ponto("y")) {
+                (Some("a"), None, None) => Onde::A,
+                (Some("b"), None, None) => Onde::B,
+                (None, Some(x), Some(y)) => Onde::Ponto(x, y),
+                _ => {
+                    return Err(format!(
+                        "{onde}: particulas precisa de `em` (\"a\" ou \"b\") ou de `x` e `y`"
+                    ))
+                }
+            };
+            Ok(Acao::Particulas {
+                emissor: nome.to_string(),
+                onde: onde_nasce,
+            })
+        }
         "efeito" => Ok(Acao::Efeito(crate::efeitos::ler_efeito(corpo, onde)?)),
         "salvar" => Ok(Acao::Salvar),
         outra => Err(format!("{onde}: ação desconhecida \"{outra}\"")),
@@ -369,7 +419,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
         let fazer = fazer
             .iter()
             .enumerate()
-            .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars))
+            .map(|(j, a)| acao(a, &format!("{onde}.fazer[{j}]"), &vars, estado))
             .collect::<Result<Vec<_>, _>>()?;
         let se = ler_condicoes(r.get("se"), &onde, &vars)?;
         saida.push(Regra {
@@ -458,6 +508,22 @@ pub fn aplicar(
                     Acao::Parar => saida.parar = true,
                     Acao::Salvar => saida.salvar = true,
                     Acao::Efeito(e) => saida.efeitos.push(*e),
+                    Acao::Particulas { emissor, onde } => {
+                        let ponto = match onde {
+                            Onde::Ponto(x, y) => Some((*x, *y)),
+                            alvo => {
+                                let id = if *alvo == Onde::A { par.0 } else { par.1 };
+                                cena.numero(id, "Transform", "x").zip(cena.numero(
+                                    id,
+                                    "Transform",
+                                    "y",
+                                ))
+                            }
+                        };
+                        if let Some((x, y)) = ponto {
+                            saida.particulas.push((emissor.clone(), x, y));
+                        }
+                    }
                     Acao::IrPara { cena, transicao } => {
                         saida.ir_para = Some(cena.clone());
                         saida.transicao = *transicao;
@@ -624,6 +690,48 @@ mod testes {
         assert_eq!(s.ir_para.as_deref(), Some("fase2"));
         assert!(!s.parar);
         assert_eq!(c.var_ler("pontos").unwrap(), json!(0));
+    }
+
+    #[test]
+    fn particulas_na_posicao_da_entidade_ou_num_ponto() {
+        let mut e = estado();
+        e["particulas"] = json!({"faisca": {"quantidade": 5}});
+        e["regras"][0]["fazer"] = json!([
+            {"particulas": {"emissor": "faisca", "em": "b"}},
+            {"particulas": {"emissor": "faisca", "x": 7, "y": 8}},
+            {"destruir": {"alvo": "b"}}
+        ]);
+        let r = ler(&e).unwrap();
+        let mut c = cena_com(e);
+        let et = Etiquetas::de_cena(&c);
+        // moeda 2 em (9, 0)? o gatilho (para=2, outro=1): `b` é a moeda
+        let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 2, 1)]).unwrap();
+        assert_eq!(s.particulas.len(), 2);
+        assert_eq!(s.particulas[0].0, "faisca");
+        assert_eq!(s.particulas[1], ("faisca".to_string(), 7.0, 8.0));
+        // O ponto da moeda foi lido ANTES de ela ser destruída.
+        assert!(s.particulas[0].1.is_finite() && s.particulas[0].2.is_finite());
+    }
+
+    #[test]
+    fn particulas_com_contrato_ruim_sao_recusadas() {
+        let com = |a: Value| {
+            let mut e = estado();
+            e["particulas"] = json!({"faisca": {}});
+            e["regras"][0]["fazer"] = json!([a]);
+            ler(&e)
+        };
+        assert!(com(json!({"particulas": {"emissor": "faisca", "em": "a"}})).is_ok());
+        assert!(com(json!({"particulas": {"emissor": "faisca", "x": 1, "y": 2}})).is_ok());
+        assert!(com(json!({"particulas": {"emissor": "nada", "em": "a"}})).is_err());
+        assert!(com(json!({"particulas": {"em": "a"}})).is_err());
+        assert!(com(json!({"particulas": {"emissor": "faisca"}})).is_err());
+        assert!(com(json!({"particulas": {"emissor": "faisca", "em": "c"}})).is_err());
+        assert!(
+            com(json!({"particulas": {"emissor": "faisca", "em": "a", "x": 1, "y": 1}})).is_err()
+        );
+        assert!(com(json!({"particulas": {"emissor": "faisca", "x": 1}})).is_err());
+        assert!(com(json!({"particulas": {"emissor": "faisca", "em": "a", "cor": 1}})).is_err());
     }
 
     #[test]

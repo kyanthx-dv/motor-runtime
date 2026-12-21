@@ -52,6 +52,8 @@ pub struct Recorte {
 #[derive(Debug, Clone, Copy)]
 pub enum ItemDesenho {
     Cor(Cor, RetF),
+    /// Retângulo com opacidade (0 a 255): partículas.
+    CorAlfa(Cor, u8, RetF),
     Sprite {
         handle: SpriteHandle,
         /// `None` desenha a imagem inteira.
@@ -301,6 +303,7 @@ impl Desenhista {
         for item in itens {
             match item {
                 ItemDesenho::Cor(cor, rect) => r.desenhar_f(cor, &[rect])?,
+                ItemDesenho::CorAlfa(cor, alfa, rect) => r.desenhar_f_alfa(cor, alfa, &[rect])?,
                 ItemDesenho::Sprite {
                     handle,
                     recorte,

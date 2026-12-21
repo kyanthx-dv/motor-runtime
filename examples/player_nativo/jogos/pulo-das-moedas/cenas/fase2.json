@@ -39,6 +39,12 @@
     },
     "fazer": [
      {
+      "particulas": {
+       "emissor": "faisca",
+       "em": "b"
+      }
+     },
+     {
       "somar": {
        "variavel": "pontos",
        "valor": 1
@@ -214,7 +220,42 @@
     "tamanho": 15
    }
   ],
-  "musica": "musica"
+  "musica": "musica",
+  "particulas": {
+   "faisca": {
+    "cor": [
+     255,
+     214,
+     64
+    ],
+    "cor_fim": [
+     255,
+     120,
+     20
+    ],
+    "tamanho": [
+     4,
+     7
+    ],
+    "tamanho_fim": 0,
+    "vida": [
+     0.3,
+     0.6
+    ],
+    "velocidade": [
+     60,
+     220
+    ],
+    "angulo": [
+     0,
+     360
+    ],
+    "gravidade": 420,
+    "quantidade": 14,
+    "opacidade": 1,
+    "opacidade_fim": 0
+   }
+  }
  },
  "entidades": [
   {
