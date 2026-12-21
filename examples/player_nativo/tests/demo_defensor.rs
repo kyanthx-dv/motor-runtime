@@ -103,7 +103,7 @@ fn a_tela_de_titulo_segura_os_inimigos_ate_apertar_a_acao() {
     }
     assert_eq!(j.cena.len(), inicio, "nada nasce antes de começar");
     j.passo(true);
-    assert_eq!(j.var("jogando"), 1.0);
+    assert_eq!(j.cena.var_ler("jogando").unwrap(), json!(true));
     // Já jogando, os inimigos passam a nascer sozinhos.
     for _ in 0..180 {
         j.passo(false);
