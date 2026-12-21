@@ -287,3 +287,24 @@ Numa regra (`fazer`), a ação `efeito`:
 - Troca de cena com transição: `{"ir_para":{"cena":"fase2","transicao":{"cor":[0,0,0],"duracao":0.4}}}`. A tela escurece (o jogo fica parado), a cena troca e a tela clareia sozinha.
 - Até 16 efeitos ao mesmo tempo; ao trocar de cena os efeitos em andamento são cancelados.
 
+## Partículas (`estado.particulas`)
+
+Explosões de quadradinhos que mudam de cor, tamanho e opacidade: faíscas, poeira, fumaça, confete. Cada cena define os seus emissores e as regras os disparam.
+
+```json
+"particulas": {
+  "faisca": {"cor": [255,214,64], "cor_fim": [255,80,0], "tamanho": [4, 7], "tamanho_fim": 0,
+             "vida": [0.3, 0.6], "velocidade": [60, 220], "angulo": [0, 360],
+             "gravidade": 420, "quantidade": 14, "opacidade": 1, "opacidade_fim": 0}
+}
+```
+```json
+{"particulas": {"emissor": "faisca", "em": "b"}}
+{"particulas": {"emissor": "faisca", "x": 400, "y": 120}}
+```
+
+- `em`: `"a"` ou `"b"` nascem na posição daquela entidade da regra (lida antes de uma eventual `destruir`); ou use `x` e `y` do mundo.
+- Número com `[min, max]` sorteia um valor por partícula (`tamanho`, `vida`, `velocidade`, `angulo`); um número só vale sempre. `angulo` em graus (0 = direita, 90 = para baixo).
+- `gravidade` em pixels/s² (positivo puxa para baixo). `cor_fim`, `tamanho_fim` e `opacidade_fim` são onde a partícula chega no fim da vida (se faltarem, não mudam).
+- Limites: 32 emissores por cena, 200 partículas por disparo, 3000 vivas ao mesmo tempo. A câmera vale (as partículas ficam no mundo), elas param junto com o jogo e somem ao trocar de cena. A mesma explosão sai igual em qualquer máquina.
+

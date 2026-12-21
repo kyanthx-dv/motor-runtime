@@ -13,6 +13,7 @@ pub mod input;
 pub mod interpolacao;
 pub mod menu;
 pub mod pacote;
+pub mod particulas;
 pub mod progresso;
 pub mod regras;
 pub mod relogio;
