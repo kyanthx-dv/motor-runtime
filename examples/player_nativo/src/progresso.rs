@@ -14,7 +14,7 @@
 //! - `persistir`: variáveis (de `estado.vars`) que passam de uma cena para a próxima e vão para o save.
 //!   Cena nova começa com as variáveis dela, e as persistidas recebem o valor que tinham.
 //! - `id_jogo`: nome da pasta do save (letras, números, `_` e `-`). Sem ele o jogo não grava nada.
-//! - Só a cena principal define `tela`, `controles`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir` e `id_jogo`:
+//! - Só a cena principal define `tela`, `controles`, `menus`, `sons`, `botao_acao`, `cursor`, `cenas`, `persistir` e `id_jogo`:
 //!   as outras cenas com essas chaves são recusadas (uma configuração só, sem surpresas).
 //! - Save: `{"cena":"fase2","vars":{"pontos":12}}`; a cena vazia é a principal. Arquivo ilegível ou de outro jogo é
 //!   ignorado (começa do zero); nunca trava o jogo.
@@ -35,6 +35,7 @@ const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "cenas",
     "persistir",
     "id_jogo",
+    "cursor",
 ];
 
 /// Nome de cena ou de jogo: `a-z`, `0-9`, `_`, `-` (e maiúsculas só no id do jogo).

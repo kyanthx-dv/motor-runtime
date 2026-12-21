@@ -255,3 +255,17 @@ Um jogo pode ter várias cenas (fases). A primeira é o `cena.json`; as outras f
 
 Exemplo pronto: o Pulo das Moedas tem duas fases (10 moedas levam à fase 2, e mais 8 vencem), com "Continuar" e "Novo jogo" na tela de início.
 
+## Cursor do mouse (`estado.cursor`, só no computador)
+
+```json
+"cursor": {
+  "jogo": {"tipo": "escondido"},
+  "menu": {"tipo": "sprite", "arquivo": "imagens/cursor.png", "ponto": [2, 2]}
+}
+```
+
+- `jogo` vale com o jogo rodando e `menu` com um menu aberto. Cada um é opcional; o que faltar fica com a seta normal.
+- `tipo`: `sistema` (com `forma`: `seta`, `texto`, `espera`, `cruz`, `mao`, `mover`, `proibido`, `redimensionar_h`, `redimensionar_v`, `redimensionar_d1`, `redimensionar_d2`), `escondido` ou `sprite`.
+- `sprite`: PNG em `assets/` de até 128x128 (o ideal é 32x32). `ponto` é o pixel da imagem que clica (padrão `[0, 0]`). É um cursor do próprio sistema: não atrasa e funciona em qualquer modo de tela.
+- No celular não há cursor e `estado.cursor` é ignorado. Só o `cena.json` principal define `cursor`.
+

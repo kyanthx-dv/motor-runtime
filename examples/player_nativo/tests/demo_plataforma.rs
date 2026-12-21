@@ -325,3 +325,23 @@ fn oito_moedas_da_fase_2_vencem_o_jogo() {
     assert_eq!(j.cena.var_ler("venceu").unwrap(), json!(true));
     assert!(j.erros.is_empty(), "{:?}", j.erros);
 }
+
+/// O cursor de sprite do jogo é lido e conferido na carga: imagem decodificada e ponto de clique dentro dela.
+#[test]
+fn cursor_do_jogo_vem_no_pacote() {
+    use player_nativo::cursor::{self, Forma};
+    let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+    let c = cursor::ler(&pk.cena.estado)
+        .unwrap()
+        .expect("o jogo tem cursor");
+    assert_eq!(c.jogo, Some(Forma::Escondido));
+    assert_eq!(c.arquivos(), vec!["imagens/cursor.png"]);
+    let (arq, img) = &pk.cursores[0];
+    assert_eq!(arq, "imagens/cursor.png");
+    assert_eq!((img.largura, img.altura), (32, 32));
+    assert_eq!(img.rgba.len(), 32 * 32 * 4);
+    assert!(
+        img.rgba.chunks(4).any(|p| p[3] > 0),
+        "imagem não pode ser toda transparente"
+    );
+}
