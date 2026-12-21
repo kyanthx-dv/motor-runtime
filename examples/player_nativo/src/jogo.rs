@@ -298,6 +298,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
     let mut toque_usado = false;
+    let mut erros_vistos: std::collections::HashSet<String> = std::collections::HashSet::new();
     // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
     let hud_elementos = if modo_pacote {
         hud_jogo::ler(&cena.estado)?
@@ -493,7 +494,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             if !scripts.vazio() {
                 let s = scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao());
                 for erro in &s.erros {
-                    eprintln!("player: {erro}");
+                    // Cada mensagem aparece uma vez (um erro que se repete a 60 Hz não pode inundar o console).
+                    if erros_vistos.len() < 64 && erros_vistos.insert(erro.clone()) {
+                        eprintln!("player: {erro}");
+                    }
                 }
                 if let Some(d) = &mut audio {
                     for n in &s.emitidos {
@@ -508,6 +512,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
                 if !s.criados.is_empty() {
                     // Entidades novas entram no fim da cena (ids crescentes): o visual é o do modelo.
+                    let mut orfao = false;
                     for (novo, modelo) in &s.criados {
                         let pos = ids_visuais.iter().position(|i| i == modelo);
                         match pos {
@@ -516,8 +521,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 sprites_prontos.push(sprites_prontos[p]);
                                 ids_visuais.push(*novo);
                             }
-                            None => cena.destroy(*novo),
+                            None => {
+                                cena.destroy(*novo);
+                                orfao = true;
+                            }
                         }
+                    }
+                    if orfao {
+                        cena.flush();
                     }
                     etiquetas = regras::Etiquetas::de_cena(&cena);
                     anterior.limpar();
