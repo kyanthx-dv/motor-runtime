@@ -443,3 +443,14 @@ Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, 
 - `botao`: retângulo, ou `"forma":"circulo"`. Aparência padrão cinza transparente, sem texto; troque com `estilo`, `hover`, `pressionado`. `texto` é opcional.
 - `joystick`: aparência padrão cinza transparente com bolinha branca; `estilo` muda a base, `cor_botao` muda a bolinha. Zona morta de 20%.
 - Botão de pausa: faça um `botao` com uma regra `ui` (ou use o padrão do motor).
+
+## Tipo de cena e colisão por lados
+
+`estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.
+
+- **plataforma:** gravidade padrão (só se você não declarou `gravidade`) e movimento nativo: andar, pular com coyote time, pulo guardado e pulo variável.
+- **rpg:** sem gravidade, 4 direções com a diagonal na mesma velocidade.
+- O movimento nativo vale para a entidade com a etiqueta `jogador` (ou chamada `jogador`) **sem** `Script` próprio. Se ela tiver `Script`, vale o seu. `"movimento_nativo": false` em `estado` desliga.
+- Uma cena de menu pode ser `plataforma` e a do jogo `rpg`; os mesmos objetos funcionam nas duas, só a física muda.
+
+`Body.lados` escolhe quais lados bloqueiam: `"todos"` (padrão), `"nenhum"`, um lado (`"cima"`) ou lista (`["cima","esq"]`; lados: `cima`, `baixo`, `esq`, `dir`). Plataforma que só vale por cima: `"lados": ["cima"]`. Sensores não usam `lados`.

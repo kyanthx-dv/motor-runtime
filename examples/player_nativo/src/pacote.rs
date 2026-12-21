@@ -116,6 +116,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     })?;
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    aplicar_tipo(&mut cena)?;
     let mut visuais = Vec::with_capacity(cena.len());
     let mut sprites = Vec::with_capacity(cena.len());
     for (id, _, _) in cena.posicoes() {
@@ -135,6 +136,30 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         scripts: Vec::new(),
         cursores: Vec::new(),
     })
+}
+
+/// `estado.tipo`: "plataforma" ou "rpg". Define a gravidade padrão quando a cena não traz a sua
+/// (plataforma cai, rpg não), sem mexer em quem já declarou `gravidade`.
+fn aplicar_tipo(cena: &mut Cena) -> Result<(), String> {
+    let Some(t) = cena.estado.get("tipo") else {
+        return Ok(());
+    };
+    let tipo = t.as_str().and_then(|n| match n {
+        "plataforma" => Some(1400.0),
+        "rpg" => Some(0.0),
+        _ => None,
+    });
+    let Some(g) = tipo else {
+        return Err(format!(
+            "{ARQUIVO_CENA}: estado.tipo é \"plataforma\" ou \"rpg\" (veio {t})"
+        ));
+    };
+    if cena.estado.get("gravidade").is_none() {
+        if let Some(m) = cena.estado.as_object_mut() {
+            m.insert("gravidade".into(), serde_json::json!({"x": 0, "y": g}));
+        }
+    }
+    Ok(())
 }
 
 fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<SpriteVisual>, String> {

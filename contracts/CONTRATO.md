@@ -136,3 +136,5 @@ O primeiro player aceita PNG RGB ou RGBA de 8 bits por canal, até 4096×4096 e 
 A ordem das entidades no array continua sendo a ordem de desenho. `Retangulo` continua funcionando sem `Sprite`; se ambos existirem, o player usa `Sprite`. Um player sem suporte a `Sprite` deve falhar explicitamente, identificando entidade e asset, e não ignorar silenciosamente o componente.
 
 O core preserva componentes abertos legados do motor JS. A validação estrita do descritor e a falha por ausência de asset são obrigatórias no carregador de pacote do player.
+
+`Body.lados` (opcional): `"todos"`, `"nenhum"`, um lado ou lista de `cima`/`baixo`/`esq`/`dir`; só os lados listados bloqueiam o contato (o lado é o do corpo que tem o campo, visto de quem encosta). Ausente ou inválido = todos (comportamento anterior). Não vale para sensores.

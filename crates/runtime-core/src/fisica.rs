@@ -43,6 +43,51 @@ struct Corpo {
     forma: Forma,
     camada: Cow<'static, str>,
     colide: Option<Vec<String>>,
+    /// Lados que bloqueiam (bits de `LADO_*`); `None` = todos (comportamento de sempre).
+    lados: Option<u8>,
+}
+
+const LADO_CIMA: u8 = 1;
+const LADO_BAIXO: u8 = 2;
+const LADO_ESQ: u8 = 4;
+const LADO_DIR: u8 = 8;
+
+/// `Body.lados`: `"todos"`, `"nenhum"`, um nome de lado ou uma lista (`["cima"]`). Ausente ou inválido = todos.
+fn lados_de(b: &Map<String, Value>) -> Option<u8> {
+    let um = |n: &str| match n {
+        "cima" => Some(LADO_CIMA),
+        "baixo" => Some(LADO_BAIXO),
+        "esq" | "esquerda" => Some(LADO_ESQ),
+        "dir" | "direita" => Some(LADO_DIR),
+        "todos" => Some(15),
+        "nenhum" => Some(0),
+        _ => None,
+    };
+    match b.get("lados")? {
+        Value::String(s) => um(s),
+        Value::Array(a) => a
+            .iter()
+            .map(|v| v.as_str().and_then(um))
+            .try_fold(0u8, |acc, m| m.map(|m| acc | m)),
+        _ => None,
+    }
+}
+
+/// O corpo `c` bloqueia o contato vindo do lado em que `(dx, dy)` (de `c` para o outro corpo) aponta?
+fn lado_bloqueia(c: &Corpo, dx: f64, dy: f64) -> bool {
+    let Some(mascara) = c.lados else { return true };
+    let lado = if dy.abs() >= dx.abs() {
+        if dy < 0.0 {
+            LADO_CIMA
+        } else {
+            LADO_BAIXO
+        }
+    } else if dx < 0.0 {
+        LADO_ESQ
+    } else {
+        LADO_DIR
+    };
+    mascara & lado != 0
 }
 
 struct Mat {
@@ -493,6 +538,12 @@ impl Mundo {
                         continue;
                     }
                     let Some(m) = testar(a, b) else { continue };
+                    // Lados que não bloqueiam deixam passar (plataforma que só vale por cima, passagem lateral...).
+                    if !(a.sensor || b.sensor)
+                        && !(lado_bloqueia(a, m.nx, m.ny) && lado_bloqueia(b, -m.nx, -m.ny))
+                    {
+                        continue;
+                    }
                     if a.sensor || b.sensor {
                         if a.sensor {
                             avisar("gatilho", a.id, b.id);
@@ -771,6 +822,7 @@ impl Cena {
                 sensor: false,
                 camada: Cow::Borrowed("padrao"),
                 colide: None,
+                lados: None,
                 sem_grav: false,
                 amort: 0.0,
                 alc: medidas(&forma).1,
@@ -805,6 +857,7 @@ impl Cena {
                     .filter_map(|c| c.as_str().map(str::to_string))
                     .collect()
             }),
+            lados: lados_de(bm),
             sem_grav: truthy(bm, "semGravidade"),
             amort: num(bm, "amortecimento").unwrap_or(0.0),
             alc: medidas(&forma).1,

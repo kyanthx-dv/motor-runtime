@@ -26,6 +26,35 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
+const NATIVO_PLATAFORMA: &str = "@nativo/plataforma.rhai";
+const NATIVO_RPG: &str = "@nativo/rpg.rhai";
+const TEXTO_PLATAFORMA: &str = include_str!("nativos/plataforma.rhai");
+const TEXTO_RPG: &str = include_str!("nativos/rpg.rhai");
+
+/// Tipo de uma cena: muda a física padrão (gravidade) e o movimento nativo do jogador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TipoCena {
+    Plataforma,
+    Rpg,
+}
+
+/// Lê `estado.tipo`. `None` = sem tipo (comportamento de sempre) ou valor inválido (quem carrega já recusou).
+pub fn tipo_da_cena(estado: &Value) -> Option<TipoCena> {
+    match estado.get("tipo")?.as_str()? {
+        "plataforma" => Some(TipoCena::Plataforma),
+        "rpg" => Some(TipoCena::Rpg),
+        _ => None,
+    }
+}
+
+fn eh_jogador(ent: &runtime_core::Entidade) -> bool {
+    ent.nome == "jogador"
+        || ent
+            .componente("Etiquetas")
+            .and_then(|v| v.as_array().cloned())
+            .is_some_and(|a| a.iter().any(|t| t.as_str() == Some("jogador")))
+}
+
 const MAX_OPERACOES: u64 = 20_000;
 const MAX_CHAMADAS: usize = 32;
 /// Cópias criadas por scripts num único passo, e total de entidades da cena: trava contra criação sem fim.
@@ -284,7 +313,19 @@ impl Scripts {
         let engine = criar_engine();
         let mut scripts = Vec::new();
         let mut indice: HashMap<String, usize> = HashMap::new();
-        for (caminho, texto) in fontes {
+        // Movimento nativo: `estado.tipo` ("plataforma" ou "rpg") liga um script pronto na entidade "jogador" que
+        // não tem `Script` próprio. `estado.movimento_nativo: false` desliga.
+        let nativo = tipo_da_cena(&cena.estado)
+            .filter(|_| cena.estado.get("movimento_nativo") != Some(&Value::Bool(false)))
+            .map(|t| match t {
+                TipoCena::Plataforma => (NATIVO_PLATAFORMA, TEXTO_PLATAFORMA),
+                TipoCena::Rpg => (NATIVO_RPG, TEXTO_RPG),
+            });
+        let mut fontes: Vec<(String, String)> = fontes.to_vec();
+        if let Some((caminho, texto)) = nativo {
+            fontes.push((caminho.to_string(), texto.to_string()));
+        }
+        for (caminho, texto) in &fontes {
             let ast = engine
                 .compile(texto)
                 .map_err(|e| format!("script {caminho}: {e}"))?;
@@ -302,6 +343,19 @@ impl Scripts {
         for id in cena.ids() {
             let Some(ent) = cena.get(id) else { continue };
             let Some(comp) = ent.componente("Script") else {
+                if let Some((caminho, _)) = nativo {
+                    if eh_jogador(ent) {
+                        let script = indice[caminho];
+                        instancias.insert(
+                            id,
+                            Instancia {
+                                script,
+                                iniciado: false,
+                                mem: HashMap::new(),
+                            },
+                        );
+                    }
+                }
                 continue;
             };
             let caminho = comp
@@ -752,5 +806,80 @@ mod testes {
             panic!("devia falhar");
         };
         assert!(e.contains("scripts/a.rhai"), "{e}");
+    }
+
+    fn cena_tipada(
+        tipo: &str,
+        extra_estado: serde_json::Value,
+        jogador: serde_json::Value,
+    ) -> Cena {
+        let mut estado = json!({"tipo": tipo});
+        if let (Some(m), Some(x)) = (estado.as_object_mut(), extra_estado.as_object()) {
+            m.extend(x.clone());
+        }
+        let mut ent = json!({"id": 1, "nome": "jogador", "Transform": {"x": 0, "y": 0},
+            "Velocity": {"vx": 0, "vy": 0}, "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}});
+        if let (Some(m), Some(x)) = (ent.as_object_mut(), jogador.as_object()) {
+            m.extend(x.clone());
+        }
+        let texto = json!({"formato": 1, "estado": estado, "entidades": [ent]}).to_string();
+        pacote::carregar_texto(&texto).expect("cena").cena
+    }
+
+    fn andar(cena: &mut Cena, entrada: (f64, f64), passos: usize) {
+        let mut s = Scripts::novo(&[], cena).expect("scripts");
+        for _ in 0..passos {
+            cena.entrada = entrada;
+            s.passo(cena, 1.0 / 60.0, &[], false);
+        }
+    }
+
+    #[test]
+    fn tipo_define_gravidade_padrao_sem_sobrescrever_a_do_dev() {
+        let c = cena_tipada("plataforma", json!({}), json!({}));
+        assert_eq!(c.estado["gravidade"]["y"], json!(1400.0));
+        let c = cena_tipada("rpg", json!({}), json!({}));
+        assert_eq!(c.estado["gravidade"]["y"], json!(0.0));
+        let c = cena_tipada("rpg", json!({"gravidade": {"x": 0, "y": 50}}), json!({}));
+        assert_eq!(c.estado["gravidade"]["y"], json!(50));
+        assert!(pacote::carregar_texto(
+            &json!({"formato": 1, "estado": {"tipo": "xadrez"}, "entidades": []}).to_string()
+        )
+        .is_err_and(|e| e.contains("tipo")));
+    }
+
+    #[test]
+    fn rpg_anda_nas_quatro_direcoes_e_a_diagonal_nao_e_mais_rapida() {
+        let mut c = cena_tipada("rpg", json!({}), json!({}));
+        andar(&mut c, (1.0, 1.0), 60);
+        let e = c.get(1).unwrap();
+        let v = |k: &str| e.componente("Velocity").unwrap()[k].as_f64().unwrap();
+        assert!((v("vx") - v("vy")).abs() < 1e-6 && v("vx") > 100.0);
+        assert!(
+            (v("vx").hypot(v("vy")) - 160.0).abs() < 1e-3,
+            "{}",
+            v("vx").hypot(v("vy"))
+        );
+    }
+
+    #[test]
+    fn plataforma_pula_so_com_chao_e_script_proprio_ou_desligar_vencem_o_nativo() {
+        // Sem chão (nenhuma colisão registrada), apertar a ação não pula.
+        let mut c = cena_tipada("plataforma", json!({}), json!({}));
+        let mut s = Scripts::novo(&[], &c).unwrap();
+        for _ in 0..5 {
+            c.entrada = (1.0, 0.0);
+            s.passo(&mut c, 1.0 / 60.0, &[], true);
+        }
+        let v = c.get(1).unwrap().componente("Velocity").unwrap();
+        assert!(v["vx"].as_f64().unwrap() > 0.0, "anda");
+        assert!(v["vy"].as_f64().unwrap() >= 0.0, "não pula no ar");
+        // `movimento_nativo: false` não liga nada.
+        let mut c = cena_tipada("rpg", json!({"movimento_nativo": false}), json!({}));
+        andar(&mut c, (1.0, 0.0), 10);
+        assert_eq!(
+            c.get(1).unwrap().componente("Velocity").unwrap()["vx"],
+            json!(0.0)
+        );
     }
 }
