@@ -1,0 +1,704 @@
+{
+ "formato": 1,
+ "estado": {
+  "vars": {
+   "pontos": 0,
+   "vidas": 3,
+   "fim": false,
+   "venceu": false,
+   "fase": 1,
+   "colhidas": 0
+  },
+  "camadas": [
+   {
+    "id": "ceu",
+    "fator": 0,
+    "itens": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 150,
+      "cor": [
+       16,
+       22,
+       52
+      ]
+     },
+     {
+      "x": 0,
+      "y": 150,
+      "w": 800,
+      "h": 150,
+      "cor": [
+       22,
+       30,
+       62
+      ]
+     },
+     {
+      "x": 0,
+      "y": 300,
+      "w": 800,
+      "h": 150,
+      "cor": [
+       30,
+       40,
+       76
+      ]
+     }
+    ]
+   },
+   {
+    "id": "estrelas",
+    "fator": 0.05,
+    "repetir": 800,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 80,
+      "y": 60,
+      "raio": 3.5,
+      "cor": [
+       200,
+       210,
+       255
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 260,
+      "y": 120,
+      "raio": 4.5,
+      "cor": [
+       255,
+       240,
+       200
+      ],
+      "alfa": 0.8
+     },
+     {
+      "forma": "circulo",
+      "x": 470,
+      "y": 50,
+      "raio": 3.5,
+      "cor": [
+       200,
+       210,
+       255
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 640,
+      "y": 150,
+      "raio": 3.5,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "alfa": 0.7
+     }
+    ]
+   },
+   {
+    "id": "lua",
+    "fator": 0.02,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 470,
+      "y": 90,
+      "raio": 36,
+      "cor": [
+       235,
+       235,
+       210
+      ],
+      "alfa": 0.9
+     }
+    ]
+   },
+   {
+    "id": "montes_longe",
+    "fator": 0.2,
+    "repetir": 900,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 200,
+      "y": 470,
+      "raio": 200,
+      "cor": [
+       28,
+       36,
+       78
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 620,
+      "y": 490,
+      "raio": 230,
+      "cor": [
+       26,
+       33,
+       72
+      ]
+     }
+    ]
+   },
+   {
+    "id": "montes_perto",
+    "fator": 0.5,
+    "repetir": 700,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 150,
+      "y": 470,
+      "raio": 120,
+      "cor": [
+       34,
+       50,
+       92
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 480,
+      "y": 480,
+      "raio": 150,
+      "cor": [
+       32,
+       46,
+       86
+      ]
+     }
+    ]
+   }
+  ],
+  "interface": [
+   {
+    "id": "painel_loja",
+    "tipo": "painel",
+    "ancora": "centro",
+    "w": 460,
+    "h": 380,
+    "estilo": {
+     "cor": [
+      44,
+      56,
+      120
+     ],
+     "cor2": [
+      20,
+      26,
+      66
+     ],
+     "gradiente": "vertical",
+     "raio": 14,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 8,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.5
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "LOJA",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 30,
+      "cor": [
+       255,
+       214,
+       64
+      ],
+      "ancora": "topo",
+      "y": 10
+     },
+     {
+      "tipo": "texto",
+      "texto": "Moedas: {pontos}    Vidas: {vidas}",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "ancora": "topo",
+      "y": 50
+     },
+     {
+      "id": "lista_loja",
+      "tipo": "lista",
+      "ancora": "topo",
+      "y": 84,
+      "w": 420,
+      "h": 220,
+      "item_w": 396,
+      "item_h": 44,
+      "espaco": 8,
+      "margem": 8,
+      "estilo": {
+       "cor": [
+        14,
+        18,
+        48
+       ],
+       "raio": 10
+      },
+      "itens": [
+       {
+        "id": "v1",
+        "nome": "+1 vida",
+        "preco": 5,
+        "n": 1
+       },
+       {
+        "id": "v2",
+        "nome": "+2 vidas",
+        "preco": 9,
+        "n": 2
+       },
+       {
+        "id": "v3",
+        "nome": "+3 vidas",
+        "preco": 12,
+        "n": 3
+       },
+       {
+        "id": "v5",
+        "nome": "+5 vidas",
+        "preco": 18,
+        "n": 5
+       },
+       {
+        "id": "v10",
+        "nome": "+10 vidas",
+        "preco": 30,
+        "n": 10
+       }
+      ],
+      "modelo": {
+       "id": "item_{id}",
+       "tipo": "painel",
+       "estilo": {
+        "cor": [
+         52,
+         66,
+         132
+        ],
+        "cor2": [
+         30,
+         38,
+         86
+        ],
+        "gradiente": "vertical",
+        "raio": 8,
+        "borda": {
+         "largura": 1,
+         "cor": [
+          120,
+          140,
+          220
+         ]
+        }
+       },
+       "hover": {
+        "cor": [
+         78,
+         96,
+         176
+        ],
+        "cor2": [
+         44,
+         56,
+         116
+        ],
+        "borda": {
+         "largura": 2,
+         "cor": [
+          255,
+          214,
+          64
+         ]
+        }
+       },
+       "pressionado": {
+        "cor": [
+         30,
+         38,
+         86
+        ],
+        "cor2": [
+         22,
+         28,
+         64
+        ],
+        "opacidade": 0.9
+       },
+       "filhos": [
+        {
+         "tipo": "texto",
+         "texto": "{nome}",
+         "fonte": "fontes/LiberationSans-Bold.ttf",
+         "tamanho": 20,
+         "cor": [
+          255,
+          255,
+          255
+         ],
+         "ancora": "esq",
+         "x": 14
+        },
+        {
+         "tipo": "texto",
+         "texto": "{preco} moedas",
+         "fonte": "fontes/LiberationSans-Bold.ttf",
+         "tamanho": 18,
+         "cor": [
+          255,
+          214,
+          64
+         ],
+         "ancora": "dir",
+         "x": -14
+        }
+       ]
+      }
+     },
+     {
+      "id": "btn_continuar",
+      "tipo": "painel",
+      "ancora": "base",
+      "y": -14,
+      "w": 200,
+      "h": 44,
+      "estilo": {
+       "cor": [
+        70,
+        150,
+        90
+       ],
+       "cor2": [
+        34,
+        96,
+        54
+       ],
+       "gradiente": "vertical",
+       "raio": 10,
+       "borda": {
+        "largura": 2,
+        "cor": [
+         190,
+         255,
+         200
+        ]
+       }
+      },
+      "hover": {
+       "cor": [
+        96,
+        190,
+        118
+       ],
+       "cor2": [
+        48,
+        124,
+        70
+       ]
+      },
+      "pressionado": {
+       "cor": [
+        34,
+        96,
+        54
+       ],
+       "cor2": [
+        24,
+        70,
+        40
+       ],
+       "opacidade": 0.9
+      },
+      "filhos": [
+       {
+        "tipo": "texto",
+        "texto": "CONTINUAR",
+        "fonte": "fontes/LiberationSans-Bold.ttf",
+        "tamanho": 20,
+        "cor": [
+         255,
+         255,
+         255
+        ],
+        "ancora": "centro"
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "regras": [
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "item_v1"
+    },
+    "se": [
+     {
+      "variavel": "pontos",
+      "op": ">=",
+      "valor": 5
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": -5
+      }
+     },
+     {
+      "somar": {
+       "variavel": "vidas",
+       "valor": 1
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.15
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "item_v2"
+    },
+    "se": [
+     {
+      "variavel": "pontos",
+      "op": ">=",
+      "valor": 9
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": -9
+      }
+     },
+     {
+      "somar": {
+       "variavel": "vidas",
+       "valor": 2
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.15
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "item_v3"
+    },
+    "se": [
+     {
+      "variavel": "pontos",
+      "op": ">=",
+      "valor": 12
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": -12
+      }
+     },
+     {
+      "somar": {
+       "variavel": "vidas",
+       "valor": 3
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.15
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "item_v5"
+    },
+    "se": [
+     {
+      "variavel": "pontos",
+      "op": ">=",
+      "valor": 18
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": -18
+      }
+     },
+     {
+      "somar": {
+       "variavel": "vidas",
+       "valor": 5
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.15
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "item_v10"
+    },
+    "se": [
+     {
+      "variavel": "pontos",
+      "op": ">=",
+      "valor": 30
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": -30
+      }
+     },
+     {
+      "somar": {
+       "variavel": "vidas",
+       "valor": 10
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.15
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "btn_continuar"
+    },
+    "fazer": [
+     {
+      "ir_para": {
+       "cena": "fase2",
+       "transicao": {
+        "cor": [
+         0,
+         0,
+         0
+        ],
+        "duracao": 0.4
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": []
+}

@@ -396,3 +396,19 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 ## Sensação de plataforma (exemplo `jogador.rhai` do Pulo das Moedas)
 
 O script do jogador mostra como deixar o pulo bom só com script (sem mexer no motor): aceleração e atrito no chão e no ar, **coyote time** (pular até 0,1 s depois de sair da plataforma), **pulo guardado** (apertar um pouco antes de pousar vale), **pulo variável** (soltar o botão cedo corta o pulo) e queda mais pesada que a subida. Os números ficam no começo de `a_cada_passo`; copie o arquivo e ajuste.
+
+### Rolagem e listas (lojas, inventários)
+
+```json
+{"id": "lista_loja", "tipo": "lista", "ancora": "topo", "y": 84, "w": 420, "h": 220,
+ "item_w": 396, "item_h": 44, "espaco": 8, "margem": 8, "colunas": 1,
+ "estilo": {"cor": [14,18,48], "raio": 10},
+ "itens": [{"id": "v1", "nome": "+1 vida", "preco": 5}, {"id": "v2", "nome": "+2 vidas", "preco": 9}],
+ "modelo": {"id": "item_{id}", "tipo": "painel", "hover": {"cor": [78,96,176]},
+            "filhos": [{"tipo": "texto", "texto": "{nome}", "ancora": "esq", "x": 14},
+                       {"tipo": "texto", "texto": "{preco} moedas", "ancora": "dir", "x": -14}]}}
+```
+- `lista` vira um painel que **rola** com um filho por item, copiado de `modelo`. `{chave}` de cada item entra nos textos e nos `id` (aqui `item_v1`, `item_v2`...), então cada item gera os eventos `ui` (`clicou`, `entrou`, `saiu`) e as regras usam esses ids. `{variavel}` do jogo continua funcionando no mesmo texto.
+- `colunas` (1 a 8) faz grade; `rolagem: false` desliga a rolagem; até 64 itens.
+- Qualquer painel pode rolar com `"recorta": true, "rolagem": true, "conteudo": ALTURA_TOTAL`: roda do mouse sobre ele, ou arrastar com o mouse/dedo (movimento maior que 8 px deixa de ser clique).
+- Exemplo completo: a loja do Pulo das Moedas (`cenas/loja.json`), aberta entre as fases: gasta moedas e compra vidas. A vitória passou a contar moedas colhidas (`colhidas`), então gastar não atrapalha.

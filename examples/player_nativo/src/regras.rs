@@ -383,23 +383,12 @@ fn acao(a: &Value, onde: &str, vars: &Value, estado: &Value) -> Result<Acao, Str
     }
 }
 
-/// Ids de todos os elementos de `estado.interface` (qualquer nível).
+/// Ids de todos os elementos de `estado.interface` (qualquer nível, inclusive os gerados por listas). Interface
+/// inválida não derruba a leitura das regras: o erro dela aparece quando a interface é lida.
 fn ids_da_interface(estado: &Value) -> Vec<String> {
-    fn rec(v: &Value, saida: &mut Vec<String>) {
-        for e in v.as_array().into_iter().flatten() {
-            if let Some(i) = e.get("id").and_then(Value::as_str) {
-                saida.push(i.to_string());
-            }
-            if let Some(f) = e.get("filhos") {
-                rec(f, saida);
-            }
-        }
-    }
-    let mut v = Vec::new();
-    if let Some(i) = estado.get("interface") {
-        rec(i, &mut v);
-    }
-    v
+    crate::ui::ler(estado)
+        .map(|e| crate::ui::ids(&e))
+        .unwrap_or_default()
 }
 
 /// Lê e valida `estado.regras`. Ausente = sem regras.

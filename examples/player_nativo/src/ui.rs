@@ -127,6 +127,8 @@ pub struct Elemento {
     pub clicavel: bool,
     pub hover: Option<Variante>,
     pub pressionado: Option<Variante>,
+    /// Altura do conteúdo, se o elemento rola (mouse, roda e arrastar): os filhos andam dentro da caixa, cortados por ela.
+    pub conteudo: Option<f32>,
 }
 
 /// Mudanças de aparência enquanto o mouse está em cima (`hover`) ou apertando (`pressionado`).
@@ -161,6 +163,8 @@ const CHAVES: &[&str] = &[
     "recorta",
     "estilo",
     "filhos",
+    "rolagem",
+    "conteudo",
     "clicavel",
     "hover",
     "pressionado",
@@ -320,6 +324,101 @@ fn numero_ou_var(v: Option<&Value>, onde: &str, k: &str, vars: &Value) -> Result
     }
 }
 
+/// Troca `{chave}` pelo valor de cada chave do item (texto cru, número sem `.0` à toa).
+fn substituir(v: &Value, item: &serde_json::Map<String, Value>) -> Value {
+    match v {
+        Value::String(t) => {
+            let mut r = t.clone();
+            for (k, x) in item {
+                let txt = match x {
+                    Value::String(s) => s.clone(),
+                    Value::Number(n) => match n.as_f64() {
+                        Some(f) if f.fract() == 0.0 && f.abs() < 1.0e15 => format!("{}", f as i64),
+                        _ => n.to_string(),
+                    },
+                    Value::Bool(b) => b.to_string(),
+                    _ => continue,
+                };
+                r = r.replace(&format!("{{{k}}}"), &txt);
+            }
+            Value::String(r)
+        }
+        Value::Array(a) => Value::Array(a.iter().map(|x| substituir(x, item)).collect()),
+        Value::Object(o) => Value::Object(
+            o.iter()
+                .map(|(k, x)| (k.clone(), substituir(x, item)))
+                .collect(),
+        ),
+        outro => outro.clone(),
+    }
+}
+
+/// `{"tipo":"lista"}` é um atalho: vira um painel que rola, com um filho por item de `itens`, copiado de `modelo`
+/// (`{chave}` do item entra nos textos e ids), em `colunas` colunas.
+fn expandir_lista(v: &Value, onde: &str) -> Result<Value, String> {
+    let m = v
+        .as_object()
+        .ok_or_else(|| format!("{onde}: precisa ser um objeto"))?;
+    let proprias = [
+        "itens", "modelo", "colunas", "item_w", "item_h", "espaco", "margem",
+    ];
+    let itens = m
+        .get("itens")
+        .and_then(Value::as_array)
+        .filter(|l| l.len() <= 64)
+        .ok_or_else(|| format!("{onde}: lista precisa de `itens` (até 64 objetos)"))?;
+    let modelo = m
+        .get("modelo")
+        .filter(|x| x.is_object())
+        .ok_or_else(|| format!("{onde}: lista precisa de `modelo` (um elemento)"))?;
+    let n = |k: &str, min: f64, max: f64, pad: Option<f64>| -> Result<f64, String> {
+        match (m.get(k), pad) {
+            (Some(x), _) => num(x, onde, k, min, max).map(f64::from),
+            (None, Some(p)) => Ok(p),
+            (None, None) => Err(format!("{onde}: lista precisa de `{k}`")),
+        }
+    };
+    let colunas = n("colunas", 1.0, 8.0, Some(1.0))?.floor() as usize;
+    let (iw, ih) = (
+        n("item_w", 1.0, 10000.0, None)?,
+        n("item_h", 1.0, 10000.0, None)?,
+    );
+    let (esp, mar) = (
+        n("espaco", 0.0, 200.0, Some(8.0))?,
+        n("margem", 0.0, 200.0, Some(8.0))?,
+    );
+    let mut filhos = Vec::new();
+    for (i, it) in itens.iter().enumerate() {
+        let obj = it
+            .as_object()
+            .ok_or_else(|| format!("{onde}.itens[{i}]: precisa ser um objeto"))?;
+        let Value::Object(mut f) = substituir(modelo, obj) else {
+            unreachable!()
+        };
+        let (c, l) = (i % colunas, i / colunas);
+        f.insert("x".into(), (mar + c as f64 * (iw + esp)).into());
+        f.insert("y".into(), (mar + l as f64 * (ih + esp)).into());
+        f.insert("w".into(), iw.into());
+        f.insert("h".into(), ih.into());
+        filhos.push(Value::Object(f));
+    }
+    let linhas = itens.len().div_ceil(colunas).max(1) as f64;
+    let conteudo = 2.0 * mar + linhas * ih + (linhas - 1.0) * esp;
+    let mut p: serde_json::Map<String, Value> = m
+        .iter()
+        .filter(|(k, _)| !proprias.contains(&k.as_str()))
+        .map(|(k, x)| (k.clone(), x.clone()))
+        .collect();
+    p.insert("tipo".into(), "painel".into());
+    p.insert("recorta".into(), true.into());
+    p.entry("rolagem").or_insert(true.into());
+    if p["rolagem"] == Value::Bool(true) {
+        p.insert("conteudo".into(), conteudo.into());
+    }
+    p.insert("filhos".into(), Value::Array(filhos));
+    Ok(Value::Object(p))
+}
+
 fn elemento(
     v: &Value,
     onde: &str,
@@ -328,6 +427,13 @@ fn elemento(
     ids: &mut HashSet<String>,
     total: &mut usize,
 ) -> Result<Elemento, String> {
+    let expandido;
+    let v = if v.get("tipo").and_then(Value::as_str) == Some("lista") {
+        expandido = expandir_lista(v, onde)?;
+        &expandido
+    } else {
+        v
+    };
     let indice = *total;
     *total += 1;
     if *total > MAX_ELEMENTOS {
@@ -502,6 +608,30 @@ fn elemento(
             "{onde}: elemento clicável precisa de `id` (é o nome usado nas regras)"
         ));
     }
+    let rola = match m.get("rolagem") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| format!("{onde}: `rolagem` é true ou false"))?,
+    };
+    let conteudo = if rola {
+        if m.get("recorta").and_then(Value::as_bool) != Some(true) {
+            return Err(format!("{onde}: `rolagem` precisa de `recorta: true`"));
+        }
+        Some(
+            m.get("conteudo")
+                .map(|v| num(v, &onde, "conteudo", 1.0, 100000.0))
+                .transpose()?
+                .ok_or_else(|| {
+                    format!("{onde}: `rolagem` precisa de `conteudo` (altura total em pixels)")
+                })?,
+        )
+    } else {
+        if m.contains_key("conteudo") {
+            return Err(format!("{onde}: `conteudo` só vale com `rolagem: true`"));
+        }
+        None
+    };
     let filhos = match m.get("filhos") {
         None => Vec::new(),
         Some(f) => {
@@ -553,6 +683,7 @@ fn elemento(
         clicavel,
         hover,
         pressionado,
+        conteudo,
     })
 }
 
@@ -580,6 +711,21 @@ pub fn ler(estado: &Value) -> Result<Vec<Elemento>, String> {
             )
         })
         .collect()
+}
+
+/// Ids de todos os elementos (qualquer nível).
+pub fn ids(elementos: &[Elemento]) -> Vec<String> {
+    fn rec(e: &[Elemento], v: &mut Vec<String>) {
+        for x in e {
+            if let Some(i) = &x.id {
+                v.push(i.clone());
+            }
+            rec(&x.filhos, v);
+        }
+    }
+    let mut v = Vec::new();
+    rec(elementos, &mut v);
+    v
 }
 
 /// Fontes TTF que a interface usa (para o pacote carregar), sem repetição.
@@ -821,7 +967,17 @@ fn largura_texto(t: &TextoUi, ctx: &Contexto) -> Option<f32> {
 struct Passo<'a> {
     ctx: &'a Contexto<'a>,
     inter: &'a Interacao,
+    rolagem: &'a HashMap<usize, f32>,
     alvos: Vec<Alvo>,
+    areas: Vec<AreaRolagem>,
+}
+
+/// Um elemento que rola na tela neste quadro: área visível e quanto ainda dá para rolar.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AreaRolagem {
+    pub indice: usize,
+    pub area: RetF,
+    pub max: f32,
 }
 
 fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
@@ -909,8 +1065,25 @@ fn percorrer(
                 None => Some(caixa),
             };
             let Some(novo) = novo else { continue };
+            // Rolagem: os filhos andam para cima dentro da caixa (que continua a cortá-los).
+            let mut origem = caixa;
+            if let Some(ch) = e.conteudo {
+                let max = (ch - caixa.h).max(0.0);
+                let off = passo
+                    .rolagem
+                    .get(&e.indice)
+                    .copied()
+                    .unwrap_or(0.0)
+                    .clamp(0.0, max);
+                origem.y -= off;
+                passo.areas.push(AreaRolagem {
+                    indice: e.indice,
+                    area: novo,
+                    max,
+                });
+            }
             saida.push(Cmd::Recorte(Some(novo)));
-            percorrer(&e.filhos, caixa, opac, Some(novo), passo, saida);
+            percorrer(&e.filhos, origem, opac, Some(novo), passo, saida);
             saida.push(Cmd::Recorte(recorte));
         } else {
             percorrer(&e.filhos, caixa, opac, recorte, passo, saida);
@@ -936,6 +1109,7 @@ pub struct Interacao {
 pub struct Montagem {
     pub cmds: Vec<Cmd>,
     pub alvos: Vec<Alvo>,
+    pub areas: Vec<AreaRolagem>,
 }
 
 /// Monta os comandos de desenho da interface para a tela de `area` pixels lógicos.
@@ -944,6 +1118,7 @@ pub fn montar(
     ctx: &Contexto,
     area: (f32, f32),
     inter: &Interacao,
+    rolagem: &HashMap<usize, f32>,
 ) -> Montagem {
     let mut cmds = Vec::new();
     let tela = RetF {
@@ -955,12 +1130,15 @@ pub fn montar(
     let mut passo = Passo {
         ctx,
         inter,
+        rolagem,
         alvos: Vec::new(),
+        areas: Vec::new(),
     };
     percorrer(elementos, tela, 1.0, None, &mut passo, &mut cmds);
     Montagem {
         cmds,
         alvos: passo.alvos,
+        areas: passo.areas,
     }
 }
 
@@ -968,10 +1146,25 @@ pub fn montar(
 #[derive(Debug, Default)]
 pub struct Ponteiro {
     pub alvos: Vec<Alvo>,
+    pub areas: Vec<AreaRolagem>,
+    /// Quanto cada elemento que rola já foi rolado (pixels), pelo índice do elemento.
+    pub rolagem: HashMap<usize, f32>,
     pub inter: Interacao,
     id_sobre: Option<String>,
     id_apertado: Option<String>,
+    ultimo: (f32, f32),
+    arrasto: Option<Arrasto>,
 }
+
+#[derive(Debug, Clone, Copy)]
+struct Arrasto {
+    indice: usize,
+    partiu: (f32, f32),
+    ativo: bool,
+}
+
+/// Quanto o ponteiro precisa andar apertado para virar arrastar (e deixar de ser clique).
+const LIMIAR_ARRASTO: f32 = 8.0;
 
 pub type EventoUi = (String, &'static str);
 
@@ -986,8 +1179,51 @@ impl Ponteiro {
         })
     }
 
+    fn area_em(&self, p: (f32, f32)) -> Option<&AreaRolagem> {
+        self.areas.iter().rev().find(|a| {
+            p.0 >= a.area.x
+                && p.0 < a.area.x + a.area.w
+                && p.1 >= a.area.y
+                && p.1 < a.area.y + a.area.h
+        })
+    }
+
+    fn rolar_indice(&mut self, indice: usize, dy: f32) {
+        let Some(max) = self
+            .areas
+            .iter()
+            .find(|a| a.indice == indice)
+            .map(|a| a.max)
+        else {
+            return;
+        };
+        let e = self.rolagem.entry(indice).or_insert(0.0);
+        *e = (*e + dy).clamp(0.0, max);
+    }
+
+    /// Roda do mouse: `dy` positivo rola o conteúdo para cima (mostra o que está embaixo).
+    pub fn roda(&mut self, dy: f32) {
+        if let Some(i) = self.area_em(self.ultimo).map(|a| a.indice) {
+            self.rolar_indice(i, dy);
+        }
+    }
+
     /// Mouse (ou dedo) passou por `p`.
     pub fn mover(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
+        let anterior = self.ultimo;
+        self.ultimo = p;
+        if let Some(a) = &mut self.arrasto {
+            let (indice, partiu) = (a.indice, a.partiu);
+            if !a.ativo && (p.0 - partiu.0).hypot(p.1 - partiu.1) > LIMIAR_ARRASTO {
+                a.ativo = true;
+                // Virou arrastar: o aperto não é mais um clique.
+                self.id_apertado = None;
+                self.inter.pressionado = None;
+            }
+            if self.arrasto.is_some_and(|a| a.ativo) {
+                self.rolar_indice(indice, anterior.1 - p.1);
+            }
+        }
         let novo = self.achar(p).map(|a| (a.indice, a.id.clone()));
         let mut ev = Vec::new();
         if novo.as_ref().map(|n| &n.1) != self.id_sobre.as_ref() {
@@ -1008,6 +1244,11 @@ impl Ponteiro {
         let ev = self.mover(p);
         self.inter.pressionado = self.inter.sobre;
         self.id_apertado = self.id_sobre.clone();
+        self.arrasto = self.area_em(p).map(|a| Arrasto {
+            indice: a.indice,
+            partiu: p,
+            ativo: false,
+        });
         ev
     }
 
@@ -1015,6 +1256,7 @@ impl Ponteiro {
     pub fn soltar(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
         let mut ev = self.mover(p);
         let apertado = self.id_apertado.take();
+        self.arrasto = None;
         self.inter.pressionado = None;
         if let (Some(a), Some(s)) = (apertado, &self.id_sobre) {
             if &a == s {
@@ -1033,8 +1275,10 @@ impl Ponteiro {
             .into_iter()
             .collect();
         self.id_apertado = None;
+        self.arrasto = None;
         self.inter = Interacao::default();
         self.alvos.clear();
+        self.areas.clear();
         ev
     }
 
@@ -1075,6 +1319,7 @@ mod testes {
             },
             (800.0, 450.0),
             &Interacao::default(),
+            &HashMap::new(),
         )
         .cmds
     }
@@ -1408,6 +1653,7 @@ mod testes {
             },
             (800.0, 450.0),
             &Interacao::default(),
+            &HashMap::new(),
         )
         .cmds;
         e["vars"]["vida"] = json!(100);
@@ -1419,6 +1665,7 @@ mod testes {
             },
             (800.0, 450.0),
             &Interacao::default(),
+            &HashMap::new(),
         )
         .cmds;
         assert_eq!(rets(&a)[0].2.w, 40.0);
@@ -1436,6 +1683,7 @@ mod testes {
             },
             (800.0, 450.0),
             &inter,
+            &HashMap::new(),
         )
     }
 
@@ -1552,5 +1800,141 @@ mod testes {
         ))
         .unwrap();
         assert!(ok[0].clicavel);
+    }
+
+    fn loja() -> Value {
+        estado(json!([
+            {"id":"lj","tipo":"lista","x":100,"y":50,"w":220,"h":100,"colunas":1,"item_w":200,"item_h":40,
+             "espaco":10,"margem":10,
+             "estilo":{"cor":[1,1,1]},
+             "itens":[{"id":"a","nome":"Vida","preco":5},{"id":"b","nome":"Pulo","preco":12},
+                      {"id":"c","nome":"Escudo","preco":30}],
+             "modelo":{"id":"item_{id}","tipo":"painel","estilo":{"cor":[9,9,9]},
+               "hover":{"cor":[19,19,19]},
+               "filhos":[{"tipo":"texto","texto":"{nome} - {preco} (tenho {pontos})"}]}}]))
+    }
+
+    #[test]
+    fn lista_vira_painel_que_rola_com_um_filho_por_item() {
+        let e = loja();
+        let els = ler(&e).unwrap();
+        assert_eq!(els.len(), 1);
+        assert_eq!(els[0].filhos.len(), 3);
+        // 10 + 3*40 + 2*10 + 10 = 160 de conteúdo.
+        assert_eq!(els[0].conteudo, Some(160.0));
+        assert!(els[0].recorta);
+        let ids: Vec<_> = els[0]
+            .filhos
+            .iter()
+            .map(|f| f.id.clone().unwrap())
+            .collect();
+        assert_eq!(ids, ["item_a", "item_b", "item_c"]);
+        assert!(els[0].filhos.iter().all(|f| f.clicavel));
+        // Texto do modelo recebeu os dados e ainda enxerga variáveis do jogo.
+        let m = montar_com(&e, Interacao::default());
+        assert!(!rets(&m.cmds).is_empty());
+        // Grade de 2 colunas.
+        let g = ler(&estado(
+            json!([{"tipo":"lista","w":300,"h":200,"colunas":2,"item_w":100,"item_h":50,
+            "itens":[{"a":1},{"a":2},{"a":3}],"modelo":{"tipo":"painel"}}]),
+        ))
+        .unwrap();
+        let f = &g[0].filhos;
+        assert_eq!((f[1].x, f[1].y, f[2].x, f[2].y), (116.0, 8.0, 8.0, 66.0));
+    }
+
+    #[test]
+    fn rolagem_move_os_filhos_e_limita_nos_extremos() {
+        let e = loja();
+        let els = ler(&e).unwrap();
+        let fontes = HashMap::new();
+        let ctx = Contexto {
+            estado: &e,
+            fontes: &fontes,
+        };
+        let m0 = montar(
+            &els,
+            &ctx,
+            (800.0, 450.0),
+            &Interacao::default(),
+            &HashMap::new(),
+        );
+        assert_eq!(m0.areas.len(), 1);
+        assert_eq!(m0.areas[0].max, 60.0);
+        let mut rol = HashMap::new();
+        rol.insert(0usize, 25.0);
+        let m1 = montar(&els, &ctx, (800.0, 450.0), &Interacao::default(), &rol);
+        let a0 = m0.alvos.iter().find(|a| a.id == "item_a").unwrap();
+        let a1 = m1.alvos.iter().find(|a| a.id == "item_a").unwrap();
+        assert!(((a0.area.y - a1.area.y) - 25.0).abs() < 0.01 || a1.area.h < a0.area.h);
+        // Passou do limite: trava em `max`.
+        rol.insert(0usize, 9999.0);
+        let m2 = montar(&els, &ctx, (800.0, 450.0), &Interacao::default(), &rol);
+        assert!(
+            m2.alvos.iter().all(|a| a.id != "item_a"),
+            "o primeiro saiu por cima"
+        );
+        assert!(m2.alvos.iter().any(|a| a.id == "item_c"));
+    }
+
+    #[test]
+    fn roda_e_arrastar_rolam_e_arrastar_cancela_o_clique() {
+        let e = loja();
+        let m = montar_com(&e, Interacao::default());
+        let mut p = Ponteiro {
+            alvos: m.alvos,
+            areas: m.areas,
+            ..Ponteiro::default()
+        };
+        p.mover((150.0, 100.0));
+        p.roda(30.0);
+        assert_eq!(p.rolagem[&0], 30.0);
+        p.roda(500.0);
+        assert_eq!(p.rolagem[&0], 60.0);
+        p.roda(-500.0);
+        assert_eq!(p.rolagem[&0], 0.0);
+        // Roda fora da lista não rola nada.
+        p.mover((700.0, 400.0));
+        p.roda(30.0);
+        assert_eq!(p.rolagem[&0], 0.0);
+        // Arrastar para cima rola para baixo e o soltar NÃO é clique.
+        p.apertar((150.0, 120.0));
+        let ev = p.mover((150.0, 100.0));
+        assert!(ev.iter().all(|x| x.1 != "clicou"));
+        assert_eq!(p.rolagem[&0], 20.0);
+        let fim = p.soltar((150.0, 100.0));
+        assert!(fim.iter().all(|x| x.1 != "clicou"), "{fim:?}");
+        // Movimento pequeno continua sendo clique.
+        p.apertar((150.0, 120.0));
+        p.mover((152.0, 121.0));
+        let fim = p.soltar((152.0, 121.0));
+        assert!(fim.iter().any(|x| x.1 == "clicou"), "{fim:?}");
+    }
+
+    #[test]
+    fn rolagem_e_lista_com_contrato_ruim() {
+        let ruim = |i: Value| ler(&estado(i)).unwrap_err();
+        assert!(
+            ruim(json!([{"tipo":"painel","w":1,"h":1,"rolagem":true,"conteudo":9}]))
+                .contains("recorta")
+        );
+        assert!(
+            ruim(json!([{"tipo":"painel","w":1,"h":1,"rolagem":true,"recorta":true}]))
+                .contains("conteudo")
+        );
+        assert!(ruim(json!([{"tipo":"painel","w":1,"h":1,"conteudo":9}])).contains("rolagem"));
+        assert!(
+            ruim(json!([{"tipo":"lista","w":1,"h":1,"item_w":1,"item_h":1,"modelo":{}}]))
+                .contains("itens")
+        );
+        assert!(
+            ruim(json!([{"tipo":"lista","w":1,"h":1,"item_w":1,"item_h":1,"itens":[]}]))
+                .contains("modelo")
+        );
+        assert!(
+            ruim(json!([{"tipo":"lista","w":1,"h":1,"item_h":1,"itens":[],"modelo":{}}]))
+                .contains("item_w")
+        );
+        assert!(ruim(json!([{"tipo":"lista","w":1,"h":1,"item_w":1,"item_h":1,"itens":[1],"modelo":{"tipo":"painel"}}])).contains("objeto"));
     }
 }
