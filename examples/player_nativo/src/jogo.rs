@@ -512,6 +512,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let mut interface = if modo_pacote {
+        crate::ui::ler(&cena.estado)?
+    } else {
+        Vec::new()
+    };
     // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
     // (uma entrada por entidade com Transform, na ordem da cena) para sobreviver às entidades destruídas.
     let mut regras_jogo = if modo_pacote {
@@ -542,6 +547,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             progresso::conferir_persistidas(&pk.cena.estado, &persistir, n, &cena.estado)?;
             let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            crate::ui::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             for d in regras::destinos(&r) {
                 if !destinos.contains(&d) {
                     destinos.push(d);
@@ -947,6 +953,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 ao_entrar = progresso::capturar(&cena, &persistir);
                 cena_atual = alvo;
                 hud_elementos = hud_jogo::ler(&cena.estado)?;
+                interface = crate::ui::ler(&cena.estado)?;
                 emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
@@ -1287,6 +1294,34 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, tela_viva)?;
+            // Interface: sem menu aberto (o menu cobre o jogo). Letras TTF viram texturas uma a uma, para o
+            // recorte e a ordem de desenho valerem também para o texto.
+            let mut cmds_ui: Vec<crate::render::CmdUi> = Vec::new();
+            if !interface.is_empty() && !menu_aberto(&menu) {
+                let ctx = crate::ui::Contexto {
+                    estado: &cena.estado,
+                    fontes: &fontes,
+                };
+                for c in
+                    crate::ui::montar(&interface, &ctx, (tela_viva.0 as f32, tela_viva.1 as f32))
+                {
+                    match c {
+                        crate::ui::Cmd::Ret(cor, a, r) => {
+                            cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))
+                        }
+                        crate::ui::Cmd::Recorte(r) => {
+                            cmds_ui.push(crate::render::CmdUi::Recorte(r))
+                        }
+                        crate::ui::Cmd::Texto(t, a) => {
+                            for (h, r) in
+                                cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)?
+                            {
+                                cmds_ui.push(crate::render::CmdUi::Sprite(h, a, r));
+                            }
+                        }
+                    }
+                }
+            }
             desenhista.quadro_misto(
                 &mut render,
                 itens,
@@ -1297,6 +1332,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     textos: &textos,
                     glifos: &glifos,
                     sobre: &camadas,
+                    ui: &cmds_ui,
                 },
             )?;
         } else {

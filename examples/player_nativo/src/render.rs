@@ -34,6 +34,17 @@ pub struct HudJogo<'a> {
     pub glifos: &'a [(SpriteHandle, RetF)],
     /// Camadas que cobrem a tela inteira (flash e fades), por cima de tudo, menos do HUD de diagnóstico.
     pub sobre: &'a [(Cor, u8)],
+    /// Interface (`estado.interface`): comandos na ordem de desenho, por baixo das camadas `sobre`.
+    pub ui: &'a [CmdUi],
+}
+
+/// Um passo do desenho da interface, já com as letras TTF resolvidas em texturas.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CmdUi {
+    Ret(Cor, u8, RetF),
+    Sprite(SpriteHandle, u8, RetF),
+    /// Liga (`Some`) ou desliga (`None`) o recorte, em coordenadas lógicas.
+    Recorte(Option<RetF>),
 }
 
 /// Handle opaco de uma textura carregada antes do primeiro quadro.
@@ -98,6 +109,21 @@ pub trait Renderer {
     fn carregar_sprite(&mut self, png: &[u8]) -> Result<SpriteHandle, String> {
         let _ = png;
         Err("este renderer não suporta Sprite".into())
+    }
+    /// Liga (`Some`) ou desliga (`None`) o recorte: nada é desenhado fora do retângulo (coordenadas lógicas).
+    fn recortar(&mut self, area: Option<RetF>) -> Result<(), String> {
+        let _ = area;
+        Ok(())
+    }
+    /// Desenha uma textura inteira com opacidade (0 a 255). Sem suporte a mistura, desenha opaca.
+    fn desenhar_sprite_alfa(
+        &mut self,
+        handle: SpriteHandle,
+        alfa: u8,
+        destino: RetF,
+    ) -> Result<(), String> {
+        let _ = alfa;
+        self.desenhar_sprite(handle, None, destino, 0.0, false, false)
     }
     /// Desenha uma textura já carregada, sem acessar o pacote ou o disco.
     fn desenhar_sprite(
@@ -322,6 +348,14 @@ impl Desenhista {
         for (h, destino) in hud_jogo.glifos {
             r.desenhar_sprite(*h, None, *destino, 0.0, false, false)?;
         }
+        for c in hud_jogo.ui {
+            match *c {
+                CmdUi::Ret(cor, a, rect) => r.desenhar_f_alfa(cor, a, &[rect])?,
+                CmdUi::Sprite(h, a, rect) => r.desenhar_sprite_alfa(h, a, rect)?,
+                CmdUi::Recorte(area) => r.recortar(area)?,
+            }
+        }
+        r.recortar(None)?;
         for (cor, alfa) in hud_jogo.sobre {
             r.desenhar_f_alfa(
                 *cor,

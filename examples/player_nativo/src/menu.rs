@@ -615,7 +615,7 @@ impl Menus {
 }
 
 /// Caixa (x mínimo, x máximo, topo, base) do texto TTF, em pixels do tamanho pedido.
-fn caixa_ttf(f: &Fonte, texto: &str, px: f32) -> Option<(f32, f32, f32, f32)> {
+pub(crate) fn caixa_ttf(f: &Fonte, texto: &str, px: f32) -> Option<(f32, f32, f32, f32)> {
     let g = f.posicionar(texto, px);
     let primeiro = g.first()?;
     let mut c = (

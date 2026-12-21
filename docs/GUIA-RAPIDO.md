@@ -324,3 +324,29 @@ Mais chaves em `estado.menus.estilo` (todas opcionais; sem elas o menu fica como
 - `entrada`: `"nenhuma"` (padrão), `"fade"` ou `"deslizar"`. Os botões entram um depois do outro, em `duracao_entrada` segundos (0,05 a 2), cada vez que uma tela do menu abre.
 - `som_mover` e `som_clique`: nomes de sons de `estado.sons`, tocados quando a seleção muda e quando um botão é ativado. Nome que não existe dá erro na abertura do jogo.
 
+
+## Interface (`estado.interface`)
+
+Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que continuam funcionando). Cada cena tem a sua.
+
+```json
+"interface": [
+  {"id": "vidas", "tipo": "painel", "ancora": "topo_dir", "x": -12, "y": 10, "w": 190, "h": 44,
+   "estilo": {"cor": [44,56,120], "cor2": [20,26,66], "gradiente": "vertical", "raio": 10,
+              "borda": {"largura": 2, "cor": [255,214,64]},
+              "sombra": {"x": 0, "y": 4, "cor": [0,0,0], "alfa": 0.45}},
+   "filhos": [
+     {"tipo": "texto", "texto": "VIDAS {vidas}", "fonte": "fontes/X.ttf", "tamanho": 14, "x": 12, "y": 4},
+     {"tipo": "barra", "valor": "vidas", "max": 3, "ancora": "base", "y": -8, "w": 166, "h": 14,
+      "estilo": {"cor": [14,16,40], "raio": 7},
+      "preenchimento": {"cor": [255,120,120], "cor2": [210,40,70], "gradiente": "vertical"}}]}
+]
+```
+
+- **Posição**: `ancora` (`topo_esq`, `topo`, `topo_dir`, `esq`, `centro`, `dir`, `base_esq`, `base`, `base_dir`) liga o mesmo ponto do elemento ao ponto do pai (a tela, na raiz); `x`/`y` deslocam a partir dali.
+- **Estilo**: `cor`, `cor2` + `gradiente` (`vertical`/`horizontal`), `raio` (cantos, até 64), `borda {largura, cor}`, `sombra {x, y, cor, alfa}`.
+- **Visibilidade**: `visivel`, `se` (condições de `vars`, como no HUD) e `opacidade` (vale também para os filhos).
+- **Recorte**: `recorta: true` corta tudo o que os filhos desenham fora da caixa do pai (úteis para listas e lojas). O corte é retangular; os filhos desenham por cima da borda do pai.
+- **Texto**: `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
+- **Barra**: `valor` e `max` (variável ou número), `direcao` (`direita`, `esquerda`, `cima`, `baixo`), `preenchimento`.
+- Limites: 256 elementos, 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.

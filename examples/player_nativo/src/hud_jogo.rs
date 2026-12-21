@@ -14,7 +14,7 @@ use std::collections::HashSet;
 pub const MAX_TEXTO: usize = 200;
 
 #[derive(Debug, Clone, PartialEq)]
-enum Parte {
+pub(crate) enum Parte {
     Fixo(String),
     Var(String),
 }
@@ -45,7 +45,7 @@ pub struct TextoPronto {
     pub rects: Vec<RetF>,
 }
 
-fn analisar_texto(t: &str) -> Result<Vec<Parte>, String> {
+pub(crate) fn analisar_texto(t: &str) -> Result<Vec<Parte>, String> {
     if t.chars().count() > MAX_TEXTO {
         return Err(format!("texto passa de {MAX_TEXTO} caracteres"));
     }
@@ -222,18 +222,21 @@ fn formatar(v: &Value) -> String {
 impl ElementoHud {
     /// Texto final, com os marcadores trocados pelos valores de `estado.vars`.
     pub fn texto(&self, estado: &Value) -> String {
-        let vars = estado.get("vars");
-        let mut s = String::new();
-        for p in &self.partes {
-            match p {
-                Parte::Fixo(t) => s.push_str(t),
-                Parte::Var(n) => {
-                    s.push_str(&vars.and_then(|v| v.get(n)).map_or("?".into(), formatar))
-                }
-            }
-        }
-        s
+        expandir(&self.partes, estado)
     }
+}
+
+/// Troca os `{variavel}` pelos valores de `estado.vars` (`?` se a variável não existe).
+pub(crate) fn expandir(partes: &[Parte], estado: &Value) -> String {
+    let vars = estado.get("vars");
+    let mut s = String::new();
+    for p in partes {
+        match p {
+            Parte::Fixo(t) => s.push_str(t),
+            Parte::Var(n) => s.push_str(&vars.and_then(|v| v.get(n)).map_or("?".into(), formatar)),
+        }
+    }
+    s
 }
 
 /// Monta os textos visíveis do quadro. `buf` é reaproveitado entre quadros para não alocar à toa.

@@ -254,6 +254,16 @@ where
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
     }
+    // Fontes da interface (`estado.interface`).
+    for arq in crate::ui::fontes_usadas(&crate::ui::ler(&pacote.cena.estado)?) {
+        if !vistas.insert(arq.clone()) {
+            continue;
+        }
+        let bytes = ler(&arq).map_err(|m| format!("interface ({arq}): {m}"))?;
+        let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
+            .map_err(|m| format!("interface ({arq}): {m}"))?;
+        pacote.fontes.push((arq, Arc::new(fonte)));
+    }
     // A fonte do estilo dos menus entra junto (e `estado.menus` é validado já na carga do pacote).
     if let Some(arq) = crate::menu::ler(&pacote.cena.estado, TELA.1 as f32)?
         .and_then(|m| m.estilo.fonte)
