@@ -388,3 +388,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - Desligar: `ativa: false` esconde a camada; `paralaxe: false` mantém mas sem paralaxe (anda com o mundo); `se` liga/desliga em jogo; `"camadas_ativas": false` em `estado` desliga todas.
 - `repetir`: largura depois da qual o desenho se repete sem fim. `opacidade`: da camada inteira.
 - Itens: `retangulo` (`x`,`y`,`w`,`h`), `arredondado` (+ `raio`) e `circulo` (`x`,`y` = centro, `raio`); `cor`, `alfa`. Limites: 8 camadas, 64 itens.
+
+## Hitboxes (depuração)
+
+**F3** liga e desliga o desenho das caixas de colisão (`Body`) por cima do mundo; `--hitboxes` já abre ligado. Amarelo = sensor (gatilho), verde = corpo fixo (`massa` 0), rosa = corpo que se move. Círculo, retângulo e polígono; uma cruz marca o centro usado pela física.
