@@ -12,6 +12,29 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  mudancas:
+    # Em PR, decide se o núcleo (crates, contratos, benchmarks, provas) mudou. Se só o player mudou, os jobs pesados
+    # de prova do núcleo ficam de fora e o PR fecha mais rápido. Na main tudo roda sempre.
+    runs-on: ubuntu-latest
+    outputs:
+      nucleo: ${{ steps.diff.outputs.nucleo }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "nucleo=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          base="${{ github.event.pull_request.base.sha }}"
+          if git diff --name-only "$base" "${{ github.sha }}" | grep -E '^(crates/|contracts/|benches/|spikes/|examples/(flutter_prova|ffi|convidado)/|Cargo\.(toml|lock)$|\.github/)'; then
+            echo "nucleo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "nucleo=false" >> "$GITHUB_OUTPUT"
+          fi
+
   rust:
     runs-on: ubuntu-latest
     steps:
@@ -48,6 +71,8 @@ jobs:
           node examples/ffi/medir.mjs target/wasm32-unknown-unknown/release/runtime_wasm.wasm --amostras 50 | tail -n 8
 
   android:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # Compila o alvo Android real (aarch64-linux-android) com o NDK do runner e confere o resultado.
     # Não executa o binário: quem executa é o Redmi (Termux ou adb shell). Ver contracts/ABI-NATIVA.md.
     runs-on: ubuntu-latest
@@ -85,6 +110,8 @@ jobs:
           retention-days: 14
 
   flutter-prova:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # Gera o APK da prova (examples/flutter_prova): biblioteca Rust arm64 + app Flutter. O projeto Flutter é montado no CI
     # com `flutter create`; só lib/, pubspec.yaml e o overlay Kotlin ficam no repositório. Quem mede é o Redmi.
     runs-on: ubuntu-latest
@@ -140,6 +167,8 @@ jobs:
           retention-days: 14
 
   alvos-windows:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # Matriz de builds (só compila e confere; não é suporte completo). Windows x64 para computadores comuns.
     runs-on: windows-latest
     steps:
@@ -163,6 +192,8 @@ jobs:
           retention-days: 14
 
   alvo-android-armv7:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # Compatibilidade (informativo, não bloqueia): só vira obrigação se o J7 Prime (ou outro alvo) realmente exigir 32 bits.
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -417,6 +448,8 @@ jobs:
           retention-days: 14
 
   vetores-em-dia:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # Regenera os vetores a partir do motor JS (oráculo) e confere com o que está commitado aqui.
     runs-on: ubuntu-latest
     steps:
@@ -431,6 +464,8 @@ jobs:
       - run: node motor-js/tests/gerar-vetores.js --verificar contracts/vetores
 
   benchmark:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # JS e Rust no MESMO runner e no mesmo cenário. Números de runner compartilhado são ruidosos: servem para ordem de grandeza.
     runs-on: ubuntu-latest
     steps:
@@ -460,6 +495,8 @@ jobs:
           { echo "### Benchmark de física/passo"; python3 benches/comparar_fisica.py fisica-js.jsonl fisica-rust.jsonl; } | tee -a "$GITHUB_STEP_SUMMARY"
 
   spike-wasmi:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
     # Spike descartável (fora do workspace): wasmi com fuel no computador e compilado para Android.
     runs-on: ubuntu-latest
     steps:
