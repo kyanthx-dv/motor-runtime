@@ -104,6 +104,27 @@ pub enum Tipo {
     Painel,
     Texto(TextoUi),
     Barra(BarraUi),
+    /// Interruptor ligado/desligado por uma variável booleana (a regra `alternar` muda a variável).
+    Alternar(AlternarUi),
+    /// Controle deslizante que escreve numa variável numérica enquanto se arrasta.
+    Slider(SliderUi),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlternarUi {
+    pub variavel: String,
+    pub ligado: Estilo,
+    pub cor_botao: Cor,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SliderUi {
+    pub variavel: String,
+    pub min: f64,
+    pub max: f64,
+    pub passo: f64,
+    pub preenchimento: Estilo,
+    pub cor_botao: Cor,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -163,6 +184,11 @@ const CHAVES: &[&str] = &[
     "recorta",
     "estilo",
     "filhos",
+    "variavel",
+    "min",
+    "passo",
+    "ligado",
+    "cor_botao",
     "rolagem",
     "conteudo",
     "clicavel",
@@ -567,9 +593,77 @@ fn elemento(
                 preenchimento: pre,
             })
         }
+        "alternar" | "slider" => {
+            if w.is_none() || h.is_none() {
+                return Err(format!("{onde}: {tipo_nome} precisa de `w` e `h`"));
+            }
+            if id.is_none() {
+                return Err(format!("{onde}: {tipo_nome} precisa de `id`"));
+            }
+            let var = m
+                .get("variavel")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("{onde}: {tipo_nome} precisa de `variavel`"))?;
+            let cor_botao = m
+                .get("cor_botao")
+                .map(|c| cor_de(c, &onde, "cor_botao"))
+                .transpose()?
+                .unwrap_or(Cor(255, 255, 255));
+            if tipo_nome == "alternar" {
+                if !matches!(vars.get(var), Some(Value::Bool(_))) {
+                    return Err(format!(
+                        "{onde}: `variavel` \"{var}\" precisa ser booleana em estado.vars"
+                    ));
+                }
+                let ligado = match m.get("ligado") {
+                    None => Estilo {
+                        cor: Some(Cor(80, 200, 120)),
+                        ..Estilo::default()
+                    },
+                    Some(l) => estilo_de(l, &format!("{onde}.ligado"))?,
+                };
+                Tipo::Alternar(AlternarUi {
+                    variavel: var.to_string(),
+                    ligado,
+                    cor_botao,
+                })
+            } else {
+                if !matches!(vars.get(var), Some(Value::Number(_))) {
+                    return Err(format!(
+                        "{onde}: `variavel` \"{var}\" precisa ser numérica em estado.vars"
+                    ));
+                }
+                let n = |k: &str, pad: f64| -> Result<f64, String> {
+                    m.get(k)
+                        .map_or(Ok(pad as f32), |v| num(v, &onde, k, -1.0e9, 1.0e9))
+                        .map(f64::from)
+                };
+                let (min, max, passo) = (n("min", 0.0)?, n("max", 1.0)?, n("passo", 0.0)?);
+                if max <= min || passo < 0.0 {
+                    return Err(format!(
+                        "{onde}: slider precisa de `max` maior que `min` e `passo` >= 0"
+                    ));
+                }
+                let pre = match m.get("preenchimento") {
+                    None => Estilo {
+                        cor: Some(Cor(80, 200, 120)),
+                        ..Estilo::default()
+                    },
+                    Some(p) => estilo_de(p, &format!("{onde}.preenchimento"))?,
+                };
+                Tipo::Slider(SliderUi {
+                    variavel: var.to_string(),
+                    min,
+                    max,
+                    passo,
+                    preenchimento: pre,
+                    cor_botao,
+                })
+            }
+        }
         outro => {
             return Err(format!(
-                "{onde}: tipo \"{outro}\" desconhecido (painel, texto ou barra)"
+                "{onde}: tipo \"{outro}\" desconhecido (painel, texto, barra, alternar ou slider)"
             ))
         }
     };
@@ -598,7 +692,11 @@ fn elemento(
     };
     let (hover, pressionado) = (variante("hover")?, variante("pressionado")?);
     let clicavel = match m.get("clicavel") {
-        None => hover.is_some() || pressionado.is_some(),
+        None => {
+            hover.is_some()
+                || pressionado.is_some()
+                || matches!(tipo, Tipo::Alternar(_) | Tipo::Slider(_))
+        }
         Some(v) => v
             .as_bool()
             .ok_or_else(|| format!("{onde}: `clicavel` é true ou false"))?,
@@ -1047,6 +1145,12 @@ fn percorrer(
                     indice: e.indice,
                     id: e.id.clone().unwrap_or_default(),
                     area,
+                    slider: match &e.tipo {
+                        Tipo::Slider(sl) => {
+                            Some((sl.variavel.clone(), sl.min, sl.max, sl.passo, caixa))
+                        }
+                        _ => None,
+                    },
                 });
             }
         }
@@ -1055,6 +1159,86 @@ fn percorrer(
             Tipo::Painel => {}
             Tipo::Texto(t) => desenhar_texto(t, caixa, opac, ctx, saida),
             Tipo::Barra(b) => desenhar_barra(b, e, caixa, opac, ctx, saida),
+            Tipo::Alternar(a) => {
+                let ligado = ctx
+                    .estado
+                    .get("vars")
+                    .and_then(|v| v.get(&a.variavel))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                if ligado {
+                    // O trilho ligado repete a forma do estilo com as cores de `ligado`.
+                    let est = sobrepor(&estilo, &a.ligado);
+                    desenhar_forma(&est, caixa, opac, saida);
+                }
+                let d = (caixa.h - 4.0).max(1.0);
+                let x = if ligado {
+                    caixa.x + caixa.w - d - 2.0
+                } else {
+                    caixa.x + 2.0
+                };
+                let botao = Estilo {
+                    cor: Some(a.cor_botao),
+                    raio: Some(d / 2.0),
+                    ..Estilo::default()
+                };
+                desenhar_forma(
+                    &botao,
+                    RetF {
+                        x,
+                        y: caixa.y + 2.0,
+                        w: d,
+                        h: d,
+                    },
+                    opac,
+                    saida,
+                );
+            }
+            Tipo::Slider(sl) => {
+                let v = ctx
+                    .estado
+                    .get("vars")
+                    .and_then(|vs| vs.get(&sl.variavel))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(sl.min);
+                let frac = ((v - sl.min) / (sl.max - sl.min)).clamp(0.0, 1.0) as f32;
+                if frac > 0.0 {
+                    let pre = Estilo {
+                        raio: sl.preenchimento.raio.or(estilo.raio),
+                        sombra: None,
+                        ..sl.preenchimento.clone()
+                    };
+                    desenhar_forma(
+                        &pre,
+                        RetF {
+                            x: caixa.x,
+                            y: caixa.y,
+                            w: (caixa.w * frac).max(1.0),
+                            h: caixa.h,
+                        },
+                        opac,
+                        saida,
+                    );
+                }
+                let d = caixa.h + 8.0;
+                let botao = Estilo {
+                    cor: Some(sl.cor_botao),
+                    raio: Some(d / 2.0),
+                    borda: Some((2.0, Cor(40, 40, 60))),
+                    ..Estilo::default()
+                };
+                desenhar_forma(
+                    &botao,
+                    RetF {
+                        x: caixa.x + caixa.w * frac - d / 2.0,
+                        y: caixa.y - 4.0,
+                        w: d,
+                        h: d,
+                    },
+                    opac,
+                    saida,
+                );
+            }
         }
         if e.filhos.is_empty() {
             continue;
@@ -1097,6 +1281,8 @@ pub struct Alvo {
     pub indice: usize,
     pub id: String,
     pub area: RetF,
+    /// Se for um slider: variável, faixa e o trilho inteiro (sem recorte) onde o valor é medido.
+    pub slider: Option<(String, f64, f64, f64, RetF)>,
 }
 
 /// Quem está sob o ponteiro e quem está sendo apertado (para os estilos `hover` e `pressionado`).
@@ -1154,6 +1340,10 @@ pub struct Ponteiro {
     id_apertado: Option<String>,
     ultimo: (f32, f32),
     arrasto: Option<Arrasto>,
+    /// Slider em arrasto (índice do alvo na lista `alvos`, pelo id).
+    slider_ativo: Option<String>,
+    /// Valores novos para escrever em variáveis (sliders): o jogo esvazia isto a cada quadro.
+    pub ajustes: Vec<(String, f64)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1208,10 +1398,30 @@ impl Ponteiro {
         }
     }
 
+    fn ajustar_slider(&mut self, id: &str, p: (f32, f32)) {
+        let Some((var, min, max, passo, trilho)) = self
+            .alvos
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| a.slider.clone())
+        else {
+            return;
+        };
+        let frac = f64::from(((p.0 - trilho.x) / trilho.w).clamp(0.0, 1.0));
+        let mut v = min + frac * (max - min);
+        if passo > 0.0 {
+            v = (min + ((v - min) / passo).round() * passo).clamp(min, max);
+        }
+        self.ajustes.push((var, v));
+    }
+
     /// Mouse (ou dedo) passou por `p`.
     pub fn mover(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
         let anterior = self.ultimo;
         self.ultimo = p;
+        if let Some(id) = self.slider_ativo.clone() {
+            self.ajustar_slider(&id, p);
+        }
         if let Some(a) = &mut self.arrasto {
             let (indice, partiu) = (a.indice, a.partiu);
             if !a.ativo && (p.0 - partiu.0).hypot(p.1 - partiu.1) > LIMIAR_ARRASTO {
@@ -1244,6 +1454,17 @@ impl Ponteiro {
         let ev = self.mover(p);
         self.inter.pressionado = self.inter.sobre;
         self.id_apertado = self.id_sobre.clone();
+        // Slider sob o ponteiro: começa a arrastar o valor (e não rola a lista que o contém).
+        if let Some(id) = self
+            .achar(p)
+            .filter(|a| a.slider.is_some())
+            .map(|a| a.id.clone())
+        {
+            self.ajustar_slider(&id, p);
+            self.slider_ativo = Some(id);
+            self.arrasto = None;
+            return ev;
+        }
         self.arrasto = self.area_em(p).map(|a| Arrasto {
             indice: a.indice,
             partiu: p,
@@ -1257,6 +1478,7 @@ impl Ponteiro {
         let mut ev = self.mover(p);
         let apertado = self.id_apertado.take();
         self.arrasto = None;
+        self.slider_ativo = None;
         self.inter.pressionado = None;
         if let (Some(a), Some(s)) = (apertado, &self.id_sobre) {
             if &a == s {
@@ -1276,6 +1498,7 @@ impl Ponteiro {
             .collect();
         self.id_apertado = None;
         self.arrasto = None;
+        self.slider_ativo = None;
         self.inter = Interacao::default();
         self.alvos.clear();
         self.areas.clear();
@@ -1936,5 +2159,98 @@ mod testes {
                 .contains("item_w")
         );
         assert!(ruim(json!([{"tipo":"lista","w":1,"h":1,"item_w":1,"item_h":1,"itens":[1],"modelo":{"tipo":"painel"}}])).contains("objeto"));
+    }
+
+    fn controles() -> Value {
+        json!({"vars": {"som": false, "vol": 0.5, "nome": "x"}, "interface": [
+            {"id":"t","tipo":"alternar","variavel":"som","x":10,"y":10,"w":60,"h":30,
+             "estilo":{"cor":[50,50,50],"raio":15},"ligado":{"cor":[0,200,0]},"cor_botao":[250,250,250]},
+            {"id":"s","tipo":"slider","variavel":"vol","min":0,"max":10,"passo":2,"x":100,"y":20,"w":200,"h":10,
+             "estilo":{"cor":[30,30,30],"raio":5},"preenchimento":{"cor":[200,0,0]}}]})
+    }
+
+    #[test]
+    fn alternar_muda_a_cor_do_trilho_e_a_posicao_do_botao() {
+        let mut e = controles();
+        let corpos = |e: &Value| {
+            let els = ler(e).unwrap();
+            let fontes = HashMap::new();
+            let m = montar(
+                &els,
+                &Contexto {
+                    estado: e,
+                    fontes: &fontes,
+                },
+                (800.0, 450.0),
+                &Interacao::default(),
+                &HashMap::new(),
+            );
+            rets(&m.cmds)
+        };
+        let off = corpos(&e);
+        assert!(off.iter().all(|r| r.0 != Cor(0, 200, 0)));
+        let x_off = off
+            .iter()
+            .filter(|r| r.0 == Cor(250, 250, 250))
+            .map(|r| r.2.x)
+            .fold(f32::MAX, f32::min);
+        e["vars"]["som"] = json!(true);
+        let on = corpos(&e);
+        assert!(on.iter().any(|r| r.0 == Cor(0, 200, 0)));
+        let x_on = on
+            .iter()
+            .filter(|r| r.0 == Cor(250, 250, 250))
+            .map(|r| r.2.x)
+            .fold(f32::MAX, f32::min);
+        assert!(x_on > x_off + 20.0, "{x_off} -> {x_on}");
+    }
+
+    #[test]
+    fn slider_escreve_a_variavel_com_passo_e_limites() {
+        let e = controles();
+        let m = montar_com(&e, Interacao::default());
+        let mut p = Ponteiro {
+            alvos: m.alvos,
+            areas: m.areas,
+            ..Ponteiro::default()
+        };
+        // x = 100..300 => 0..10, passo 2. Meio (200) = 5 -> arredonda para 4 ou 6 (4 e 6 ficam a 1 de 5).
+        p.apertar((200.0, 25.0));
+        assert_eq!(p.ajustes.len(), 1);
+        assert!((p.ajustes[0].1 - 6.0).abs() < 1e-9 || (p.ajustes[0].1 - 4.0).abs() < 1e-9);
+        p.ajustes.clear();
+        p.mover((10000.0, 25.0));
+        assert_eq!(p.ajustes, vec![("vol".to_string(), 10.0)]);
+        p.ajustes.clear();
+        p.mover((-50.0, 25.0));
+        assert_eq!(p.ajustes, vec![("vol".to_string(), 0.0)]);
+        p.ajustes.clear();
+        // Soltou: mover não escreve mais.
+        p.soltar((150.0, 25.0));
+        p.ajustes.clear();
+        p.mover((250.0, 25.0));
+        assert!(p.ajustes.is_empty());
+    }
+
+    #[test]
+    fn controles_com_contrato_ruim() {
+        let ruim = |i: Value| {
+            ler(&json!({"vars": {"b": true, "n": 1, "t": "x"}, "interface": i})).unwrap_err()
+        };
+        assert!(ruim(json!([{"tipo":"alternar","variavel":"b","w":1,"h":1}])).contains("id"));
+        assert!(
+            ruim(json!([{"id":"a","tipo":"alternar","variavel":"n","w":1,"h":1}]))
+                .contains("booleana")
+        );
+        assert!(ruim(json!([{"id":"a","tipo":"alternar","variavel":"b"}])).contains("`w` e `h`"));
+        assert!(
+            ruim(json!([{"id":"a","tipo":"slider","variavel":"b","w":1,"h":1}]))
+                .contains("numérica")
+        );
+        assert!(ruim(
+            json!([{"id":"a","tipo":"slider","variavel":"n","min":5,"max":1,"w":1,"h":1}])
+        )
+        .contains("maior"));
+        assert!(ruim(json!([{"id":"a","tipo":"slider","w":1,"h":1}])).contains("variavel"));
     }
 }

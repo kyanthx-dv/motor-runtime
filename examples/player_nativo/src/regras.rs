@@ -76,6 +76,8 @@ pub enum Acao {
         transicao: Option<(Cor, f64)>,
     },
     Salvar,
+    /// Inverte uma variável booleana.
+    Alternar(String),
     Efeito(crate::efeitos::Efeito),
     /// Dispara um emissor de `estado.particulas`.
     Particulas {
@@ -379,6 +381,15 @@ fn acao(a: &Value, onde: &str, vars: &Value, estado: &Value) -> Result<Acao, Str
         }
         "efeito" => Ok(Acao::Efeito(crate::efeitos::ler_efeito(corpo, onde)?)),
         "salvar" => Ok(Acao::Salvar),
+        "alternar" => {
+            let v = nome_var(corpo, onde, vars)?;
+            if !vars[v].is_boolean() {
+                return Err(format!(
+                    "{onde}: alternar precisa de variável booleana (\"{v}\")"
+                ));
+            }
+            Ok(Acao::Alternar(v.to_string()))
+        }
         outra => Err(format!("{onde}: ação desconhecida \"{outra}\"")),
     }
 }
@@ -521,6 +532,16 @@ fn executar(
             Acao::Emitir(n) => saida.emitidos.push(n.clone()),
             Acao::Parar => saida.parar = true,
             Acao::Salvar => saida.salvar = true,
+            Acao::Alternar(v) => {
+                let atual = cena
+                    .estado
+                    .get("vars")
+                    .and_then(|vs| vs.get(v))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                cena.var_definir(v, &Value::Bool(!atual))
+                    .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+            }
             Acao::Efeito(e) => saida.efeitos.push(*e),
             Acao::Particulas { emissor, onde } => {
                 let ponto = match onde {
@@ -1042,5 +1063,24 @@ mod testes {
         ))
         .unwrap_err()
         .contains("ui"));
+    }
+
+    #[test]
+    fn alternar_inverte_booleana_e_recusa_outros_tipos() {
+        let estado = json!({"vars": {"som": true, "n": 1},
+            "interface": [{"id":"b","tipo":"painel","w":1,"h":1,"clicavel":true}],
+            "regras": [{"quando":{"evento":"ui","nome":"b"},"fazer":[{"alternar":{"variavel":"som"}}]}]});
+        let r = ler(&estado).unwrap();
+        let mut c = Cena::nova();
+        c.estado = estado;
+        let ev = ("ui".to_string(), json!({"nome":"b","tipo":"clicou"}));
+        aplicar(&r, &mut c, &Etiquetas::default(), std::slice::from_ref(&ev)).unwrap();
+        assert_eq!(c.estado["vars"]["som"], json!(false));
+        aplicar(&r, &mut c, &Etiquetas::default(), &[ev]).unwrap();
+        assert_eq!(c.estado["vars"]["som"], json!(true));
+        let ruim = json!({"vars": {"som": true, "n": 1},
+            "interface": [{"id":"b","tipo":"painel","w":1,"h":1,"clicavel":true}],
+            "regras": [{"quando":{"evento":"ui","nome":"b"},"fazer":[{"alternar":{"variavel":"n"}}]}]});
+        assert!(ler(&ruim).unwrap_err().contains("booleana"));
     }
 }
