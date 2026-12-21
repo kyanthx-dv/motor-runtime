@@ -131,54 +131,102 @@ impl Entrada {
     }
 }
 
-/// Desenho do direcional virtual (base quadrada vazada + botão), em pixels lógicos; `None` sem dedo na tela.
-pub fn desenho_direcional(e: &Entrada, tela: (f64, f64)) -> Option<crate::hud_jogo::TextoPronto> {
-    use crate::render::{Cor, RetF};
-    let (o, a) = e.direcional()?;
+/// Disco cheio feito de faixas horizontais de 2 px (o renderer só desenha retângulos).
+pub fn disco(cx: f32, cy: f32, r: f32) -> Vec<crate::render::RetF> {
+    faixas(cx, cy, r, 0.0)
+}
+
+/// Anel de espessura `esp` (borda para dentro).
+pub fn anel(cx: f32, cy: f32, r: f32, esp: f32) -> Vec<crate::render::RetF> {
+    faixas(cx, cy, r, (r - esp).max(0.0))
+}
+
+fn faixas(cx: f32, cy: f32, r: f32, r_in: f32) -> Vec<crate::render::RetF> {
+    use crate::render::RetF;
+    let mut v = Vec::new();
+    if !(r.is_finite() && r > 0.0) {
+        return v;
+    }
+    let passo = 2.0_f32;
+    let mut y = -r;
+    while y < r {
+        let m = y + passo / 2.0; // meio da faixa
+        let ext = (r * r - m * m).max(0.0).sqrt();
+        let int = if r_in > 0.0 && m.abs() < r_in {
+            (r_in * r_in - m * m).max(0.0).sqrt()
+        } else {
+            0.0
+        };
+        if int > 0.0 {
+            v.push(RetF {
+                x: cx - ext,
+                y: cy + y,
+                w: ext - int,
+                h: passo,
+            });
+            v.push(RetF {
+                x: cx + int,
+                y: cy + y,
+                w: ext - int,
+                h: passo,
+            });
+        } else if ext > 0.0 {
+            v.push(RetF {
+                x: cx - ext,
+                y: cy + y,
+                w: 2.0 * ext,
+                h: passo,
+            });
+        }
+        y += passo;
+    }
+    v
+}
+
+fn camada(rects: Vec<crate::render::RetF>, r: u8, g: u8, b: u8) -> crate::hud_jogo::TextoPronto {
+    crate::hud_jogo::TextoPronto {
+        cor: crate::render::Cor(r, g, b),
+        rects,
+    }
+}
+
+/// Direcional virtual redondo: base (disco escuro + aro) e botão que acompanha o dedo; vazio sem dedo na tela.
+pub fn desenho_direcional(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::TextoPronto> {
+    let Some((o, a)) = e.direcional() else {
+        return Vec::new();
+    };
     let (w, h) = (tela.0 as f32, tela.1 as f32);
     let r = RAIO_TOQUE * h;
     let (cx, cy) = (o.0 * w, o.1 * h);
-    let ret = |x: f32, y: f32, l: f32, al: f32| RetF { x, y, w: l, h: al };
-    let e2 = 2.0;
-    let mut rects = vec![
-        ret(cx - r, cy - r, 2.0 * r, e2),
-        ret(cx - r, cy + r - e2, 2.0 * r, e2),
-        ret(cx - r, cy - r, e2, 2.0 * r),
-        ret(cx + r - e2, cy - r, e2, 2.0 * r),
-    ];
-    // O botão acompanha o dedo, preso à base.
-    let (dx, dy) = (
-        ((a.0 - o.0) * w).clamp(-r, r),
-        ((a.1 - o.1) * h).clamp(-r, r),
-    );
-    rects.push(ret(cx + dx - 10.0, cy + dy - 10.0, 20.0, 20.0));
-    Some(crate::hud_jogo::TextoPronto {
-        cor: Cor(200, 200, 200),
-        rects,
-    })
+    // O botão acompanha o dedo, preso ao círculo da base.
+    let (mut dx, mut dy) = ((a.0 - o.0) * w, (a.1 - o.1) * h);
+    let m = dx.hypot(dy);
+    if m > r {
+        dx *= r / m;
+        dy *= r / m;
+    }
+    vec![
+        camada(disco(cx, cy, r), 40, 46, 70),
+        camada(anel(cx, cy, r, 3.0), 150, 160, 200),
+        camada(disco(cx + dx, cy + dy, r * 0.42), 220, 226, 245),
+    ]
 }
 
-/// Botão de ação virtual (canto inferior direito), só em telas de toque: anel e, enquanto apertado, quadrado cheio.
-pub fn desenho_acao(e: &Entrada, tela: (f64, f64)) -> crate::hud_jogo::TextoPronto {
-    use crate::render::{Cor, RetF};
+/// Botão de ação virtual redondo (canto inferior direito), só em telas de toque; acende enquanto apertado.
+pub fn desenho_acao(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::TextoPronto> {
     let (w, h) = (tela.0 as f32, tela.1 as f32);
     let r = RAIO_TOQUE * h;
     let (cx, cy) = (0.88 * w, 0.78 * h);
-    let ret = |x: f32, y: f32, l: f32, al: f32| RetF { x, y, w: l, h: al };
-    let e2 = 2.0;
-    let mut rects = vec![
-        ret(cx - r, cy - r, 2.0 * r, e2),
-        ret(cx - r, cy + r - e2, 2.0 * r, e2),
-        ret(cx - r, cy - r, e2, 2.0 * r),
-        ret(cx + r - e2, cy - r, e2, 2.0 * r),
-    ];
-    if e.acao() {
-        rects.push(ret(cx - r * 0.55, cy - r * 0.55, r * 1.1, r * 1.1));
-    }
-    crate::hud_jogo::TextoPronto {
-        cor: Cor(200, 200, 200),
-        rects,
-    }
+    let (fundo, miolo) = if e.acao() {
+        ((90, 110, 180), (235, 240, 255))
+    } else {
+        ((40, 46, 70), (120, 130, 175))
+    };
+    vec![
+        camada(disco(cx, cy, r), fundo.0, fundo.1, fundo.2),
+        camada(anel(cx, cy, r, 3.0), 150, 160, 200),
+        camada(disco(cx, cy, r * 0.5), miolo.0, miolo.1, miolo.2),
+    ]
 }
 
 #[cfg(test)]
@@ -268,14 +316,19 @@ mod testes {
     #[test]
     fn direcional_so_desenha_com_dedo() {
         let mut e = Entrada::default();
-        assert!(desenho_direcional(&e, (800.0, 450.0)).is_none());
+        assert!(desenho_direcional(&e, (800.0, 450.0)).is_empty());
         e.dedo_baixo(1, 0.2, 0.5);
-        e.dedo_move(1, 0.4, 0.5);
-        let d = desenho_direcional(&e, (800.0, 450.0)).unwrap();
-        assert_eq!(d.rects.len(), 5);
-        // botão preso à base: centro fica a no máximo um raio do centro da base
-        let b = d.rects[4];
-        assert!((b.x + 10.0 - 160.0).abs() <= RAIO_TOQUE * 450.0 + 0.01);
+        e.dedo_move(1, 0.9, 0.5); // muito além do raio
+        let d = desenho_direcional(&e, (800.0, 450.0));
+        assert_eq!(d.len(), 3);
+        // botão preso à base: o centro dele fica a no máximo um raio do centro da base (160, 225)
+        let raio = RAIO_TOQUE * 450.0;
+        let xs: Vec<f32> = d[2].rects.iter().map(|r| r.x).collect();
+        let xf: Vec<f32> = d[2].rects.iter().map(|r| r.x + r.w).collect();
+        let cx = (xs.iter().cloned().fold(f32::MAX, f32::min)
+            + xf.iter().cloned().fold(f32::MIN, f32::max))
+            / 2.0;
+        assert!((cx - 160.0).abs() <= raio + 0.5, "cx {cx}");
     }
 
     #[test]
@@ -317,11 +370,42 @@ mod testes {
     }
 
     #[test]
-    fn botao_de_acao_virtual_enche_quando_apertado() {
+    fn botao_de_acao_virtual_muda_de_cor_quando_apertado() {
         let mut e = Entrada::default();
-        let solto = desenho_acao(&e, (800.0, 450.0)).rects.len();
+        let solto = desenho_acao(&e, (800.0, 450.0));
         e.dedo_baixo(1, 0.9, 0.8);
-        let apertado = desenho_acao(&e, (800.0, 450.0)).rects.len();
-        assert_eq!(apertado, solto + 1);
+        let apertado = desenho_acao(&e, (800.0, 450.0));
+        assert_eq!(solto.len(), apertado.len());
+        assert_ne!(solto[0].cor, apertado[0].cor);
+    }
+
+    #[test]
+    fn disco_e_anel_ficam_dentro_do_raio_e_o_anel_tem_buraco() {
+        let d = disco(100.0, 100.0, 50.0);
+        assert!(d.len() >= 40);
+        for r in &d {
+            assert!(r.x >= 50.0 - 0.01 && r.x + r.w <= 150.0 + 0.01, "{r:?}");
+            assert!(r.y >= 50.0 - 0.01 && r.y + r.h <= 150.0 + 0.01, "{r:?}");
+        }
+        let a = anel(100.0, 100.0, 50.0, 3.0);
+        // Faixa do meio: só as duas bordas (nada cobre o centro).
+        let meio: Vec<_> = a
+            .iter()
+            .filter(|r| r.y <= 100.0 && r.y + r.h > 100.0)
+            .collect();
+        assert_eq!(meio.len(), 2);
+        assert!(meio.iter().all(|r| r.w <= 3.5));
+        assert!(disco(0.0, 0.0, 0.0).is_empty());
+        assert!(disco(0.0, 0.0, f32::NAN).is_empty());
+    }
+
+    #[test]
+    fn controles_de_toque_desenham_tres_camadas() {
+        let mut e = Entrada::default();
+        assert!(desenho_direcional(&e, (800.0, 450.0)).is_empty());
+        assert_eq!(desenho_acao(&e, (800.0, 450.0)).len(), 3);
+        e.dedo_baixo(1, 0.2, 0.7);
+        e.dedo_move(1, 0.3, 0.7);
+        assert_eq!(desenho_direcional(&e, (800.0, 450.0)).len(), 3);
     }
 }

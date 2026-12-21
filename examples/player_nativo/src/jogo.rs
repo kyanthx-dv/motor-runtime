@@ -629,11 +629,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 });
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
-            if let Some(p) = crate::input::desenho_direcional(&entrada, TELA) {
-                textos.push(p);
-            }
+            textos.extend(crate::input::desenho_direcional(&entrada, TELA));
             if botao_acao && toque_usado {
-                textos.push(crate::input::desenho_acao(&entrada, TELA));
+                textos.extend(crate::input::desenho_acao(&entrada, TELA));
             }
             let textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);
             let glifos = cache_glifos.preparar(&mut render, &fontes, &textos_ttf, TELA)?;
