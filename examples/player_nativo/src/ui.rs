@@ -50,8 +50,17 @@ pub struct Sombra {
     pub alfa: f32,
 }
 
+/// Imagem PNG de fundo (de `assets/`). Com `fatias` [esq, topo, dir, base] (pixels da imagem) vira 9-slice: os cantos
+/// não esticam, só o meio e as bordas; é assim que um botão pequeno serve para qualquer tamanho.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImagemUi {
+    pub arquivo: String,
+    pub fatias: Option<[f32; 4]>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Estilo {
+    pub imagem: Option<ImagemUi>,
     pub cor: Option<Cor>,
     pub cor2: Option<Cor>,
     pub direcao: Option<Direcao>,
@@ -180,11 +189,15 @@ pub enum Cmd {
     Texto(TextoTtf, u8),
     /// Liga (`Some`) ou desliga (`None`) o recorte: nada é desenhado fora do retângulo.
     Recorte(Option<RetF>),
+    /// Imagem de `assets/` (opacidade 0 a 255, destino); com `fatias`, é 9-slice.
+    Imagem(String, Option<[f32; 4]>, u8, RetF),
 }
 
 const CHAVES: &[&str] = &[
     "id",
     "tipo",
+    "arquivo",
+    "fatias",
     "x",
     "y",
     "ancora",
@@ -243,16 +256,163 @@ fn cor_de(v: &Value, onde: &str, k: &str) -> Result<Cor, String> {
     Ok(Cor(c(0)?, c(1)?, c(2)?))
 }
 
+/// `{"arquivo": "ui/botao.png", "fatias": [8, 8, 8, 8]}` (`fatias` também aceita um número só para os 4 lados).
+fn imagem_de(v: &Value, onde: &str) -> Result<ImagemUi, String> {
+    let m = v
+        .as_object()
+        .ok_or_else(|| format!("{onde}: precisa ser um objeto (arquivo, fatias)"))?;
+    for k in m.keys() {
+        if k != "arquivo" && k != "fatias" {
+            return Err(format!("{onde}: chave desconhecida \"{k}\""));
+        }
+    }
+    let arquivo = m
+        .get("arquivo")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("{onde}: falta `arquivo` (ex.: \"ui/botao.png\")"))?;
+    runtime_core::sprite::validar_caminho(arquivo).map_err(|e| format!("{onde}: arquivo: {e}"))?;
+    if !arquivo.to_ascii_lowercase().ends_with(".png") {
+        return Err(format!("{onde}: `arquivo` precisa ser um .png"));
+    }
+    let fatias = match m.get("fatias") {
+        None => None,
+        Some(Value::Array(a)) if a.len() == 4 => {
+            let mut f = [0.0f32; 4];
+            for (i, x) in a.iter().enumerate() {
+                f[i] = num(x, onde, "fatias", 0.0, 2048.0)?;
+            }
+            Some(f)
+        }
+        Some(x) if x.is_number() => Some([num(x, onde, "fatias", 0.0, 2048.0)?; 4]),
+        Some(_) => {
+            return Err(format!(
+                "{onde}: `fatias` é [esquerda, topo, direita, base] ou um número só"
+            ))
+        }
+    };
+    Ok(ImagemUi {
+        arquivo: arquivo.to_string(),
+        fatias,
+    })
+}
+
+/// Arquivos de imagem usados pela interface (para o pacote carregar). Sem repetição, em ordem.
+pub fn imagens_usadas(elementos: &[Elemento]) -> Vec<String> {
+    fn rec(els: &[Elemento], v: &mut Vec<String>) {
+        for e in els {
+            let estilos = [Some(&e.estilo)]
+                .into_iter()
+                .chain([e.hover.as_ref(), e.pressionado.as_ref()].map(|x| x.map(|v| &v.estilo)));
+            for est in estilos.flatten() {
+                if let Some(i) = &est.imagem {
+                    if !v.contains(&i.arquivo) {
+                        v.push(i.arquivo.clone());
+                    }
+                }
+            }
+            rec(&e.filhos, v);
+        }
+    }
+    let mut v = Vec::new();
+    rec(elementos, &mut v);
+    v
+}
+
+/// Divide o destino em até 9 pedaços (origem em pixels da imagem, destino em pixels lógicos). Margens maiores que o
+/// destino encolhem juntas, para os cantos nunca se sobreporem.
+pub fn fatiar(
+    destino: RetF,
+    tam: (u32, u32),
+    fatias: [f32; 4],
+) -> Vec<((i32, i32, u32, u32), RetF)> {
+    let (iw, ih) = (tam.0 as f32, tam.1 as f32);
+    let [mut l, mut t, mut r, mut b] = fatias.map(|f| f.max(0.0));
+    if l + r > iw {
+        let k = iw / (l + r);
+        l *= k;
+        r *= k;
+    }
+    if t + b > ih {
+        let k = ih / (t + b);
+        t *= k;
+        b *= k;
+    }
+    // Margens na tela: proporção 1:1 com a imagem, mas nunca passam do destino.
+    let (mut dl, mut dr, mut dt, mut db) = (l, r, t, b);
+    if dl + dr > destino.w {
+        let k = destino.w / (dl + dr).max(0.0001);
+        dl *= k;
+        dr *= k;
+    }
+    if dt + db > destino.h {
+        let k = destino.h / (dt + db).max(0.0001);
+        dt *= k;
+        db *= k;
+    }
+    let cx = [0.0, l, iw - r, iw];
+    let cy = [0.0, t, ih - b, ih];
+    let dx = [
+        destino.x,
+        destino.x + dl,
+        destino.x + destino.w - dr,
+        destino.x + destino.w,
+    ];
+    let dy = [
+        destino.y,
+        destino.y + dt,
+        destino.y + destino.h - db,
+        destino.y + destino.h,
+    ];
+    let mut v = Vec::with_capacity(9);
+    for j in 0..3 {
+        for i in 0..3 {
+            let (sw, sh) = (cx[i + 1] - cx[i], cy[j + 1] - cy[j]);
+            let (w, h) = (dx[i + 1] - dx[i], dy[j + 1] - dy[j]);
+            if sw < 0.5 || sh < 0.5 || w <= 0.0 || h <= 0.0 {
+                continue;
+            }
+            v.push((
+                (
+                    cx[i].round() as i32,
+                    cy[j].round() as i32,
+                    sw.round().max(1.0) as u32,
+                    sh.round().max(1.0) as u32,
+                ),
+                RetF {
+                    x: dx[i],
+                    y: dy[j],
+                    w,
+                    h,
+                },
+            ));
+        }
+    }
+    v
+}
+
 fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
     let m = v
         .as_object()
         .ok_or_else(|| format!("{onde}: precisa ser um objeto"))?;
     for k in m.keys() {
-        if !["cor", "cor2", "gradiente", "raio", "borda", "sombra"].contains(&k.as_str()) {
+        if ![
+            "cor",
+            "cor2",
+            "gradiente",
+            "raio",
+            "borda",
+            "sombra",
+            "imagem",
+        ]
+        .contains(&k.as_str())
+        {
             return Err(format!("{onde}: chave desconhecida \"{k}\""));
         }
     }
     let mut e = Estilo::default();
+    if let Some(i) = m.get("imagem") {
+        e.imagem = Some(imagem_de(i, &format!("{onde}.imagem"))?);
+    }
     if let Some(c) = m.get("cor") {
         e.cor = Some(cor_de(c, onde, "cor")?);
     }
@@ -519,6 +679,29 @@ fn expandir_botao(v: &Value, onde: &str) -> Result<Value, String> {
     Ok(Value::Object(p))
 }
 
+/// `{"tipo":"imagem","arquivo":"ui/x.png","fatias":[..]}` é um painel com a imagem de fundo.
+fn expandir_imagem(v: &Value, onde: &str) -> Result<Value, String> {
+    let m = v
+        .as_object()
+        .ok_or_else(|| format!("{onde}: precisa ser um objeto"))?;
+    let mut p = m.clone();
+    p.insert("tipo".into(), "painel".into());
+    let arquivo = p
+        .remove("arquivo")
+        .ok_or_else(|| format!("{onde}: imagem precisa de `arquivo`"))?;
+    let mut im = serde_json::json!({"arquivo": arquivo});
+    if let Some(f) = p.remove("fatias") {
+        im["fatias"] = f;
+    }
+    let mut est = p
+        .remove("estilo")
+        .and_then(|e| e.as_object().cloned())
+        .unwrap_or_default();
+    est.insert("imagem".into(), im);
+    p.insert("estilo".into(), Value::Object(est));
+    Ok(Value::Object(p))
+}
+
 fn elemento(
     v: &Value,
     onde: &str,
@@ -535,6 +718,10 @@ fn elemento(
         }
         Some("botao") => {
             expandido = expandir_botao(v, onde)?;
+            &expandido
+        }
+        Some("imagem") => {
+            expandido = expandir_imagem(v, onde)?;
             &expandido
         }
         _ => v,
@@ -754,7 +941,7 @@ fn elemento(
         }
         outro => {
             return Err(format!(
-                "{onde}: tipo \"{outro}\" desconhecido (painel, botao, texto, barra, alternar, slider, joystick ou lista)"
+                "{onde}: tipo \"{outro}\" desconhecido (painel, botao, imagem, texto, barra, alternar, slider, joystick ou lista)"
             ))
         }
     };
@@ -1016,6 +1203,10 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
         let p = forma::preencher(r.w, r.h, raio, s.cor, None);
         pecas_para_cmds(p, (r.x + s.x, r.y + s.y), opac * s.alfa, saida);
     }
+    if let Some(im) = &e.imagem {
+        saida.push(Cmd::Imagem(im.arquivo.clone(), im.fatias, alfa8(opac), r));
+        return;
+    }
     if let Some(c) = e.cor {
         let (largura_borda, cor_borda) = e.borda.unwrap_or((0.0, c));
         if largura_borda > 0.0 {
@@ -1204,6 +1395,7 @@ fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
         cor2: o.cor2.or(base.cor2),
         direcao: o.direcao.or(base.direcao),
         raio: o.raio.or(base.raio),
+        imagem: o.imagem.clone().or_else(|| base.imagem.clone()),
         borda: o.borda.or(base.borda),
         sombra: o.sombra.clone().or_else(|| base.sombra.clone()),
     }
@@ -2765,5 +2957,80 @@ mod testes {
             json!([{"id":"a","tipo":"botao","w":1,"h":1,"some_com_teclado":"sim"}])
         ))
         .is_err());
+    }
+
+    #[test]
+    fn nove_fatias_cobrem_o_destino_sem_buraco_nem_sobreposicao() {
+        let d = RetF {
+            x: 100.0,
+            y: 50.0,
+            w: 200.0,
+            h: 80.0,
+        };
+        let v = fatiar(d, (24, 24), [8.0, 8.0, 8.0, 8.0]);
+        assert_eq!(v.len(), 9);
+        let area: f32 = v.iter().map(|(_, r)| r.w * r.h).sum();
+        assert!((area - 200.0 * 80.0).abs() < 0.01);
+        // Canto superior esquerdo: 8x8 da imagem, 8x8 na tela, sem esticar.
+        assert_eq!(v[0].0, (0, 0, 8, 8));
+        assert_eq!((v[0].1.w, v[0].1.h), (8.0, 8.0));
+        // Centro estica.
+        assert_eq!(v[4].0, (8, 8, 8, 8));
+        assert_eq!((v[4].1.w, v[4].1.h), (184.0, 64.0));
+        // Destino menor que as margens: os cantos encolhem juntos e a área continua certa.
+        let p = RetF {
+            x: 0.0,
+            y: 0.0,
+            w: 10.0,
+            h: 10.0,
+        };
+        let v = fatiar(p, (24, 24), [8.0, 8.0, 8.0, 8.0]);
+        let area: f32 = v.iter().map(|(_, r)| r.w * r.h).sum();
+        assert!((area - 100.0).abs() < 0.01, "{area}");
+        // Fatias maiores que a imagem não saem dela.
+        let v = fatiar(d, (10, 10), [20.0, 20.0, 20.0, 20.0]);
+        assert!(v.iter().all(|((x, y, w, h), _)| *x >= 0
+            && *y >= 0
+            && x + *w as i32 <= 10
+            && y + *h as i32 <= 10));
+    }
+
+    #[test]
+    fn imagem_no_estilo_e_no_atalho_vira_comando_e_pede_o_arquivo() {
+        let m = montar_ctl(json!([
+            {"id":"p","tipo":"painel","w":100,"h":40,"estilo":{"imagem":{"arquivo":"ui/b.png","fatias":6}}},
+            {"id":"i","tipo":"imagem","arquivo":"ui/i.png","x":0,"y":60,"w":30,"h":30}]));
+        let n = m
+            .cmds
+            .iter()
+            .filter(|c| matches!(c, Cmd::Imagem(..)))
+            .count();
+        assert_eq!(n, 2);
+        assert!(m.cmds.iter().any(
+            |c| matches!(c, Cmd::Imagem(a, Some(f), _, _) if a == "ui/b.png" && *f == [6.0; 4])
+        ));
+        let els = ler(&estado(json!([
+            {"id":"p","tipo":"painel","w":1,"h":1,"estilo":{"imagem":{"arquivo":"ui/b.png"}},
+             "hover":{"imagem":{"arquivo":"ui/h.png"}},
+             "filhos":[{"id":"f","tipo":"imagem","arquivo":"ui/b.png","w":1,"h":1}]}])))
+        .unwrap();
+        assert_eq!(
+            imagens_usadas(&els),
+            vec!["ui/b.png".to_string(), "ui/h.png".to_string()]
+        );
+        let ruim = |i: Value| ler(&estado(i)).unwrap_err();
+        assert!(ruim(json!([{"id":"a","tipo":"imagem","w":1,"h":1}])).contains("arquivo"));
+        assert!(
+            ruim(json!([{"id":"a","tipo":"imagem","arquivo":"x.jpg","w":1,"h":1}]))
+                .contains(".png")
+        );
+        assert!(
+            ruim(json!([{"id":"a","tipo":"imagem","arquivo":"../x.png","w":1,"h":1}]))
+                .contains("arquivo")
+        );
+        assert!(ruim(
+            json!([{"id":"a","tipo":"imagem","arquivo":"a.png","fatias":[1,2],"w":1,"h":1}])
+        )
+        .contains("fatias"));
     }
 }

@@ -456,3 +456,18 @@ Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, 
 `Body.lados` escolhe quais lados bloqueiam: `"todos"` (padrão), `"nenhum"`, um lado (`"cima"`) ou lista (`["cima","esq"]`; lados: `cima`, `baixo`, `esq`, `dir`). Plataforma que só vale por cima: `"lados": ["cima"]`. Sensores não usam `lados`.
 
 `some_com_teclado: true` em um controle (`entrada` ou `joystick`) faz ele sumir quando o jogador usa teclado ou mouse; sem isso os seus controles ficam sempre. `estado.controles_lado: "invertido"` troca os controles de jogo de lado da tela (modo canhoto), sem mexer nos elementos.
+
+## Imagens e 9-slice na interface
+
+Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `assets/`) no lugar da cor:
+
+```json
+{"id":"botao","tipo":"botao","x":20,"y":20,"w":160,"h":56,
+ "estilo":{"imagem":{"arquivo":"ui/botao.png","fatias":[8,8,8,8]}},
+ "hover":{"imagem":{"arquivo":"ui/botao_hover.png","fatias":[8,8,8,8]}}}
+```
+
+- `fatias` = [esquerda, topo, direita, base] em pixels da imagem (ou um número só). Com elas é **9-slice**: os cantos não esticam, só o meio e as bordas; um botão de 24x24 serve para qualquer tamanho. Sem `fatias`, a imagem estica inteira.
+- `{"tipo":"imagem","arquivo":"ui/icone.png","w":64,"h":64}` é o atalho para uma imagem solta.
+- Vale em `estilo`, `hover` e `pressionado`; `opacidade` funciona; a sombra continua atrás.
+- A mesma imagem em várias cenas é carregada uma vez.

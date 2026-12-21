@@ -262,6 +262,23 @@ impl Renderer for RendererSdl {
         Ok(())
     }
 
+    fn desenhar_imagem_alfa(
+        &mut self,
+        handle: SpriteHandle,
+        alfa: u8,
+        recorte: Option<Recorte>,
+        destino: RetF,
+    ) -> Result<(), String> {
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_alpha_mod(alfa);
+        }
+        let r = self.desenhar_sprite(handle, recorte, destino, 0.0, false, false);
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_alpha_mod(255);
+        }
+        r
+    }
+
     fn desenhar_sprite_alfa(
         &mut self,
         handle: SpriteHandle,
