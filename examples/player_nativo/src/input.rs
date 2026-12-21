@@ -158,6 +158,29 @@ pub fn desenho_direcional(e: &Entrada, tela: (f64, f64)) -> Option<crate::hud_jo
     })
 }
 
+/// Botão de ação virtual (canto inferior direito), só em telas de toque: anel e, enquanto apertado, quadrado cheio.
+pub fn desenho_acao(e: &Entrada, tela: (f64, f64)) -> crate::hud_jogo::TextoPronto {
+    use crate::render::{Cor, RetF};
+    let (w, h) = (tela.0 as f32, tela.1 as f32);
+    let r = RAIO_TOQUE * h;
+    let (cx, cy) = (0.88 * w, 0.78 * h);
+    let ret = |x: f32, y: f32, l: f32, al: f32| RetF { x, y, w: l, h: al };
+    let e2 = 2.0;
+    let mut rects = vec![
+        ret(cx - r, cy - r, 2.0 * r, e2),
+        ret(cx - r, cy + r - e2, 2.0 * r, e2),
+        ret(cx - r, cy - r, e2, 2.0 * r),
+        ret(cx + r - e2, cy - r, e2, 2.0 * r),
+    ];
+    if e.acao() {
+        rects.push(ret(cx - r * 0.55, cy - r * 0.55, r * 1.1, r * 1.1));
+    }
+    crate::hud_jogo::TextoPronto {
+        cor: Cor(200, 200, 200),
+        rects,
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -291,5 +314,14 @@ mod testes {
         e.dedo_baixo(9, 0.9, 0.5);
         e.soltar_tudo();
         assert!(!e.acao());
+    }
+
+    #[test]
+    fn botao_de_acao_virtual_enche_quando_apertado() {
+        let mut e = Entrada::default();
+        let solto = desenho_acao(&e, (800.0, 450.0)).rects.len();
+        e.dedo_baixo(1, 0.9, 0.8);
+        let apertado = desenho_acao(&e, (800.0, 450.0)).rects.len();
+        assert_eq!(apertado, solto + 1);
     }
 }

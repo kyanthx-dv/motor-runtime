@@ -346,6 +346,8 @@ impl Scripts {
         let mut saida = SaidaScripts::default();
         self.tempo += dt;
         self.acao = acao;
+        // Entidades que já saíram da cena não precisam mais de instância (a lista não cresce sem fim).
+        self.instancias.retain(|id, _| cena.get(*id).is_some());
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {

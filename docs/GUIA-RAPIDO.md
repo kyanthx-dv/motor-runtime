@@ -1,0 +1,156 @@
+# Guia rápido: fazer um jogo com o player nativo
+
+Um jogo é uma **pasta** (ou um arquivo `.motor`, ou um `.exe` só) com um `cena.json` e uma pasta `assets/`.
+Dois jogos completos para copiar e mexer: `examples/player_nativo/jogos/recolhe-e-desvia` (câmera, moedas, regras, HUD)
+e `examples/player_nativo/jogos/defensor-das-estrelas` (scripts, tiros, inimigos que nascem sozinhos).
+
+```
+meu-jogo/
+├── cena.json
+└── assets/
+    ├── sprites/   imagens PNG (e folhas de sprites)
+    ├── sons/      WAV (PCM 16 bits, até 30 s)
+    ├── fontes/    TTF/OTF (a letra do HUD)
+    └── scripts/   arquivos .rhai (o comportamento das entidades)
+```
+
+## Rodar
+
+| Onde | Como |
+| --- | --- |
+| Windows | `player.exe --jogo meu-jogo` (ou o `JOGAR.bat` do artefato) |
+| Arquivo único | `player --empacotar meu-jogo jogo.motor` e depois `player --jogo jogo.motor` |
+| `.exe` único (Windows) | `player --empacotar-exe meu-jogo MeuJogo.exe`: o `.exe` abre o jogo sozinho |
+| Ver erros | acrescente `--console` (no Windows o console fica escondido por padrão) |
+
+Controles: setas ou WASD movem; **Espaço** é o botão de ação (no pacote ele não pausa; a pausa é o `P`); `R` reinicia;
+`Esc` fecha. No celular: arrastar na metade esquerda é o direcional; tocar na metade direita é o botão de ação.
+
+## cena.json
+
+```json
+{
+  "formato": 1,
+  "estado": { "...": "variáveis, câmera, regras, HUD, sons" },
+  "entidades": [ { "id": 1, "nome": "jogador", "Transform": {"x": 400, "y": 225}, "...": "componentes" } ]
+}
+```
+
+A tela lógica é **800 × 450** pixels (16:9). A ordem das entidades é a ordem de desenho: a primeira fica atrás.
+`id` é único; `nome` serve para achar a entidade (`clonar`, câmera que segue).
+
+### Componentes das entidades
+
+| Componente | Para que serve |
+| --- | --- |
+| `Transform {x, y, escala, rot}` | posição (centro), escala uniforme e rotação em radianos |
+| `Retangulo {w, h, cor:[r,g,b]}` | desenho simples (1 a 1000 px) |
+| `Sprite {arquivo, origem:{x,y}, flip_x, flip_y, quadro:{w,h}}` | imagem PNG; `quadro` transforma a imagem numa **folha** de quadros `w × h` |
+| `Animacao {atual, animacoes:{nome:{linha, quadros, fps, repetir}}}` | escolhe o quadro da folha: coluna = quadro, linha = `linha` |
+| `Body {raio ou w,h, massa, elasticidade, amortecimento, sensor, camada, colide, semGravidade}` | física. `massa: 0` = parado. `sensor` só avisa (`gatilho`), não empurra |
+| `Velocity {vx, vy}` | velocidade em px/s |
+| `Controller {aceleracao, velMax}` | a entidade anda com as setas/toque |
+| `Etiquetas ["moeda"]` | nomes de grupo, usados pelas regras |
+| `Script {arquivo}` | comportamento em Rhai (veja abaixo) |
+
+`Retangulo` é obrigatório só para o desenho padrão; com `Sprite` o player desenha a imagem. Folha de sprites: um PNG com os
+quadros lado a lado (uma linha por animação). Quadro fora da folha fica preso no último.
+
+### estado
+
+```json
+"estado": {
+  "gravidade": {"x": 0, "y": 0},
+  "vars": {"pontos": 0, "vidas": 3, "fim": false},
+  "camera": {"x": 600, "y": 337, "zoom": 1, "seguir": "jogador", "suavizar": 6, "modo": "restrito",
+             "limites": {"x0": 0, "y0": 0, "x1": 1200, "y1": 675}},
+  "sons": {"moeda": "sons/moeda.wav", "musica": "sons/musica.wav"},
+  "musica": "musica",
+  "botao_acao": true,
+  "regras": [ ],
+  "hud": [ ]
+}
+```
+
+- `musica` é o nome de um som de `sons` que toca em laço (reinicia junto com a partida).
+- `botao_acao: true` desenha o botão de ação virtual na tela de toque (depois do primeiro toque).
+
+Sem `camera`, o mundo é a própria tela (800 × 450).
+
+### Regras (sem programar)
+
+```json
+{"quando": {"evento": "gatilho", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "moeda"}},
+ "se":    [{"variavel": "pontos", "op": ">=", "valor": 10}],
+ "fazer": [{"somar": {"variavel": "pontos", "valor": 1}}, {"destruir": {"alvo": "b"}},
+           {"emitir": {"nome": "moeda"}}, {"definir": {"variavel": "fim", "valor": true}}, {"parar": {}}]}
+```
+
+- `evento`: `gatilho` (um dos dois é `sensor`) ou `colisao` (os dois sólidos). A ordem de `a` e `b` não importa.
+- `se` (opcional): `==, !=, <, <=, >, >=` sobre variáveis.
+- `fazer`: `somar`, `definir`, `destruir` (`a` ou `b`), `emitir` (toca o som de mesmo nome em `estado.sons`) e `parar` (fim de
+  partida: o jogo congela e `R`/toque reinicia).
+
+### HUD
+
+```json
+{"id": "placar", "tipo": "texto", "texto": "Pontos: {pontos}   Vidas: {vidas}", "x": 16, "y": 8,
+ "cor": [255,255,255], "fonte": "fontes/MinhaFonte.ttf", "tamanho": 28,
+ "se": [{"variavel": "fim", "op": "==", "valor": false}]}
+```
+
+`{variavel}` é trocada pelo valor. Sem `fonte`, usa a letra de pixels (`escala` de 1 a 8).
+
+## Scripts (Rhai)
+
+Rhai parece JavaScript. O arquivo só define funções, todas opcionais:
+
+```rust
+fn ao_iniciar(e) { }                 // uma vez, antes do primeiro passo
+fn a_cada_passo(e, dt) { }           // 60 vezes por segundo (dt em segundos)
+fn ao_colidir(e, outro) { }          // outro.id, outro.nome, outro.etiquetas
+```
+
+`e` é a entidade do script:
+
+| | |
+| --- | --- |
+| `e.x e.y e.vx e.vy` | ler e escrever (`e.x += 10 * dt;`) |
+| `e.id e.nome e.tempo` | identidade e segundos desde o começo |
+| `e.entrada_x e.entrada_y e.acao` | direcional (-1 a 1) e botão de ação |
+| `e.ler("v")` `e.definir("v", x)` `e.somar("v", n)` | variáveis do jogo |
+| `e.emitir("som")` `e.destruir()` `e.parar()` | som, remover esta entidade, fim de partida |
+| `e.salvar("k", v)` `e.obter("k")` | memória da própria entidade (`()` se vazia) |
+| `e.sortear(a, b)` | número aleatório entre `a` e `b` (o mesmo em toda partida) |
+| `e.clonar("modelo", x, y)` / `e.clonar("modelo", x, y, vx, vy)` | cria uma cópia da entidade chamada "modelo" |
+
+Exemplo (a nave atira com intervalo):
+
+```rust
+fn a_cada_passo(e, dt) {
+    let espera = e.obter("espera");
+    if type_of(espera) == "()" { espera = 0.0; }
+    espera -= dt;
+    if e.acao && espera <= 0.0 {
+        e.clonar("modelo_bala", e.x, e.y - 22.0, 0.0, -480.0);
+        e.emitir("tiro");
+        espera = 0.2;
+    }
+    e.salvar("espera", espera);
+}
+```
+
+Boas práticas:
+
+- Para **criar** coisas, deixe uma entidade-modelo fora da tela (por exemplo em `x: -500`) com as etiquetas, o corpo e o `Script`
+  que a cópia deve ter. Um script de modelo não deve agir sobre si mesmo (a bala só some "se está subindo e saiu da tela").
+- As mudanças que o script pede (variáveis, destruir, clonar) valem quando a função termina.
+- Segurança: sem arquivos, rede nem `eval`/`import`; cada chamada tem limite de operações (laço infinito vira erro). Um script
+  com erro é desligado e o jogo continua; veja a mensagem com `--console`.
+- Limites: 16 cópias por passo e 3000 entidades na cena.
+
+## Limites conhecidos
+
+- Tela lógica fixa em 16:9 (faixas pretas nas laterais em telas diferentes).
+- O jogo vai junto com o player: o `.motor` é ofuscado, não protegido (quem quiser extrair, consegue).
+- Uma cena por jogo (ainda sem menus nem troca de fase).
