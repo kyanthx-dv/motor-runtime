@@ -268,7 +268,13 @@
     ],
     "opacidade_fundo": 0.6,
     "tamanho_texto": 24,
-    "tamanho_titulo": 46
+    "tamanho_titulo": 46,
+    "escala_selecionado": 0.06,
+    "escala_clique": 0.05,
+    "entrada": "deslizar",
+    "duracao_entrada": 0.25,
+    "som_mover": "pulo",
+    "som_clique": "moeda"
    },
    "inicio": "principal",
    "pausa": "pausa",
