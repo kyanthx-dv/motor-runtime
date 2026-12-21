@@ -515,6 +515,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let mut camadas_fundo = if modo_pacote {
+        crate::camadas::ler(&cena.estado)?
+    } else {
+        Vec::new()
+    };
     let mut interface = if modo_pacote {
         crate::ui::ler(&cena.estado)?
     } else {
@@ -551,6 +556,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             crate::ui::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            crate::camadas::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             for d in regras::destinos(&r) {
                 if !destinos.contains(&d) {
                     destinos.push(d);
@@ -1047,6 +1053,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 cena_atual = alvo;
                 hud_elementos = hud_jogo::ler(&cena.estado)?;
                 interface = crate::ui::ler(&cena.estado)?;
+                camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 ponteiro_ui.limpar();
                 emissores = particulas::ler(&cena.estado)?;
@@ -1343,41 +1350,51 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     )
                 })
                 .collect();
-            let itens = cena
-                .posicoes()
-                .zip(visuais.iter())
-                .zip(sprites_prontos.iter())
-                .enumerate()
-                .map(|(i, (((id, x, y), v), sprite))| {
-                    let (x, y) = anterior.posicao(i, (x, y), alfa);
-                    if let Some(s) = sprite {
-                        let w = s.largura * s.escala;
-                        let h = s.altura * s.escala;
-                        let recorte = s.folha.map(|f| {
-                            let (coluna, linha) = cena
-                                .get(id)
-                                .map_or((0.0, 0.0), animacao_sprite::quadro_atual);
-                            f.recorte(coluna, linha)
-                        });
-                        ItemDesenho::Sprite {
-                            handle: s.handle,
-                            recorte,
-                            destino: cam.retangulo(RetF {
-                                x: x as f32 - s.origem_x * w,
-                                y: y as f32 - s.origem_y * h,
-                                w,
-                                h,
-                            }),
-                            rotacao: s.rotacao,
-                            flip_x: s.flip_x,
-                            flip_y: s.flip_y,
-                        }
-                    } else {
-                        let (rx, ry, w, h) = pacote::retangulo(x, y, v);
-                        ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
-                    }
-                })
-                .chain(nuvem);
+            let (camadas_atras, camadas_frente) = crate::camadas::desenhar(
+                &camadas_fundo,
+                &cam,
+                (tela_viva.0 as f32, tela_viva.1 as f32),
+                &cena.estado,
+            );
+            let itens = camadas_atras
+                .into_iter()
+                .chain(
+                    cena.posicoes()
+                        .zip(visuais.iter())
+                        .zip(sprites_prontos.iter())
+                        .enumerate()
+                        .map(|(i, (((id, x, y), v), sprite))| {
+                            let (x, y) = anterior.posicao(i, (x, y), alfa);
+                            if let Some(s) = sprite {
+                                let w = s.largura * s.escala;
+                                let h = s.altura * s.escala;
+                                let recorte = s.folha.map(|f| {
+                                    let (coluna, linha) = cena
+                                        .get(id)
+                                        .map_or((0.0, 0.0), animacao_sprite::quadro_atual);
+                                    f.recorte(coluna, linha)
+                                });
+                                ItemDesenho::Sprite {
+                                    handle: s.handle,
+                                    recorte,
+                                    destino: cam.retangulo(RetF {
+                                        x: x as f32 - s.origem_x * w,
+                                        y: y as f32 - s.origem_y * h,
+                                        w,
+                                        h,
+                                    }),
+                                    rotacao: s.rotacao,
+                                    flip_x: s.flip_x,
+                                    flip_y: s.flip_y,
+                                }
+                            } else {
+                                let (rx, ry, w, h) = pacote::retangulo(x, y, v);
+                                ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
+                            }
+                        }),
+                )
+                .chain(nuvem)
+                .chain(camadas_frente);
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if menu_aberto(&menu) {
                 // Menu aberto: só o menu aparece por cima do jogo parado (sem HUD nem controles).

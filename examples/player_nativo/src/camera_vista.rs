@@ -70,6 +70,17 @@ impl VistaCamera {
         self
     }
 
+    /// Câmera de uma camada com paralaxe: `fator` 1 acompanha o mundo, 0 fica parada na tela (e 0,5 anda na metade).
+    pub fn paralaxe(&self, fx: f64, fy: f64) -> Self {
+        let (cx, cy) = (self.tela.0 / 2.0, self.tela.1 / 2.0);
+        Self {
+            x: cx + (self.x - cx) * fx,
+            y: cy + (self.y - cy) * fy,
+            zoom: 1.0 + (self.zoom - 1.0) * fx,
+            tela: self.tela,
+        }
+    }
+
     /// Retângulo do mundo (canto superior esquerdo e tamanho) para a tela lógica.
     pub fn retangulo(&self, r: RetF) -> RetF {
         let z = self.zoom as f32;

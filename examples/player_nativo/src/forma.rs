@@ -7,7 +7,7 @@
 use crate::render::Cor;
 
 /// Raio máximo de canto (pixels).
-pub const RAIO_MAX: f32 = 64.0;
+pub const RAIO_MAX: f32 = 256.0;
 /// Quantos degraus de cor tem um gradiente (mais que isso ninguém distingue em 8 bits).
 const DEGRAUS: usize = 32;
 

@@ -344,7 +344,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 ```
 
 - **Posição**: `ancora` (`topo_esq`, `topo`, `topo_dir`, `esq`, `centro`, `dir`, `base_esq`, `base`, `base_dir`) liga o mesmo ponto do elemento ao ponto do pai (a tela, na raiz); `x`/`y` deslocam a partir dali.
-- **Estilo**: `cor`, `cor2` + `gradiente` (`vertical`/`horizontal`), `raio` (cantos, até 64), `borda {largura, cor}`, `sombra {x, y, cor, alfa}`.
+- **Estilo**: `cor`, `cor2` + `gradiente` (`vertical`/`horizontal`), `raio` (cantos, até 256), `borda {largura, cor}`, `sombra {x, y, cor, alfa}`.
 - **Visibilidade**: `visivel`, `se` (condições de `vars`, como no HUD) e `opacidade` (vale também para os filhos).
 - **Recorte**: `recorta: true` corta tudo o que os filhos desenham fora da caixa do pai (úteis para listas e lojas). O corte é retangular; os filhos desenham por cima da borda do pai.
 - **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
@@ -371,3 +371,20 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - Parte de um filho cortada pelo `recorta` do pai não recebe clique.
 - Cursor (só no computador): sobre um clicável vira a mãozinha do sistema; troque com `"cursor": {"botao": {"tipo": "sistema", "forma": "mao"}}` (ou sprite).
 - Teste sem mão humana: `--cliques "1.5:700:82"` (segundos:x:y em pixels da janela).
+
+## Camadas com paralaxe (`estado.camadas`)
+
+```json
+"camadas": [
+  {"id": "ceu", "fator": 0, "itens": [{"x":0,"y":0,"w":800,"h":450,"cor":[20,24,60]}]},
+  {"id": "montes", "fator": 0.3, "repetir": 900,
+   "itens": [{"forma":"circulo","x":200,"y":470,"raio":160,"cor":[40,50,100]}]},
+  {"id": "folhas", "fator": "vel_folhas", "frente": true, "opacidade": 0.5,
+   "se": [{"variavel":"chovendo","op":"==","valor":true}], "itens": [ ... ]}
+]
+```
+- Desenham atrás do mundo, na ordem da lista (`frente: true` = por cima do mundo).
+- `fator`: número ou `[fx, fy]` (1 acompanha o mundo, 0 fica parado na tela, 0,3 parece longe), ou o **nome de uma variável numérica**: mudar a variável muda a paralaxe na hora.
+- Desligar: `ativa: false` esconde a camada; `paralaxe: false` mantém mas sem paralaxe (anda com o mundo); `se` liga/desliga em jogo; `"camadas_ativas": false` em `estado` desliga todas.
+- `repetir`: largura depois da qual o desenho se repete sem fim. `opacidade`: da camada inteira.
+- Itens: `retangulo` (`x`,`y`,`w`,`h`), `arredondado` (+ `raio`) e `circulo` (`x`,`y` = centro, `raio`); `cor`, `alfa`. Limites: 8 camadas, 64 itens.
