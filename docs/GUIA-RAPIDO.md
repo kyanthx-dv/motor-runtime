@@ -431,10 +431,10 @@ Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, 
 
 ```json
 "interface": [
-  {"id":"esq","tipo":"botao","x":20,"y":-20,"ancora":"baixo-esq","w":110,"h":110,"entrada":"esquerda"},
-  {"id":"dir","tipo":"botao","x":140,"y":-20,"ancora":"baixo-esq","w":110,"h":110,"entrada":"direita"},
-  {"id":"pula","tipo":"botao","forma":"circulo","x":-30,"y":-30,"ancora":"baixo-dir","w":120,"h":120,"entrada":"acao","texto":"PULA"},
-  {"id":"stick","tipo":"joystick","x":30,"y":-30,"ancora":"baixo-esq","w":180,"h":180}
+  {"id":"esq","tipo":"botao","x":20,"y":-20,"ancora":"base_esq","w":110,"h":110,"entrada":"esquerda"},
+  {"id":"dir","tipo":"botao","x":140,"y":-20,"ancora":"base_esq","w":110,"h":110,"entrada":"direita"},
+  {"id":"pula","tipo":"botao","forma":"circulo","x":-30,"y":-30,"ancora":"base_dir","w":120,"h":120,"entrada":"acao","texto":"PULA"},
+  {"id":"stick","tipo":"joystick","x":30,"y":-30,"ancora":"base_esq","w":180,"h":180}
 ]
 ```
 
