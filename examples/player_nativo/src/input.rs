@@ -182,6 +182,12 @@ pub struct Entrada {
     botoes: Vec<(usize, i64)>,
     /// Largura / altura da tela lógica (0 = 16:9).
     aspecto: f32,
+    /// Controles feitos pelo dev na interface (`entrada` e `joystick`): direções, ação, eixo analógico e nomes
+    /// de botões apertados agora. Somam com teclado e toque.
+    ui_dirs: [bool; 4],
+    ui_acao: bool,
+    ui_eixo: (f32, f32),
+    ui_botoes: Vec<String>,
 }
 
 fn indice(d: Direcao) -> usize {
@@ -215,6 +221,25 @@ impl Entrada {
         } else {
             PROPORCAO
         }
+    }
+
+    /// Estado dos controles da interface neste quadro (vem de `ui::EntradasUi`).
+    pub fn definir_ui(
+        &mut self,
+        dirs: [bool; 4],
+        acao: bool,
+        eixo: (f32, f32),
+        botoes: Vec<String>,
+    ) {
+        self.ui_dirs = dirs;
+        self.ui_acao = acao;
+        self.ui_eixo = eixo;
+        self.ui_botoes = botoes;
+    }
+
+    /// Botão da interface com este nome está apertado agora?
+    pub fn botao_ui(&self, nome: &str) -> bool {
+        self.ui_botoes.iter().any(|n| n == nome)
     }
 
     pub fn controles(&self) -> Option<&[Controle]> {
@@ -261,7 +286,7 @@ impl Entrada {
 
     /// Botão de ação apertado agora (teclado ou toque).
     pub fn acao(&self) -> bool {
-        self.acao_tecla || self.acao_dedo.is_some() || self.botao("acao")
+        self.acao_tecla || self.acao_dedo.is_some() || self.botao("acao") || self.ui_acao
     }
 
     /// Janela perdeu o foco etc.: nada fica "preso" apertado.
@@ -271,6 +296,10 @@ impl Entrada {
         self.acao_tecla = false;
         self.acao_dedo = None;
         self.botoes.clear();
+        self.ui_dirs = [false; 4];
+        self.ui_acao = false;
+        self.ui_eixo = (0.0, 0.0);
+        self.ui_botoes.clear();
     }
 
     /// Toque começou em (x, y) normalizados 0..1. A metade esquerda comanda o direcional (um dedo por vez); a
@@ -379,7 +408,12 @@ impl Entrada {
             t(self.teclas[2], self.teclas[3]),
         );
         let (jx, jy) = self.eixos_toque();
-        let (x, y) = (tx + jx, ty + jy);
+        let ui = |a: bool, b: bool| (b as i32 - a as i32) as f32;
+        let (ux, uy) = (
+            ui(self.ui_dirs[0], self.ui_dirs[1]) + self.ui_eixo.0,
+            ui(self.ui_dirs[2], self.ui_dirs[3]) + self.ui_eixo.1,
+        );
+        let (x, y) = (tx + jx + ux, ty + jy + uy);
         let m = x.hypot(y);
         let k = if m > 1.0 { 1.0 / m } else { 1.0 };
         ((x * k) as f64, (y * k) as f64)
