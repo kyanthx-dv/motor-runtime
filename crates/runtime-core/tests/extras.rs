@@ -590,3 +590,52 @@ mod comandos {
         assert!(c.depois(1.0, 4).is_err());
     }
 }
+
+// ---- Body.lados: só os lados listados bloqueiam ----
+
+/// Uma bolinha cai (ou sobe) em direção a uma plataforma fixa com `lados`; devolve o y final da bolinha.
+fn bolinha_e_plataforma(lados: &str, y0: f64, vy: f64) -> f64 {
+    let mut c = Cena::nova();
+    c.estado = json(r#"{"gravidade":{"x":0,"y":0}}"#);
+    c.create(&json(&format!(
+        r#"{{"nome":"p","Transform":{{"x":100,"y":100}},"Body":{{"w":100,"h":10,"massa":0{lados}}}}}"#
+    )))
+    .unwrap();
+    let b = c
+        .create(&json(&format!(
+            r#"{{"nome":"b","Transform":{{"x":100,"y":{y0}}},"Velocity":{{"vx":0,"vy":{vy}}},"Body":{{"w":10,"h":10,"massa":1}}}}"#
+        )))
+        .unwrap();
+    for _ in 0..60 {
+        c.passo(1.0 / 60.0, (800.0, 450.0)).unwrap();
+    }
+    let y = c.posicoes().find(|(i, _, _)| *i == b).unwrap().2;
+    y
+}
+
+#[test]
+fn lados_sem_o_campo_bloqueia_como_sempre() {
+    assert!(bolinha_e_plataforma("", 60.0, 100.0) < 100.0);
+    assert!(bolinha_e_plataforma("", 140.0, -100.0) > 100.0);
+}
+
+#[test]
+fn plataforma_so_de_cima_segura_por_cima_e_deixa_passar_por_baixo() {
+    let l = r#","lados":["cima"]"#;
+    assert!(
+        bolinha_e_plataforma(l, 60.0, 100.0) < 100.0,
+        "por cima: bloqueia"
+    );
+    assert!(
+        bolinha_e_plataforma(l, 140.0, -100.0) < 100.0,
+        "por baixo: atravessa"
+    );
+}
+
+#[test]
+fn lados_nenhum_atravessa_e_todos_bloqueia() {
+    assert!(bolinha_e_plataforma(r#","lados":"nenhum""#, 60.0, 100.0) > 100.0);
+    assert!(bolinha_e_plataforma(r#","lados":"todos""#, 60.0, 100.0) < 100.0);
+    // Valor inválido não muda o comportamento antigo.
+    assert!(bolinha_e_plataforma(r#","lados":"xyz""#, 60.0, 100.0) < 100.0);
+}
