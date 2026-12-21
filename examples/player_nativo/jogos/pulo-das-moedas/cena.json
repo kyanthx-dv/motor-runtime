@@ -53,6 +53,18 @@
       "emitir": {
        "nome": "moeda"
       }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.12
+      }
      }
     ]
    },
@@ -81,7 +93,15 @@
      },
      {
       "ir_para": {
-       "cena": "fase2"
+       "cena": "fase2",
+       "transicao": {
+        "cor": [
+         0,
+         0,
+         0
+        ],
+        "duracao": 0.5
+       }
       }
      }
     ]

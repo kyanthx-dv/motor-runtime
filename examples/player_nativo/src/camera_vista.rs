@@ -62,6 +62,14 @@ impl VistaCamera {
         Self { x, y, zoom, tela }
     }
 
+    /// Aplica tremor (pixels da tela lógica) e pulso de zoom (multiplicador) por cima da câmera.
+    pub fn com_efeitos(mut self, dx: f64, dy: f64, zoom: f64) -> Self {
+        self.zoom *= zoom;
+        self.x += dx / self.zoom;
+        self.y += dy / self.zoom;
+        self
+    }
+
     /// Retângulo do mundo (canto superior esquerdo e tamanho) para a tela lógica.
     pub fn retangulo(&self, r: RetF) -> RetF {
         let z = self.zoom as f32;

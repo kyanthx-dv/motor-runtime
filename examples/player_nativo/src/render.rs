@@ -32,6 +32,8 @@ pub struct RetF {
 pub struct HudJogo<'a> {
     pub textos: &'a [TextoPronto],
     pub glifos: &'a [(SpriteHandle, RetF)],
+    /// Camadas que cobrem a tela inteira (flash e fades), por cima de tudo, menos do HUD de diagnóstico.
+    pub sobre: &'a [(Cor, u8)],
 }
 
 /// Handle opaco de uma textura carregada antes do primeiro quadro.
@@ -316,6 +318,18 @@ impl Desenhista {
         // Texto com fonte TTF: uma textura por letra.
         for (h, destino) in hud_jogo.glifos {
             r.desenhar_sprite(*h, None, *destino, 0.0, false, false)?;
+        }
+        for (cor, alfa) in hud_jogo.sobre {
+            r.desenhar_f_alfa(
+                *cor,
+                *alfa,
+                &[RetF {
+                    x: 0.0,
+                    y: 0.0,
+                    w: tela.0 as f32,
+                    h: tela.1 as f32,
+                }],
+            )?;
         }
         self.hud(r, linhas, aviso)?;
         r.apresentar();

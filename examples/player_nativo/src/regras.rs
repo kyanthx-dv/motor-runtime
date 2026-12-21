@@ -17,6 +17,7 @@
 //!   (ver `progresso`). Depois de `ir_para` ou `parar` o resto do lote não vale mais.
 //! - `emitir` só devolve o nome (o áudio do PR 7 vai consumir); `somar`/`definir` usam as variáveis de `estado.vars`.
 //! - Variáveis e tipos são conferidos na carga: erro de regra para o carregamento com mensagem clara.
+use crate::render::Cor;
 use runtime_core::Cena;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -57,12 +58,23 @@ pub struct Condicao {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Acao {
     Parar,
-    Somar { variavel: String, valor: f64 },
-    Definir { variavel: String, valor: Value },
+    Somar {
+        variavel: String,
+        valor: f64,
+    },
+    Definir {
+        variavel: String,
+        valor: Value,
+    },
     Destruir(Alvo),
     Emitir(String),
-    IrPara(String),
+    /// Troca de cena, com transição (cor e duração) se pedida.
+    IrPara {
+        cena: String,
+        transicao: Option<(Cor, f64)>,
+    },
     Salvar,
+    Efeito(crate::efeitos::Efeito),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -84,6 +96,10 @@ pub struct Saida {
     pub parar: bool,
     /// Alguma regra pediu `ir_para` (nome da cena).
     pub ir_para: Option<String>,
+    /// Transição pedida junto do `ir_para`.
+    pub transicao: Option<(Cor, f64)>,
+    /// Efeitos de tela e câmera pedidos neste lote.
+    pub efeitos: Vec<crate::efeitos::Efeito>,
     /// Alguma regra pediu `salvar`.
     pub salvar: bool,
 }
@@ -231,7 +247,7 @@ pub fn avaliar(condicoes: &[Condicao], estado: &Value) -> bool {
 
 fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -286,13 +302,28 @@ fn acao(a: &Value, onde: &str, vars: &Value) -> Result<Acao, String> {
             Ok(Acao::Emitir(n.to_string()))
         }
         "ir_para" => {
+            if let Some(m) = corpo.as_object() {
+                if let Some(k) = m.keys().find(|k| *k != "cena" && *k != "transicao") {
+                    return Err(format!(
+                        "{onde}: ir_para não tem a chave \"{k}\" (use cena e transicao)"
+                    ));
+                }
+            }
             let n = corpo
                 .get("cena")
                 .and_then(Value::as_str)
                 .filter(|s| crate::progresso::nome_valido(s, false))
                 .ok_or_else(|| format!("{onde}: ir_para precisa de `cena` (a-z, 0-9, _ e -)"))?;
-            Ok(Acao::IrPara(n.to_string()))
+            let transicao = corpo
+                .get("transicao")
+                .map(|t| crate::efeitos::ler_transicao(t, &format!("{onde}.transicao")))
+                .transpose()?;
+            Ok(Acao::IrPara {
+                cena: n.to_string(),
+                transicao,
+            })
         }
+        "efeito" => Ok(Acao::Efeito(crate::efeitos::ler_efeito(corpo, onde)?)),
         "salvar" => Ok(Acao::Salvar),
         outra => Err(format!("{onde}: ação desconhecida \"{outra}\"")),
     }
@@ -426,8 +457,10 @@ pub fn aplicar(
                     Acao::Emitir(n) => saida.emitidos.push(n.clone()),
                     Acao::Parar => saida.parar = true,
                     Acao::Salvar => saida.salvar = true,
-                    Acao::IrPara(n) => {
-                        saida.ir_para = Some(n.clone());
+                    Acao::Efeito(e) => saida.efeitos.push(*e),
+                    Acao::IrPara { cena, transicao } => {
+                        saida.ir_para = Some(cena.clone());
+                        saida.transicao = *transicao;
                         break;
                     }
                 }
@@ -441,7 +474,7 @@ pub fn aplicar(
 pub fn destinos(regras: &[Regra]) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for a in regras.iter().flat_map(|r| r.fazer.iter()) {
-        if let Acao::IrPara(n) = a {
+        if let Acao::IrPara { cena: n, .. } = a {
             if !v.contains(n) {
                 v.push(n.clone());
             }

@@ -53,6 +53,18 @@
       "emitir": {
        "nome": "moeda"
       }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.12
+      }
      }
     ]
    },
@@ -74,6 +86,13 @@
      }
     ],
     "fazer": [
+     {
+      "efeito": {
+       "tipo": "zoom",
+       "forca": 0.1,
+       "duracao": 0.5
+      }
+     },
      {
       "definir": {
        "variavel": "venceu",

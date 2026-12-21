@@ -269,3 +269,21 @@ Exemplo pronto: o Pulo das Moedas tem duas fases (10 moedas levam à fase 2, e m
 - `sprite`: PNG em `assets/` de até 128x128 (o ideal é 32x32). `ponto` é o pixel da imagem que clica (padrão `[0, 0]`). É um cursor do próprio sistema: não atrasa e funciona em qualquer modo de tela.
 - No celular não há cursor e `estado.cursor` é ignorado. Só o `cena.json` principal define `cursor`.
 
+## Efeitos de tela e câmera
+
+Numa regra (`fazer`), a ação `efeito`:
+
+```json
+{"efeito": {"tipo": "tremer", "forca": 10, "duracao": 0.4}}
+{"efeito": {"tipo": "flash", "cor": [255,255,255], "alfa": 0.8, "duracao": 0.25}}
+{"efeito": {"tipo": "fade_saida", "cor": [0,0,0], "duracao": 0.5}}
+{"efeito": {"tipo": "fade_entrada", "cor": [0,0,0], "duracao": 0.5}}
+{"efeito": {"tipo": "zoom", "forca": 0.08, "duracao": 0.3}}
+```
+
+- `tremer`: a câmera balança (`forca` em pixels, até 100) e se acalma até o fim. `zoom`: um pulso de aproximação (`forca` de 0 a 1).
+- `flash`: a tela clareia com a `cor` e volta ao normal. `fade_saida` escurece e FICA escuro até a cena mudar (ou um `fade_entrada`); `fade_entrada` começa escuro e clareia.
+- `duracao` de 0,05 a 10 segundos. Tremer e zoom mexem só no mundo (o HUD fica parado); flash e fades cobrem a tela toda.
+- Troca de cena com transição: `{"ir_para":{"cena":"fase2","transicao":{"cor":[0,0,0],"duracao":0.4}}}`. A tela escurece (o jogo fica parado), a cena troca e a tela clareia sozinha.
+- Até 16 efeitos ao mesmo tempo; ao trocar de cena os efeitos em andamento são cancelados.
+
