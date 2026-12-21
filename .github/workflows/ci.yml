@@ -254,6 +254,8 @@ jobs:
           grep -q "saiu normalmente" saida-demo.txt
           "$P" --jogo examples/player_nativo/jogos/defensor-das-estrelas --auto-sair 3 | tee saida-defensor.txt
           grep -q "saiu normalmente" saida-defensor.txt
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --auto-sair 3 | tee saida-pulo.txt
+          grep -q "saiu normalmente" saida-pulo.txt
       - name: Jogo em arquivo único (.motor e .exe com jogo anexado)
         shell: bash
         env:
@@ -268,6 +270,9 @@ jobs:
           "$P" --empacotar-exe examples/player_nativo/jogos/defensor-das-estrelas DefensorDasEstrelas.exe
           ./DefensorDasEstrelas.exe --auto-sair 2 | tee saida-defensor-exe.txt
           grep -q "saiu normalmente" saida-defensor-exe.txt
+          "$P" --empacotar-exe examples/player_nativo/jogos/pulo-das-moedas PuloDasMoedas.exe
+          ./PuloDasMoedas.exe --auto-sair 2 | tee saida-pulo-exe.txt
+          grep -q "saiu normalmente" saida-pulo-exe.txt
           "$P" --empacotar-exe "$D" RecolheEDesvia.exe
           # O .exe abre o jogo sozinho (sem argumento de jogo).
           ./RecolheEDesvia.exe --auto-sair 2 | tee saida-exe.txt
@@ -281,10 +286,13 @@ jobs:
         run: |
           mkdir -p dist/jogo
           cp examples/player_nativo/target/release/player.exe dist/
-          cp RecolheEDesvia.exe DefensorDasEstrelas.exe dist/
+          cp RecolheEDesvia.exe DefensorDasEstrelas.exe PuloDasMoedas.exe dist/
           cp -r examples/player_nativo/jogos/recolhe-e-desvia/. dist/jogo/
           mkdir -p dist/jogo-defensor
           cp -r examples/player_nativo/jogos/defensor-das-estrelas/. dist/jogo-defensor/
+          mkdir -p dist/jogo-pulo
+          cp -r examples/player_nativo/jogos/pulo-das-moedas/. dist/jogo-pulo/
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" player.exe --jogo jogo-pulo\r\n' > dist/JOGAR-PULO.bat
           printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" player.exe --jogo jogo-defensor\r\n' > dist/JOGAR-DEFENSOR.bat
           printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" player.exe --jogo jogo\r\n' > dist/JOGAR.bat
           ls -R dist
@@ -380,6 +388,12 @@ jobs:
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/defensor-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/defensor-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/nave.rhai"
+          # Terceiro APK: "Pulo das Moedas" (plataforma).
+          rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
+          cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/pulo-das-moedas" "$GITHUB_WORKSPACE/$A/assets/jogo"
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk"
+          unzip -l "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
           cd "$GITHUB_WORKSPACE"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
           # Confere que as três bibliotecas que o SDLActivity carrega estão dentro do APK.
@@ -391,6 +405,7 @@ jobs:
           path: |
             player-nativo-${{ matrix.abi }}.apk
             defensor-${{ matrix.abi }}.apk
+            pulo-${{ matrix.abi }}.apk
           retention-days: 14
 
   vetores-em-dia:
