@@ -378,6 +378,18 @@ where
             .png
             .insert(caminho.to_string(), (info, Arc::new(bytes)));
     }
+    // Imagens da interface (`estilo.imagem`): carregadas junto; erro de `estado.interface` aparece depois, ao ler.
+    if let Ok(els) = crate::ui::ler(&cena.estado) {
+        for caminho in crate::ui::imagens_usadas(&els) {
+            if cache.png.contains_key(&caminho) {
+                continue;
+            }
+            let bytes = ler(&caminho).map_err(|e| format!("interface: imagem {caminho}: {e}"))?;
+            let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+                .map_err(|e| format!("interface: imagem {caminho}: {e}"))?;
+            cache.png.insert(caminho, (info, Arc::new(bytes)));
+        }
+    }
     Ok(cache)
 }
 

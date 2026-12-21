@@ -245,6 +245,30 @@ fn mouse_logico<R: Renderer>(
 }
 
 /// Cria os sprites (texturas) de uma cena, na ordem das entidades com Transform.
+/// Texturas das imagens da interface, por arquivo; ficam entre cenas (carrega uma vez só).
+type ImagensUi = HashMap<String, (crate::render::SpriteHandle, u32, u32)>;
+
+fn carregar_imagens_ui(
+    render: &mut RendererSdl,
+    interface: &[crate::ui::Elemento],
+    assets: &pacote::AssetCache,
+    mapa: &mut ImagensUi,
+) -> Result<(), String> {
+    for arq in crate::ui::imagens_usadas(interface) {
+        if mapa.contains_key(&arq) {
+            continue;
+        }
+        let (info, bytes) = assets
+            .obter(&arq)
+            .ok_or_else(|| format!("interface: imagem ausente {arq}"))?;
+        let h = render
+            .carregar_sprite(bytes)
+            .map_err(|e| format!("interface: imagem {arq}: {e}"))?;
+        mapa.insert(arq, (h, info.largura, info.altura));
+    }
+    Ok(())
+}
+
 fn preparar_sprites(
     render: &mut RendererSdl,
     sprites: &[Option<pacote::SpriteVisual>],
@@ -528,6 +552,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let mut imagens_ui: ImagensUi = HashMap::new();
+    carregar_imagens_ui(&mut render, &interface, &assets, &mut imagens_ui)?;
     // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
     // (uma entrada por entidade com Transform, na ordem da cena) para sobreviver às entidades destruídas.
     let mut regras_jogo = if modo_pacote {
@@ -1099,6 +1125,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 cena_atual = alvo;
                 hud_elementos = hud_jogo::ler(&cena.estado)?;
                 interface = crate::ui::ler(&cena.estado)?;
+                carregar_imagens_ui(&mut render, &interface, &pk.assets, &mut imagens_ui)?;
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 ponteiro_ui.limpar();
@@ -1526,6 +1553,27 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 ponteiro_ui.areas = m.areas;
                 for c in m.cmds {
                     match c {
+                        crate::ui::Cmd::Imagem(arq, fatias, a, r) => {
+                            if let Some(&(h, iw, ih)) = imagens_ui.get(&arq) {
+                                match fatias {
+                                    Some(f) => {
+                                        for ((x, y, w, hh), d) in crate::ui::fatiar(r, (iw, ih), f)
+                                        {
+                                            let rec = crate::render::Recorte { x, y, w, h: hh };
+                                            cmds_ui.push(crate::render::CmdUi::Imagem(
+                                                h,
+                                                a,
+                                                Some(rec),
+                                                d,
+                                            ));
+                                        }
+                                    }
+                                    None => {
+                                        cmds_ui.push(crate::render::CmdUi::Imagem(h, a, None, r))
+                                    }
+                                }
+                            }
+                        }
                         crate::ui::Cmd::Ret(cor, a, r) => {
                             cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))
                         }

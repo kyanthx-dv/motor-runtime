@@ -43,6 +43,8 @@ pub struct HudJogo<'a> {
 pub enum CmdUi {
     Ret(Cor, u8, RetF),
     Sprite(SpriteHandle, u8, RetF),
+    /// Imagem de interface: textura, opacidade, pedaço da imagem (9-slice) e destino.
+    Imagem(SpriteHandle, u8, Option<Recorte>, RetF),
     /// Liga (`Some`) ou desliga (`None`) o recorte, em coordenadas lógicas.
     Recorte(Option<RetF>),
 }
@@ -114,6 +116,17 @@ pub trait Renderer {
     fn recortar(&mut self, area: Option<RetF>) -> Result<(), String> {
         let _ = area;
         Ok(())
+    }
+    /// Desenha um pedaço (ou a textura inteira) com opacidade (0 a 255). Sem suporte a mistura, desenha opaca.
+    fn desenhar_imagem_alfa(
+        &mut self,
+        handle: SpriteHandle,
+        alfa: u8,
+        recorte: Option<Recorte>,
+        destino: RetF,
+    ) -> Result<(), String> {
+        let _ = alfa;
+        self.desenhar_sprite(handle, recorte, destino, 0.0, false, false)
     }
     /// Desenha uma textura inteira com opacidade (0 a 255). Sem suporte a mistura, desenha opaca.
     fn desenhar_sprite_alfa(
@@ -352,6 +365,7 @@ impl Desenhista {
             match *c {
                 CmdUi::Ret(cor, a, rect) => r.desenhar_f_alfa(cor, a, &[rect])?,
                 CmdUi::Sprite(h, a, rect) => r.desenhar_sprite_alfa(h, a, rect)?,
+                CmdUi::Imagem(h, a, rec, rect) => r.desenhar_imagem_alfa(h, a, rec, rect)?,
                 CmdUi::Recorte(area) => r.recortar(area)?,
             }
         }
