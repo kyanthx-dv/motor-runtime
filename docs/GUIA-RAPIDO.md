@@ -454,3 +454,5 @@ Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, 
 - Uma cena de menu pode ser `plataforma` e a do jogo `rpg`; os mesmos objetos funcionam nas duas, só a física muda.
 
 `Body.lados` escolhe quais lados bloqueiam: `"todos"` (padrão), `"nenhum"`, um lado (`"cima"`) ou lista (`["cima","esq"]`; lados: `cima`, `baixo`, `esq`, `dir`). Plataforma que só vale por cima: `"lados": ["cima"]`. Sensores não usam `lados`.
+
+`some_com_teclado: true` em um controle (`entrada` ou `joystick`) faz ele sumir quando o jogador usa teclado ou mouse; sem isso os seus controles ficam sempre. `estado.controles_lado: "invertido"` troca os controles de jogo de lado da tela (modo canhoto), sem mexer nos elementos.
