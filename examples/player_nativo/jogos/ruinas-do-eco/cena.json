@@ -813,6 +813,16 @@
     ]
    },
    {
+    "id": "stick",
+    "tipo": "joystick",
+    "ancora": "base_esq",
+    "x": 30,
+    "y": -30,
+    "w": 170,
+    "h": 170,
+    "some_com_teclado": true
+   },
+   {
     "id": "bt_atacar",
     "tipo": "botao",
     "forma": "circulo",
