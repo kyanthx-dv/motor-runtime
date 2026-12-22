@@ -68,6 +68,8 @@ struct SpritePronto {
     rotacao: f64,
     flip_x: bool,
     flip_y: bool,
+    espelhar_auto: bool,
+    olha_esquerda: bool,
     /// Folha de sprites animada: `largura`/`altura` valem para UM quadro.
     folha: Option<Folha>,
 }
@@ -316,6 +318,8 @@ fn preparar_sprites(
                 rotacao: s.rotacao,
                 flip_x: s.flip_x,
                 flip_y: s.flip_y,
+                espelhar_auto: s.espelhar_auto,
+                olha_esquerda: s.olha_esquerda,
             }))
         })
         .collect()
@@ -583,6 +587,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let padroes = crate::padroes::ler(&cena.estado)?;
+    let mut viradas = crate::espelho::Viradas::default();
     let persistir = progresso::ler_persistir(&cena.estado)?;
     let id_jogo = progresso::ler_id(&cena.estado)?;
     let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
@@ -904,7 +910,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         entrada.soltar_tudo();
                         m.abrir_pausa();
                     }
-                    _ => break 'principal,
+                    _ if padroes.esc_sai => break 'principal,
+                    _ => {}
                 },
                 // Menu aberto: o teclado navega o menu e não chega ao jogo.
                 // (Segurar a tecla repete só as setas: Enter, Espaço e P repetidos acionariam o botão seguinte.)
@@ -1000,7 +1007,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                     // Pacote: Espaço é o botão de ação do jogo; a pausa fica só no P.
                     Keycode::Space if modo_pacote => entrada.acao_tecla(true),
-                    Keycode::Space | Keycode::P => pausado = !pausado,
+                    Keycode::Space | Keycode::P if padroes.pausa_simples => pausado = !pausado,
                     Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::F3 => mostrar_hitboxes = !mostrar_hitboxes,
                     // F11: tela cheia. F10: próxima resolução da lista `estado.tela.resolucoes` (janela).
@@ -1561,6 +1568,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         == Some(crate::scripts::TipoCena::Rpg)
                 }
             };
+            let viradas_ids: HashMap<u64, bool> = cena
+                .posicoes()
+                .zip(sprites_prontos.iter())
+                .filter_map(|((id, x, _), sp)| {
+                    let s = sp.as_ref().filter(|s| s.espelhar_auto)?;
+                    Some((id, viradas.atualizar(id, x, s.olha_esquerda)))
+                })
+                .collect();
             let mut mundo: Vec<(f64, ItemDesenho)> = {
                 cena.posicoes()
                     .zip(visuais.iter())
@@ -1587,7 +1602,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     h,
                                 }),
                                 rotacao: s.rotacao,
-                                flip_x: s.flip_x,
+                                flip_x: s.flip_x ^ viradas_ids.get(&id).copied().unwrap_or(false),
                                 flip_y: s.flip_y,
                             }
                         } else {
