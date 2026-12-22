@@ -62,6 +62,14 @@ impl VistaCamera {
         Self { x, y, zoom, tela }
     }
 
+    /// Ponto da tela lógica (pixels) -> ponto do mundo (o inverso do que a câmera desenha).
+    pub fn para_mundo(&self, p: (f32, f32)) -> (f64, f64) {
+        (
+            self.x + (f64::from(p.0) - self.tela.0 / 2.0) / self.zoom,
+            self.y + (f64::from(p.1) - self.tela.1 / 2.0) / self.zoom,
+        )
+    }
+
     /// Aplica tremor (pixels da tela lógica) e pulso de zoom (multiplicador) por cima da câmera.
     pub fn com_efeitos(mut self, dx: f64, dy: f64, zoom: f64) -> Self {
         self.zoom *= zoom;

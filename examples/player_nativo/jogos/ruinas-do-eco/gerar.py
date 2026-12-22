@@ -171,8 +171,14 @@ jog = nova("jogador", SC, SL, [85, 221, 255], 20, 20, ["jogador"],
                                            "Script": {"arquivo": "scripts/jogador.rhai"}})
 anc_c, anc_l = SC + 3, SL - 2
 mer_c, mer_l = SC + 3, SL + 2
-nova("anciao", anc_c, anc_l, [255, 200, 80], 20, 24, ["anciao"], {"w": 56, "h": 56, "massa": 0, "sensor": True})
-nova("mercador", mer_c, mer_l, [190, 120, 255], 20, 24, ["mercador"], {"w": 56, "h": 56, "massa": 0, "sensor": True})
+FALAR_TODOS = ["tecla", "toque", "botao"]
+nova("anciao", anc_c, anc_l, [255, 200, 80], 20, 24, ["anciao"], {"w": 24, "h": 24, "massa": 0, "sensor": True},
+     {"Falar": {"chamar": FALAR_TODOS, "distancia": 70, "texto": "Falar",
+                "dialogo": [{"dialogo": "anciao", "se": [{"variavel": "quest_cristais", "op": "==", "valor": 0}]},
+                            {"dialogo": "anciao_dica", "se": [{"variavel": "quest_cristais", "op": "==", "valor": 1}]},
+                            {"dialogo": "anciao_ok", "se": [{"variavel": "quest_cristais", "op": "==", "valor": 2}]}]}})
+nova("mercador", mer_c, mer_l, [190, 120, 255], 20, 24, ["mercador"], {"w": 24, "h": 24, "massa": 0, "sensor": True},
+     {"Falar": {"chamar": FALAR_TODOS, "distancia": 70, "texto": "Comprar", "dialogo": "mercador"}})
 ax, ay = ((RX0 + RX1 + 1) * T) // 2, ((RY0 + RY1 + 1) * T) // 2
 nova("altar", (ax, ay), 0, [255, 240, 170], 36, 36, ["altar"], {"w": 52, "h": 52, "massa": 0, "sensor": True})
 nova("zona_ruina", ((RX0 + RX1 + 1) * T // 2, (RY0 + RY1 + 1) * T // 2), 0, [0, 0, 0], 1, 1, ["ruina"],
@@ -219,8 +225,8 @@ for c, l in list(cands):
 # ---------- estado ----------
 tr = "fontes/LiberationSans-Bold.ttf"
 V = {"vida": 5, "imune": 0, "imune_t": 0, "tempo": 0, "fim": 0, "registrado": 0, "pontuacao": 0, "melhor": 0,
-     "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0, "anc_cd": 0, "mer_cd": 0,
-     "curar_prev": 0, "botao_curar": False, "botao_falar": False, "perto": 0}
+     "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0,
+     "curar_prev": 0, "botao_curar": False}
 vidro = {"cor": [0, 0, 0], "alfa": 0.6, "raio": 10, "borda": {"largura": 1, "cor": [255, 255, 255]}}
 
 
@@ -261,8 +267,6 @@ interface = [
            cond("altar_ativo", "==", 1) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
     painel("dica", "topo", 0, 52, 430, 30, [txt("WASD/setas andar  -  E/Espaço falar  -  Q poção", 0, 0, 13, ancora="centro")],
            cond("dica", "==", 1) + cond("dialogo_aberto", "==", False)),
-    painel("falar_dica", "base", 0, -70, 150, 34, [txt("[E] Falar", 0, 0, 15, [255, 240, 170], ancora="centro")],
-           cond("perto", "==", 1) + cond("dialogo_aberto", "==", False)),
     painel("aviso", "centro", 0, -60, 260, 34, [txt("Moedas insuficientes!", 0, 0, 14, ancora="centro")],
            cond("aviso", "==", 1)),
     painel("fim_ok", "centro", 0, 0, 380, 170, [
@@ -308,14 +312,7 @@ regras = [
          {"efeito": {"tipo": "tremer", "forca": 6, "duracao": 0.25}},
          {"efeito": {"tipo": "flash", "cor": [255, 40, 40], "alfa": 0.35, "duracao": 0.25}}],
         cond("imune", "==", 0) + cond("fim", "==", 0)),
-    reg(toca("anciao"), [{"definir": {"variavel": "anc_cd", "valor": 1}}, dlg("anciao")],
-        cond("botao_falar", "==", True) + cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 0)),
-    reg(toca("anciao"), [{"definir": {"variavel": "anc_cd", "valor": 1}}, dlg("anciao_dica")],
-        cond("botao_falar", "==", True) + cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 1)),
-    reg(toca("anciao"), [{"definir": {"variavel": "anc_cd", "valor": 1}}, dlg("anciao_ok")],
-        cond("botao_falar", "==", True) + cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 2)),
     reg({"evento": "componente", "nome": "dialogo.aceitou"}, [{"quest": {"iniciar": "cristais"}}, {"quest": {"iniciar": "ruinas"}}]),
-    reg(toca("mercador"), [{"definir": {"variavel": "mer_cd", "valor": 1}}, dlg("mercador")], cond("botao_falar", "==", True) + cond("mer_cd", "==", 0)),
     reg({"evento": "componente", "nome": "dialogo.comprar"},
         [{"tirar_item": {"item": "moeda", "quantidade": 3}}, {"dar_item": {"item": "pocao"}}, {"emitir": {"nome": "moeda"}},
          {"efeito": {"tipo": "flash", "cor": [255, 214, 64], "alfa": 0.25, "duracao": 0.2}}], cond("item_moeda", ">=", 3)),
@@ -350,7 +347,7 @@ principal = {
         "tipo": "rpg", "vars": V,
         "camera": {"x": 400, "y": 400, "zoom": 1, "seguir": "jogador", "suavizar": 6, "modo": "restrito",
                    "limites": {"x0": 0, "y0": 0, "x1": C * T, "y1": L * T}},
-        "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]}, "falar": {"teclas": ["E", "Space"], "gamepad": ["a"]}},
+        "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]}},
         "itens": {"moeda": {"nome": "Moedas", "max": 99}, "cristal": {"nome": "Cristais", "max": 5},
                   "pocao": {"nome": "Pocao", "max": 3}},
         "quests": {
@@ -373,13 +370,8 @@ fn a_cada_passo(e, dt) {{
     if n > 1.0 {{ ix = ix / n; iy = iy / n; }}
     e.vx = ix * 150.0; e.vy = iy * 150.0;
 
-    // falar: só com a tecla (E/Espaço) e perto do NPC; o diálogo reabre quando a tecla é solta
-    let da = math.dist(e.x, e.y, {px(anc_c, anc_l)[0]}.0, {px(anc_c, anc_l)[1]}.0);
-    let dm = math.dist(e.x, e.y, {px(mer_c, mer_l)[0]}.0, {px(mer_c, mer_l)[1]}.0);
-    let aberto = e.get("dialogo_aberto");
-    if da < 70.0 || dm < 70.0 {{ if !aberto {{ e.set("perto", 1); }} else {{ e.set("perto", 0); }} }} else {{ e.set("perto", 0); }}
-    if !e.get("botao_falar") && !aberto {{ e.set("anc_cd", 0); e.set("mer_cd", 0); }}
-    if aberto {{ e.vx = 0.0; e.vy = 0.0; }}
+    // enquanto conversa, o jogador fica parado (o mundo continua)
+    if e.get("dialogo_aberto") {{ e.vx = 0.0; e.vy = 0.0; }}
 
     let fim = e.get("fim").to_float();
     if fim == 0.0 {{ e.add("tempo", dt); }}

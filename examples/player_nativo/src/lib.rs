@@ -15,6 +15,7 @@ pub mod efeitos;
 pub mod empacotar;
 pub mod erros;
 pub mod espelho;
+pub mod falar;
 pub mod fonte;
 pub mod forma;
 pub mod hitbox;

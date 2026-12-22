@@ -17,12 +17,8 @@
    "dica_t": 0,
    "aviso": 0,
    "aviso_t": 0,
-   "anc_cd": 0,
-   "mer_cd": 0,
    "curar_prev": 0,
-   "botao_curar": false,
-   "botao_falar": false,
-   "perto": 0
+   "botao_curar": false
   },
   "camera": {
    "x": 400,
@@ -45,15 +41,6 @@
     ],
     "gamepad": [
      "y"
-    ]
-   },
-   "falar": {
-    "teclas": [
-     "E",
-     "Space"
-    ],
-    "gamepad": [
-     "a"
     ]
    }
   },
@@ -599,60 +586,6 @@
     ]
    },
    {
-    "id": "falar_dica",
-    "tipo": "painel",
-    "ancora": "base",
-    "x": 0,
-    "y": -70,
-    "w": 150,
-    "h": 34,
-    "estilo": {
-     "cor": [
-      0,
-      0,
-      0
-     ],
-     "alfa": 0.6,
-     "raio": 10,
-     "borda": {
-      "largura": 1,
-      "cor": [
-       255,
-       255,
-       255
-      ]
-     }
-    },
-    "filhos": [
-     {
-      "tipo": "texto",
-      "texto": "[E] Falar",
-      "x": 0,
-      "y": 0,
-      "tamanho": 15,
-      "fonte": "fontes/LiberationSans-Bold.ttf",
-      "cor": [
-       255,
-       240,
-       170
-      ],
-      "ancora": "centro"
-     }
-    ],
-    "se": [
-     {
-      "variavel": "perto",
-      "op": "==",
-      "valor": 1
-     },
-     {
-      "variavel": "dialogo_aberto",
-      "op": "==",
-      "valor": false
-     }
-    ]
-   },
-   {
     "id": "aviso",
     "tipo": "painel",
     "ancora": "centro",
@@ -1009,129 +942,6 @@
    },
    {
     "quando": {
-     "evento": "gatilho",
-     "a": {
-      "etiqueta": "jogador"
-     },
-     "b": {
-      "etiqueta": "anciao"
-     }
-    },
-    "fazer": [
-     {
-      "definir": {
-       "variavel": "anc_cd",
-       "valor": 1
-      }
-     },
-     {
-      "dialogo": {
-       "nome": "anciao"
-      }
-     }
-    ],
-    "se": [
-     {
-      "variavel": "botao_falar",
-      "op": "==",
-      "valor": true
-     },
-     {
-      "variavel": "anc_cd",
-      "op": "==",
-      "valor": 0
-     },
-     {
-      "variavel": "quest_cristais",
-      "op": "==",
-      "valor": 0
-     }
-    ]
-   },
-   {
-    "quando": {
-     "evento": "gatilho",
-     "a": {
-      "etiqueta": "jogador"
-     },
-     "b": {
-      "etiqueta": "anciao"
-     }
-    },
-    "fazer": [
-     {
-      "definir": {
-       "variavel": "anc_cd",
-       "valor": 1
-      }
-     },
-     {
-      "dialogo": {
-       "nome": "anciao_dica"
-      }
-     }
-    ],
-    "se": [
-     {
-      "variavel": "botao_falar",
-      "op": "==",
-      "valor": true
-     },
-     {
-      "variavel": "anc_cd",
-      "op": "==",
-      "valor": 0
-     },
-     {
-      "variavel": "quest_cristais",
-      "op": "==",
-      "valor": 1
-     }
-    ]
-   },
-   {
-    "quando": {
-     "evento": "gatilho",
-     "a": {
-      "etiqueta": "jogador"
-     },
-     "b": {
-      "etiqueta": "anciao"
-     }
-    },
-    "fazer": [
-     {
-      "definir": {
-       "variavel": "anc_cd",
-       "valor": 1
-      }
-     },
-     {
-      "dialogo": {
-       "nome": "anciao_ok"
-      }
-     }
-    ],
-    "se": [
-     {
-      "variavel": "botao_falar",
-      "op": "==",
-      "valor": true
-     },
-     {
-      "variavel": "anc_cd",
-      "op": "==",
-      "valor": 0
-     },
-     {
-      "variavel": "quest_cristais",
-      "op": "==",
-      "valor": 2
-     }
-    ]
-   },
-   {
-    "quando": {
      "evento": "componente",
      "nome": "dialogo.aceitou"
     },
@@ -1145,42 +955,6 @@
       "quest": {
        "iniciar": "ruinas"
       }
-     }
-    ]
-   },
-   {
-    "quando": {
-     "evento": "gatilho",
-     "a": {
-      "etiqueta": "jogador"
-     },
-     "b": {
-      "etiqueta": "mercador"
-     }
-    },
-    "fazer": [
-     {
-      "definir": {
-       "variavel": "mer_cd",
-       "valor": 1
-      }
-     },
-     {
-      "dialogo": {
-       "nome": "mercador"
-      }
-     }
-    ],
-    "se": [
-     {
-      "variavel": "botao_falar",
-      "op": "==",
-      "valor": true
-     },
-     {
-      "variavel": "mer_cd",
-      "op": "==",
-      "valor": 0
      }
     ]
    },
@@ -4053,10 +3827,51 @@
     "anciao"
    ],
    "Body": {
-    "w": 56,
-    "h": 56,
+    "w": 24,
+    "h": 24,
     "massa": 0,
     "sensor": true
+   },
+   "Falar": {
+    "chamar": [
+     "tecla",
+     "toque",
+     "botao"
+    ],
+    "distancia": 70,
+    "texto": "Falar",
+    "dialogo": [
+     {
+      "dialogo": "anciao",
+      "se": [
+       {
+        "variavel": "quest_cristais",
+        "op": "==",
+        "valor": 0
+       }
+      ]
+     },
+     {
+      "dialogo": "anciao_dica",
+      "se": [
+       {
+        "variavel": "quest_cristais",
+        "op": "==",
+        "valor": 1
+       }
+      ]
+     },
+     {
+      "dialogo": "anciao_ok",
+      "se": [
+       {
+        "variavel": "quest_cristais",
+        "op": "==",
+        "valor": 2
+       }
+      ]
+     }
+    ]
    },
    "Sprite": {
     "arquivo": "sprites/anciao.png"
@@ -4082,10 +3897,20 @@
     "mercador"
    ],
    "Body": {
-    "w": 56,
-    "h": 56,
+    "w": 24,
+    "h": 24,
     "massa": 0,
     "sensor": true
+   },
+   "Falar": {
+    "chamar": [
+     "tecla",
+     "toque",
+     "botao"
+    ],
+    "distancia": 70,
+    "texto": "Comprar",
+    "dialogo": "mercador"
    },
    "Sprite": {
     "arquivo": "sprites/mercador.png"
