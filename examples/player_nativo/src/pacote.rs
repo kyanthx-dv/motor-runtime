@@ -45,6 +45,9 @@ pub struct SpriteVisual {
     pub origem_y: f32,
     pub flip_x: bool,
     pub flip_y: bool,
+    /// `espelhar: "auto"`: vira para o lado em que anda. `olha_esquerda`: a arte original olha para a esquerda.
+    pub espelhar_auto: bool,
+    pub olha_esquerda: bool,
     pub escala: f32,
     pub rotacao: f64,
     /// Tamanho de um quadro (folha de sprites animada); `None` = a imagem inteira.
@@ -209,6 +212,22 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
             Some((lado("w")?, lado("h")?))
         }
     };
+    let espelhar_auto = match m.get("espelhar") {
+        None => Ok(false),
+        Some(Value::String(s)) if s == "auto" => Ok(true),
+        Some(Value::String(s)) if s == "nao" => Ok(false),
+        Some(_) => Err(format!(
+            "{ARQUIVO_CENA}: entidade {id}: Sprite.espelhar deve ser \"auto\" ou \"nao\""
+        )),
+    };
+    let olha_esquerda = match m.get("olha") {
+        None => Ok(false),
+        Some(Value::String(s)) if s == "direita" => Ok(false),
+        Some(Value::String(s)) if s == "esquerda" => Ok(true),
+        Some(_) => Err(format!(
+            "{ARQUIVO_CENA}: entidade {id}: Sprite.olha deve ser \"direita\" ou \"esquerda\""
+        )),
+    };
     let transform_value = ent.componente("Transform");
     let transform = transform_value.as_ref().and_then(Value::as_object);
     let escala = numero(transform, "escala", 1.0);
@@ -224,6 +243,8 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
         origem_y: oy as f32,
         flip_x: m.get("flip_x").and_then(Value::as_bool).unwrap_or(false),
         flip_y: m.get("flip_y").and_then(Value::as_bool).unwrap_or(false),
+        espelhar_auto: espelhar_auto?,
+        olha_esquerda: olha_esquerda?,
         escala: escala as f32,
         rotacao,
         quadro,
@@ -686,6 +707,8 @@ mod testes {
                 origem_y: 1.0,
                 flip_x: true,
                 flip_y: false,
+                espelhar_auto: false,
+                olha_esquerda: false,
                 escala: 2.0,
                 rotacao: 0.25,
                 quadro: None,

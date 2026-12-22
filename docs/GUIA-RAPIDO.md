@@ -450,6 +450,14 @@ Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, 
 - `joystick`: aparência padrão cinza transparente com bolinha branca; `estilo` muda a base, `cor_botao` muda a bolinha. Zona morta de 20%.
 - Botão de pausa: faça um `botao` com uma regra `ui` (ou use o padrão do motor).
 
+## Padrões que o criador pode desligar
+
+Nada aqui é obrigatório: o criador pode fazer a pausa e a saída dele.
+
+- `estado.pausa_padrao: false` desliga a pausa simples do player (`P`, e Espaço fora do pacote). O menu `pausa` e a ação `pausar` continuam valendo.
+- `estado.esc`: `"sair"` (padrão) ou `"nada"`. É o que o Esc faz quando **não há menu**; com menu, o Esc segue o menu.
+- `Sprite.espelhar: "auto"` faz o sprite virar para o lado em que anda (vale só para quem pedir; o padrão é `"nao"`). A arte deve olhar para a direita; se olhar para a esquerda, acrescente `"olha": "esquerda"`. `flip_x` continua valendo e se combina com o automático.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.
