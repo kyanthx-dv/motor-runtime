@@ -451,6 +451,85 @@ fn sem_zona_morta(valor: i16) -> f32 {
     }
 }
 
+/// Partículas viram itens de desenho: quadrado parado é um retângulo com opacidade; as outras formas e as
+/// imagens são sprites tingidos (a textura das formas é gerada na primeira vez que aparece).
+fn itens_particulas(
+    render: &mut RendererSdl,
+    desenhos: &[crate::particulas::Desenho],
+    cam: &VistaCamera,
+    formas_tex: &mut HashMap<crate::particulas::Forma, SpriteHandle>,
+    texturas: &mut HashMap<String, SpriteHandle>,
+    assets: &pacote::AssetCache,
+) -> Vec<ItemDesenho> {
+    use crate::particulas::Forma;
+    let mut saida = Vec::with_capacity(desenhos.len());
+    for d in desenhos {
+        let l = d.lado as f32;
+        if d.forma == Forma::Quadrado && d.angulo == 0.0 {
+            saida.push(ItemDesenho::CorAlfa(
+                d.cor,
+                d.alfa,
+                cam.retangulo(RetF {
+                    x: d.x as f32 - l / 2.0,
+                    y: d.y as f32 - l / 2.0,
+                    w: l,
+                    h: l,
+                }),
+            ));
+            continue;
+        }
+        let (handle, w, h) = if d.forma == Forma::Imagem {
+            let Some(caminho) = d.imagem.as_deref() else {
+                continue;
+            };
+            let Some((info, bytes)) = assets.obter(caminho) else {
+                continue;
+            };
+            let handle = match texturas.get(caminho) {
+                Some(h) => *h,
+                None => match render.carregar_sprite(bytes) {
+                    Ok(h) => {
+                        texturas.insert(caminho.to_string(), h);
+                        h
+                    }
+                    Err(_) => continue,
+                },
+            };
+            // `tamanho` é a altura; a largura segue a proporção da imagem.
+            let prop = info.largura as f32 / info.altura.max(1) as f32;
+            (handle, l * prop, l)
+        } else {
+            let handle = match formas_tex.get(&d.forma) {
+                Some(h) => *h,
+                None => match render.carregar_sprite(&crate::formas::png(d.forma)) {
+                    Ok(h) => {
+                        formas_tex.insert(d.forma, h);
+                        h
+                    }
+                    Err(_) => continue,
+                },
+            };
+            (handle, l, l)
+        };
+        saida.push(ItemDesenho::SpriteCor {
+            cor: d.cor,
+            alfa: d.alfa,
+            handle,
+            recorte: None,
+            destino: cam.retangulo(RetF {
+                x: d.x as f32 - w / 2.0,
+                y: d.y as f32 - h / 2.0,
+                w,
+                h,
+            }),
+            rotacao: d.angulo,
+            flip_x: false,
+            flip_y: false,
+        });
+    }
+    saida
+}
+
 /// `trocar_sprite`: o mesmo objeto, com outra imagem (mantém origem, escala, espelho e o tamanho do quadro da folha).
 fn trocar_sprite(
     render: &mut RendererSdl,
@@ -742,6 +821,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Troca de sprite por script: imagens da cena atual e texturas já criadas (uma por arquivo).
     let mut assets_vivos = assets.clone();
     let mut texturas_troca: HashMap<String, SpriteHandle> = HashMap::new();
+    let mut tintas = crate::tintas::Tintas::default();
+    let mut formas_tex: HashMap<crate::particulas::Forma, SpriteHandle> = HashMap::new();
     let mut mapas = crate::tilemap::ler(&cena)?;
     let mut texturas_tiles = crate::tilemap::Texturas::new();
     carregar_tilesets(&mut render, &mapas, &assets, &mut texturas_tiles)?;
@@ -1572,6 +1653,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 reiniciar_mesma = false;
                 fx.limpar();
                 particulas.limpar();
+                tintas.limpar();
                 if let Some((cor, d)) = fade_ao_entrar.take() {
                     fx.iniciar(efeitos::Efeito {
                         tipo: efeitos::Tipo::FadeEntrada { cor },
@@ -1763,6 +1845,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             relogio.quadro(tempo.avancar(real)).passos
         };
         particulas.avancar(f64::from(passos) * DT_FIXO);
+        tintas.avancar(f64::from(passos) * DT_FIXO);
         for _ in 0..passos {
             let (dirs, acao, eixo, apertados) = controles_ui.estado();
             controles_ui.passo_lido();
@@ -1970,6 +2053,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 for e in &saida.efeitos {
                     fx.iniciar(*e);
                 }
+                for (id, p) in &saida.tintas {
+                    tintas.pedir(*id, *p);
+                }
                 for (nome, x, y) in &saida.particulas {
                     if let Some(e) = emissores.get(nome) {
                         particulas.emitir(e, *x, *y);
@@ -2028,6 +2114,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if s.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                for (id, p) in &s.tintas {
+                    tintas.pedir(*id, *p);
                 }
                 for (id, caminho) in &s.sprites {
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");
@@ -2142,23 +2231,26 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 visual.zoom,
             );
             let camadas = fx.camadas();
-            let nuvem: Vec<ItemDesenho> = particulas
-                .desenhos()
-                .into_iter()
-                .map(|d| {
-                    let l = d.lado as f32;
-                    ItemDesenho::CorAlfa(
-                        d.cor,
-                        d.alfa,
-                        cam.retangulo(RetF {
-                            x: d.x as f32 - l / 2.0,
-                            y: d.y as f32 - l / 2.0,
-                            w: l,
-                            h: l,
-                        }),
-                    )
-                })
-                .collect();
+            let vinhetas_de_efeito: Vec<ItemDesenho> = {
+                let mut v = Vec::new();
+                for (cor, forca) in fx.vinhetas() {
+                    crate::filtros::vinheta(
+                        forca,
+                        cor,
+                        (tela_viva.0 as f32, tela_viva.1 as f32),
+                        &mut v,
+                    );
+                }
+                v
+            };
+            let nuvem = itens_particulas(
+                &mut render,
+                &particulas.desenhos(),
+                &cam,
+                &mut formas_tex,
+                &mut texturas_troca,
+                &assets_vivos,
+            );
             let (camadas_atras, camadas_frente) = crate::camadas::desenhar(
                 &camadas_fundo,
                 &cam,
@@ -2261,7 +2353,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 }
                                 _ => 1.0,
                             };
-                            if opaco < 0.999 {
+                            if let Some((cor, a)) = tintas.de(id) {
+                                ItemDesenho::SpriteCor {
+                                    cor,
+                                    alfa: (f32::from(a) * opaco).round() as u8,
+                                    handle: s.handle,
+                                    recorte,
+                                    destino,
+                                    rotacao: s.rotacao,
+                                    flip_x,
+                                    flip_y: s.flip_y,
+                                }
+                            } else if opaco < 0.999 {
                                 ItemDesenho::SpriteAlfa {
                                     alfa: (opaco * 255.0).round() as u8,
                                     handle: s.handle,
@@ -2283,7 +2386,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             }
                         } else {
                             let (rx, ry, w, h) = pacote::retangulo(x, y, v);
-                            ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
+                            let r = cam.retangulo(RetF { x: rx, y: ry, w, h });
+                            match tintas.de(id) {
+                                Some((c, a)) => {
+                                    let m =
+                                        |p: u8, q: u8| (u16::from(p) * u16::from(q) / 255) as u8;
+                                    ItemDesenho::CorAlfa(
+                                        Cor(m(v.cor.0, c.0), m(v.cor.1, c.1), m(v.cor.2, c.2)),
+                                        a,
+                                        r,
+                                    )
+                                }
+                                None => ItemDesenho::Cor(v.cor, r),
+                            }
                         };
                         Some((y, item))
                     })
@@ -2301,7 +2416,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 .chain(nuvem)
                 .chain(hitboxes)
                 .chain(camadas_frente)
-                .chain(filtros.desenhar(&cena.estado, (tela_viva.0 as f32, tela_viva.1 as f32)));
+                .chain(filtros.desenhar(&cena.estado, (tela_viva.0 as f32, tela_viva.1 as f32)))
+                .chain(vinhetas_de_efeito);
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if menu_aberto(&menu) {
                 // Menu aberto: só o menu aparece por cima do jogo parado (sem HUD nem controles).

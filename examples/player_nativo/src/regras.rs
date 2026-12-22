@@ -89,6 +89,11 @@ pub enum Acao {
     Dialogo(String),
     /// Câmera lenta / aceleração (ver `tempo`).
     Tempo(crate::tempo::Pedido),
+    /// Tinge ou faz piscar o desenho de um objeto (ver `tintas`).
+    Tintar {
+        alvo: AlvoChamada,
+        pedido: crate::tintas::Pedido,
+    },
     /// Toca uma animação por cima do `auto` (ver `animacao_auto`).
     Animar {
         alvo: AlvoChamada,
@@ -185,6 +190,8 @@ pub struct Saida {
     pub transicao: Option<(Cor, f64)>,
     /// Efeitos de tela e câmera pedidos neste lote.
     pub efeitos: Vec<crate::efeitos::Efeito>,
+    /// Efeitos no desenho dos objetos (`tingir`, `piscar`): (objeto, pedido).
+    pub tintas: Vec<(u64, crate::tintas::Pedido)>,
     /// Disparos de partículas: (emissor, x, y) no mundo.
     pub particulas: Vec<(String, f64, f64)>,
     /// Alguma regra pediu `salvar`.
@@ -645,6 +652,34 @@ fn acao(
                 nome: nome.to_string(),
             })
         }
+        "tingir" | "piscar" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: {chave} precisa ser um objeto"))?;
+            if let Some(k) = m.keys().find(|k| {
+                !["alvo", "cor", "duracao", "intervalo"].contains(&k.as_str())
+                    || (chave == "piscar" && k.as_str() == "cor")
+                    || (chave == "tingir" && k.as_str() == "intervalo")
+            }) {
+                return Err(format!("{onde}: {chave} não tem a chave \"{k}\""));
+            }
+            let alvo = match m.get("alvo").and_then(Value::as_str) {
+                Some("a") => AlvoChamada::A,
+                Some("b") => AlvoChamada::B,
+                Some(n) if !n.is_empty() => AlvoChamada::Nome(n.to_string()),
+                _ => {
+                    return Err(format!(
+                        "{onde}: {chave} precisa de `alvo` (\"a\", \"b\" ou o nome de um objeto)"
+                    ))
+                }
+            };
+            let pedido = if chave == "tingir" {
+                crate::tintas::ler_tingir(m, onde)?
+            } else {
+                crate::tintas::ler_piscar(m, onde)?
+            };
+            Ok(Acao::Tintar { alvo, pedido })
+        }
         "pintar" => {
             let m = corpo
                 .as_object()
@@ -822,6 +857,9 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                     Acao::Animar {
                         alvo: AlvoChamada::A | AlvoChamada::B,
                         ..
+                    } | Acao::Tintar {
+                        alvo: AlvoChamada::A | AlvoChamada::B,
+                        ..
                     }
                 ) || matches!(a, Acao::Destruir(_))
                     || matches!(
@@ -960,6 +998,16 @@ fn executar(
                 };
                 if let Some((x, y)) = ponto {
                     saida.particulas.push((emissor.clone(), x, y));
+                }
+            }
+            Acao::Tintar { alvo, pedido } => {
+                let ids = match alvo {
+                    AlvoChamada::A => vec![par.0],
+                    AlvoChamada::B => vec![par.1],
+                    AlvoChamada::Nome(n) => cena.find_all(n),
+                };
+                for id in ids {
+                    saida.tintas.push((id, *pedido));
                 }
             }
             Acao::Animar { alvo, nome } => {

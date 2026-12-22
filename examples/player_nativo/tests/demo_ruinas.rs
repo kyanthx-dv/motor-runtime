@@ -18,6 +18,8 @@ struct Jogo {
     catalogo: armas::Catalogo,
     armas: armas::Armas,
     sons: Vec<String>,
+    tintas: Vec<(u64, player_nativo::tintas::Pedido)>,
+    efeitos: Vec<player_nativo::efeitos::Efeito>,
 }
 
 impl Jogo {
@@ -32,6 +34,8 @@ impl Jogo {
             catalogo: armas::ler(&pk.cena.estado).expect("armas"),
             armas: armas::Armas::novo(),
             sons: Vec::new(),
+            tintas: Vec::new(),
+            efeitos: Vec::new(),
             cena: pk.cena,
             regras,
             scripts,
@@ -71,6 +75,8 @@ impl Jogo {
         let et = regras::Etiquetas::de_cena(&self.cena);
         let s = regras::aplicar(&self.regras, &mut self.cena, &et, &evs).expect("regras");
         self.erros.extend(s.erros);
+        self.tintas.extend(s.tintas.iter().copied());
+        self.efeitos.extend(s.efeitos.iter().copied());
         self.fila.extend(s.chamadas.iter().cloned());
         self.sons.extend(s.emitidos);
         if !s.destruidos.is_empty() || a.destruiu {
@@ -503,4 +509,28 @@ fn espingarda_atira_em_leque_e_balas_somem_no_alcance() {
         "as balas somem ao passar do alcance ou bater em algo"
     );
     assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn dano_do_lobo_tinge_pisca_e_pede_vinheta() {
+    let mut j = Jogo::novo();
+    let jog = j.id("jogador");
+    j.ir_ate("lobo1");
+    assert!(
+        j.efeitos
+            .iter()
+            .any(|e| matches!(e.tipo, player_nativo::efeitos::Tipo::Vinheta { .. })),
+        "vinheta vermelha"
+    );
+    let ao_jogador = |f: fn(&player_nativo::tintas::Pedido) -> bool| {
+        j.tintas.iter().any(|(id, p)| *id == jog && f(p))
+    };
+    assert!(ao_jogador(|p| matches!(
+        p,
+        player_nativo::tintas::Pedido::Tingir { .. }
+    )));
+    assert!(ao_jogador(|p| matches!(
+        p,
+        player_nativo::tintas::Pedido::Piscar { .. }
+    )));
 }

@@ -20,6 +20,7 @@ pub mod falar;
 pub mod filtros;
 pub mod fonte;
 pub mod forma;
+pub mod formas;
 pub mod hitbox;
 pub mod hud_jogo;
 pub mod ia;
@@ -42,6 +43,7 @@ pub mod tela;
 pub mod tempo;
 pub mod texto_ttf;
 pub mod tilemap;
+pub mod tintas;
 pub mod ui;
 
 #[cfg(feature = "sdl")]

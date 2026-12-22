@@ -158,7 +158,7 @@ impl Valor {
     }
 }
 
-fn vinheta(forca: f32, cor: Cor, tela: (f32, f32), saida: &mut Vec<ItemDesenho>) {
+pub fn vinheta(forca: f32, cor: Cor, tela: (f32, f32), saida: &mut Vec<ItemDesenho>) {
     if forca <= 0.0 {
         return;
     }
