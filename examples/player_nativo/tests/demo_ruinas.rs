@@ -1,0 +1,173 @@
+//! "Ruínas do Eco" (jogo vitrine): carrega, roda sem erro e dá para vencer e perder pelas regras e scripts.
+use player_nativo::{ia, pacote, quests::Quests, regras, scripts::Scripts};
+use runtime_core::Cena;
+use serde_json::json;
+use std::path::Path;
+
+const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/jogos/ruinas-do-eco");
+
+struct Jogo {
+    cena: Cena,
+    regras: Vec<regras::Regra>,
+    scripts: Scripts,
+    quests: Quests,
+    extras: Vec<(String, serde_json::Value)>,
+    erros: Vec<String>,
+}
+
+impl Jogo {
+    fn novo() -> Jogo {
+        let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+        let regras = regras::ler(&pk.cena.estado).expect("regras");
+        let scripts = Scripts::novo(&pk.scripts, &pk.cena).expect("scripts");
+        let quests = Quests::ler(&pk.cena.estado).unwrap().unwrap();
+        Jogo {
+            cena: pk.cena,
+            regras,
+            scripts,
+            quests,
+            extras: Vec::new(),
+            erros: Vec::new(),
+        }
+    }
+
+    /// Um passo na ordem do player: IA, física, regras, scripts, quests.
+    fn passo(&mut self) {
+        ia::antes(&mut self.cena, pacote::DT_PASSO);
+        self.cena
+            .avancar(pacote::DT_PASSO, pacote::TELA)
+            .expect("passo");
+        let mut evs = self.cena.eventos_pendentes();
+        evs.append(&mut self.extras);
+        let et = regras::Etiquetas::de_cena(&self.cena);
+        let s = regras::aplicar(&self.regras, &mut self.cena, &et, &evs).expect("regras");
+        self.erros.extend(s.erros);
+        if !s.destruidos.is_empty() {
+            self.cena.flush();
+        }
+        let ss = self
+            .scripts
+            .passo(&mut self.cena, pacote::DT_PASSO, &evs, false);
+        self.erros.extend(ss.erros);
+        for n in self.quests.passo(&mut self.cena) {
+            self.extras
+                .push(("componente".into(), json!({"nome": n, "entidade": 0})));
+        }
+    }
+
+    fn var(&mut self, nome: &str) -> f64 {
+        self.cena.var_ler(nome).unwrap().as_f64().unwrap()
+    }
+
+    fn id(&self, nome: &str) -> u64 {
+        self.cena
+            .find(nome)
+            .unwrap_or_else(|| panic!("sem {nome}"))
+            .id
+    }
+
+    /// Põe o jogador em cima de um objeto (para ele "tocar") e roda alguns passos.
+    fn ir_ate(&mut self, nome: &str) {
+        let alvo = self.id(nome);
+        let (x, y) = (
+            self.cena.numero(alvo, "Transform", "x").unwrap(),
+            self.cena.numero(alvo, "Transform", "y").unwrap(),
+        );
+        let j = self.id("jogador");
+        self.cena.definir_numero(j, "Transform", "x", x);
+        self.cena.definir_numero(j, "Transform", "y", y);
+        for _ in 0..3 {
+            self.passo();
+        }
+    }
+
+    fn dialogo(&mut self, nome: &str) {
+        self.extras
+            .push(("componente".into(), json!({"nome": nome, "entidade": 0})));
+        self.passo();
+    }
+}
+
+#[test]
+fn carrega_e_roda_sem_erro_com_inimigos_e_scripts() {
+    let mut j = Jogo::novo();
+    for _ in 0..600 {
+        j.passo();
+    }
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+    assert_eq!(j.var("fim"), 0.0);
+}
+
+#[test]
+fn vitoria_registra_a_pontuacao_no_placar_e_no_melhor() {
+    let mut j = Jogo::novo();
+    j.dialogo("dialogo.aceitou");
+    assert_eq!(j.var("quest_cristais"), 1.0);
+    j.ir_ate("zona_ruina");
+    assert_eq!(j.var("ruina"), 1.0);
+    for i in 1..=5 {
+        j.ir_ate(&format!("cristal{i}"));
+    }
+    assert_eq!(j.var("item_cristal"), 5.0);
+    for _ in 0..3 {
+        j.passo();
+    }
+    assert_eq!(j.var("quest_cristais"), 2.0);
+    assert_eq!(j.var("altar_ativo"), 1.0);
+    j.ir_ate("altar");
+    assert_eq!(j.var("fim"), 1.0);
+    for _ in 0..4 {
+        j.passo();
+    }
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+    let placar = &j.cena.estado["dados"]["placar"];
+    assert_eq!(placar.as_array().map(Vec::len), Some(1), "{placar}");
+    let pontos = j.var("pontuacao");
+    assert!(pontos >= 500.0, "5 cristais valem 500: {pontos}");
+    assert_eq!(j.var("melhor"), pontos);
+}
+
+#[test]
+fn altar_antes_dos_cristais_nao_vence() {
+    let mut j = Jogo::novo();
+    j.ir_ate("altar");
+    assert_eq!(j.var("fim"), 0.0);
+}
+
+#[test]
+fn lobo_tira_vida_uma_vez_e_a_imunidade_passa() {
+    let mut j = Jogo::novo();
+    j.ir_ate("lobo1");
+    let depois = j.var("vida");
+    assert_eq!(
+        depois, 4.0,
+        "um golpe só, mesmo com vários passos encostado"
+    );
+    assert_eq!(j.var("imune"), 1.0);
+    j.ir_ate("anciao"); // foge do lobo
+    for _ in 0..90 {
+        j.passo();
+    }
+    assert_eq!(j.var("imune"), 0.0, "1,2 s depois pode apanhar de novo");
+}
+
+#[test]
+fn sem_vida_o_jogo_termina_em_derrota() {
+    let mut j = Jogo::novo();
+    j.cena.var_definir("vida", &json!(0)).unwrap();
+    j.passo();
+    j.passo();
+    assert_eq!(j.var("fim"), 2.0);
+}
+
+#[test]
+fn comprar_pocao_gasta_3_moedas_ou_avisa() {
+    let mut j = Jogo::novo();
+    j.dialogo("dialogo.comprar");
+    assert_eq!(j.var("aviso"), 1.0, "sem moedas");
+    assert_eq!(j.var("item_pocao"), 0.0);
+    j.cena.var_definir("item_moeda", &json!(4)).unwrap();
+    j.dialogo("dialogo.comprar");
+    assert_eq!(j.var("item_moeda"), 1.0);
+    assert_eq!(j.var("item_pocao"), 1.0);
+}
