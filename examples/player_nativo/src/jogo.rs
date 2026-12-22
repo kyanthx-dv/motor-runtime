@@ -1370,9 +1370,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
+            crate::animacao_auto::antes(&mut cena);
             cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let mut evs = cena.eventos_pendentes();
+            evs.extend(crate::animacao_auto::depois(&mut cena));
             for (var, valor) in ponteiro_ui.ajustes.drain(..) {
                 // Sliders: o valor arrastado vai direto para a variável.
                 let _ = cena.var_definir(&var, &serde_json::json!(valor));

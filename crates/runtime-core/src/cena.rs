@@ -417,6 +417,24 @@ impl Cena {
         }
     }
 
+    /// Grava qualquer valor JSON num campo de um componente genérico que já existe (cria o campo se faltar).
+    /// Para estado interno de sistemas do hospedeiro (ex.: `Animacao._forca`). Não serve para `Transform`,
+    /// `Velocity` nem `Pai` (campos tipados ou com índice). Devolve se gravou.
+    pub fn definir_livre(&mut self, id: u64, comp: &str, campo: &str, valor: Value) -> bool {
+        if matches!(comp, "Transform" | "Velocity" | "Pai") {
+            return false;
+        }
+        let Some(Value::Object(m)) = self
+            .entidades
+            .get_mut(&id)
+            .and_then(|e| e.componentes.get_mut(comp))
+        else {
+            return false;
+        };
+        m.insert(campo.to_string(), valor);
+        true
+    }
+
     /// Troca um campo numérico que JÁ existe, sem passar por `create`. Recusa valor não finito e os campos
     /// que têm regra própria (`Transform.escala`) ou alimentam índices (`Pai.id`). Devolve se mudou.
     pub fn definir_numero(&mut self, id: u64, comp: &str, campo: &str, valor: f64) -> bool {

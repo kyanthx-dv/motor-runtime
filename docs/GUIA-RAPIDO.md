@@ -497,6 +497,23 @@ Um mapa é uma entidade com `Transform` (canto superior esquerdo) e `Tiles`. O p
 - **Colisão:** `solido: true` bloqueia. `lados` (como em `Body.lados`: `"cima"`, `["cima","esq"]`...) vale por tile: plataforma que só pisa por cima. Tiles com `lados` diferentes não se juntam no mesmo colisor. Os colisores têm a etiqueta `solido` e o nome `_tile`.
 - **Mudar durante o jogo:** `{"pintar": {"mapa": "chao", "em": "b", "valor": 0}}` (ou `"x"` e `"y"` no mundo). `em` a/b usa a posição da entidade da colisão (bala que quebra tijolo). `valor` é o índice da paleta (0 = vazio); valor fora da paleta ou ponto fora do mapa é ignorado. O mapa é achado pelo `nome` da entidade. Não serve em evento `ui` com `em`.
 
+## Animação por estados
+
+Tudo opcional, em cima do `Animacao` de sempre:
+
+```json
+"Animacao": {"atual": "parado",
+  "auto": {"parado": "parado", "andando": "andar", "subindo": "pulo", "caindo": "queda"},
+  "animacoes": {
+    "parado": {"linha": 0, "quadros": 4, "fps": 6},
+    "andar":  {"linha": 1, "quadros": 6, "fps": 12},
+    "ataque": {"linha": 4, "quadros": 6, "fps": 14, "repetir": false, "eventos": {"3": "golpe"}}}}
+```
+
+- **`auto`:** a cada passo o player escolhe a animação pela `Velocity`: `subindo` (vy < -30), `caindo` (vy > 60), `andando` (|vx| > 10) ou `parado`. O que faltar no `auto` cai em `parado`. Sem `auto`, nada troca sozinho. Combina com `Sprite.espelhar: "auto"` (vira para o lado em que anda).
+- **`{"animar": {"alvo": "a", "nome": "ataque"}}`** (ação de regra; `alvo` = `a`, `b` ou o nome de uma entidade): toca essa animação por cima do `auto`. Com `"repetir": false` o `auto` volta sozinho ao terminar; se ela repete, vale até `{"animar": {"alvo": "a", "nome": "auto"}}`. Chamar de novo recomeça a animação.
+- **`eventos`** (dentro de uma animação): `{"3": "golpe"}` dispara, ao entrar no quadro 3, o evento `{"evento": "componente", "nome": "animacao.golpe", "a": {"etiqueta": "heroi"}}` (`a` = quem animou). Use para criar o golpe, o som do passo, o tiro no quadro certo.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.

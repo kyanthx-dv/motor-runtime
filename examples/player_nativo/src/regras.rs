@@ -69,6 +69,11 @@ pub enum Acao {
     Pausar,
     /// Câmera lenta / aceleração (ver `tempo`).
     Tempo(crate::tempo::Pedido),
+    /// Toca uma animação por cima do `auto` (ver `animacao_auto`).
+    Animar {
+        alvo: AlvoChamada,
+        nome: String,
+    },
     /// Muda um tile de um mapa `Tiles` (ver `tilemap`): célula no ponto `onde`, `valor` = índice da paleta (0 = vazio).
     Pintar {
         mapa: String,
@@ -402,7 +407,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -517,6 +522,35 @@ fn acao(
                 onde: onde_nasce,
             })
         }
+        "animar" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: animar precisa ser um objeto"))?;
+            if let Some(k) = m.keys().find(|k| !["alvo", "nome"].contains(&k.as_str())) {
+                return Err(format!("{onde}: animar não tem a chave \"{k}\""));
+            }
+            let nome = m
+                .get("nome")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    format!("{onde}: animar precisa de `nome` (a animação, ou \"auto\")")
+                })?;
+            let alvo = match m.get("alvo").and_then(Value::as_str) {
+                Some("a") => AlvoChamada::A,
+                Some("b") => AlvoChamada::B,
+                Some(n) if !n.is_empty() => AlvoChamada::Nome(n.to_string()),
+                _ => {
+                    return Err(format!(
+                        "{onde}: animar precisa de `alvo` (\"a\", \"b\" ou o nome de uma entidade)"
+                    ))
+                }
+            };
+            Ok(Acao::Animar {
+                alvo,
+                nome: nome.to_string(),
+            })
+        }
         "pintar" => {
             let m = corpo
                 .as_object()
@@ -612,7 +646,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             let n = q.get("nome").and_then(Value::as_str).ok_or_else(|| {
                 format!("{onde}.quando: evento componente precisa de `nome` (ex.: \"vida.morreu\")")
             })?;
-            if !componentes.tem_gatilho(n) {
+            if !componentes.tem_gatilho(n) && !n.starts_with("animacao.") {
                 return Err(format!(
                     "{onde}.quando: não existe o gatilho \"{n}\" em estado.componentes"
                 ));
@@ -682,6 +716,12 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                 matches!(
                     a,
                     Acao::Chamar {
+                        alvo: AlvoChamada::A | AlvoChamada::B,
+                        ..
+                    }
+                ) || matches!(
+                    a,
+                    Acao::Animar {
                         alvo: AlvoChamada::A | AlvoChamada::B,
                         ..
                     }
@@ -790,6 +830,16 @@ fn executar(
                 };
                 if let Some((x, y)) = ponto {
                     saida.particulas.push((emissor.clone(), x, y));
+                }
+            }
+            Acao::Animar { alvo, nome } => {
+                let ids = match alvo {
+                    AlvoChamada::A => vec![par.0],
+                    AlvoChamada::B => vec![par.1],
+                    AlvoChamada::Nome(n) => cena.find_all(n),
+                };
+                for id in ids {
+                    crate::animacao_auto::forcar(cena, id, nome);
                 }
             }
             Acao::Pintar { mapa, onde, valor } => {
@@ -1422,6 +1472,49 @@ mod testes {
             base(json!({"mapa":"c","em":"a","valor":0})).is_err(),
             "evento ui não tem entidades"
         );
+    }
+
+    #[test]
+    fn acao_animar_forca_a_animacao_pelo_nome_da_entidade() {
+        let estado = json!({
+            "vars": {"n": 0},
+            "interface": [{"id":"b","tipo":"botao","w":40,"h":40}],
+            "regras": [{"quando":{"evento":"ui","nome":"b"},"fazer":[
+                {"animar":{"alvo":"heroi","nome":"ataque"}}]},
+              {"quando":{"evento":"componente","nome":"animacao.golpe"},"fazer":[{"somar":{"variavel":"n","valor":1}}]}]
+        });
+        let r = ler(&estado).unwrap();
+        let mut c = Cena::nova();
+        c.estado = estado;
+        let id = c
+            .create(
+                &json!({"nome":"heroi","Transform":{"x":0,"y":0},"Animacao":{"atual":"parado",
+                "animacoes":{"parado":{"quadros":1},"ataque":{"quadros":2,"repetir":false}}}}),
+            )
+            .unwrap();
+        let ev = ("ui".to_string(), json!({"nome":"b","tipo":"clicou"}));
+        aplicar(&r, &mut c, &Etiquetas::default(), &[ev]).unwrap();
+        let a = c.get(id).unwrap().componente("Animacao").unwrap();
+        assert_eq!(a["atual"], "ataque");
+        assert_eq!(a["_forca"], true);
+    }
+
+    #[test]
+    fn animar_com_chave_ou_alvo_invalido_da_erro() {
+        let base = |p: serde_json::Value| {
+            ler(
+                &json!({"vars":{"n":0},"interface":[{"id":"b","tipo":"botao","w":4,"h":4}],
+                "regras":[{"quando":{"evento":"ui","nome":"b"},"fazer":[{"animar":p}]}]}),
+            )
+        };
+        assert!(base(json!({"alvo":"heroi","nome":"x"})).is_ok());
+        assert!(base(json!({"nome":"x"})).is_err(), "sem alvo");
+        assert!(base(json!({"alvo":"heroi"})).is_err(), "sem nome");
+        assert!(
+            base(json!({"alvo":"a","nome":"x"})).is_err(),
+            "evento ui não tem entidades"
+        );
+        assert!(base(json!({"alvo":"heroi","nome":"x","z":1})).is_err());
     }
 
     #[test]
