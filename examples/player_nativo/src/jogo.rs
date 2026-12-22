@@ -2787,8 +2787,6 @@ fn recente(ultima: Option<Instant>, agora: Instant) -> bool {
     ultima.is_some_and(|t| agora.duration_since(t).as_secs_f64() < 2.0)
 }
 
-/// Botão de toque da interface (`entrada`) com o mesmo nome de uma ação de `estado.acoes` (ex.: ATACAR e a tecla J):
-/// vale qualquer um dos dois. Sem isto a ação (solta) apagava o toque logo depois de ele valer.
 /// Junta a tinta/pisca de `tingir`/`piscar` com a aparência de `interpolar` (cor multiplica, opacidade multiplica).
 fn combinar_aparencia(
     t: Option<(crate::render::Cor, u8)>,
@@ -2803,6 +2801,8 @@ fn combinar_aparencia(
     ))
 }
 
+/// Botão de toque da interface (`entrada`) com o mesmo nome de uma ação de `estado.acoes` (ex.: ATACAR e a tecla J):
+/// vale qualquer um dos dois. Sem isto a ação (solta) apagava o toque logo depois de ele valer.
 fn juntar_toques_ui(vars: &mut HashMap<String, bool>, apertados: Vec<String>, livre: bool) {
     for nome in apertados {
         *vars.entry(nome).or_insert(false) |= livre;

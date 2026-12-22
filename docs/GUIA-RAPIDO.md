@@ -701,7 +701,7 @@ Script: `e.interpolar("Sprite.alfa", 0.0, 0.5)` ou `e.interpolar("Sprite.cor", [
   - Qualquer outro nome (com ou sem `vars.` na frente) é uma variável do jogo.
 - **Opções:** `para` (obrigatório), `de` (padrão: o valor de agora), `duracao` (segundos, 0 ou sem o campo = muda na hora), `curva` (`linear`, `suave` (padrão), `entra`, `sai`, `entra_sai`, `quica`, `elastico`), `repetir` (número de idas de 1 a 1000, ou `"sempre"`), `vai_e_volta` (volta ao valor de partida; `repetir` e `vai_e_volta` precisam de `duracao`), `ao_terminar` (nome: sai o evento `transicao.<nome>` para as regras, com `a` = o objeto).
 - **`alvo`:** `"a"`, `"b"` ou o nome de um objeto; só é obrigatório para `Sprite.*` e `Componente.campo`.
-- Pedir de novo a mesma propriedade do mesmo objeto troca a anterior; se o objeto some, a transição some. O tempo anda com o jogo (câmera lenta e pausa valem). Limite: 512 transições ao mesmo tempo. Erros de caminho aparecem em `--erros`.
+- Pedir de novo a mesma propriedade do mesmo objeto troca a anterior; se o objeto some, a transição some. O tempo anda com o jogo (câmera lenta vale; com o jogo pausado, em diálogo ou em menu as transições congelam). Números vão de -1e9 a 1e9 e `Sprite.escala` fica entre 0 e 100. Transições de variável e de `estado` seguem mesmo se o objeto do script for destruído; as de `Sprite.*` e campos somem com o objeto. Limite: 512 transições ao mesmo tempo. Erros de caminho aparecem em `--erros`.
 
 ## Coletáveis (`Coletavel`)
 

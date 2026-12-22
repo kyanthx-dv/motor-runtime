@@ -1088,6 +1088,8 @@ impl Scripts {
                 Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
                 Cmd::Tinta(p) => saida.tintas.push((id, p)),
                 Cmd::Prop(alvo, p) => match alvo {
+                    // Variável/estado não pertencem ao objeto: a transição segue mesmo se ele morrer.
+                    _ if !p.caminho.precisa_alvo() => saida.props.push((None, *p)),
                     None => saida.props.push((Some(id), *p)),
                     Some(n) if n == "eu" => saida.props.push((Some(id), *p)),
                     Some(n) => {

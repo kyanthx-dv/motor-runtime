@@ -178,6 +178,9 @@ impl Valor {
     }
 }
 
+/// Teto de magnitude dos números (evita infinito/NaN na mistura).
+const LIMITE_NUM: f64 = 1e9;
+
 fn valor_de(v: &Value, cor: bool, onde: &str, campo: &str) -> Result<Valor, String> {
     if cor {
         let a = v
@@ -194,7 +197,7 @@ fn valor_de(v: &Value, cor: bool, onde: &str, campo: &str) -> Result<Valor, Stri
         Ok(Valor::Cor(c))
     } else {
         v.as_f64()
-            .filter(|n| n.is_finite())
+            .filter(|n| n.is_finite() && n.abs() <= LIMITE_NUM)
             .map(Valor::Num)
             .ok_or_else(|| format!("{onde}: `{campo}` é um número"))
     }
@@ -424,7 +427,7 @@ impl Transicoes {
                     (Campo::Cor, Valor::Cor(c)) => a.cor = c,
                     (Campo::Alfa, Valor::Num(n)) => a.alfa = n.clamp(0.0, 1.0),
                     (Campo::Rot, Valor::Num(n)) => a.rot = n,
-                    (Campo::Escala, Valor::Num(n)) => a.escala = n.max(0.0),
+                    (Campo::Escala, Valor::Num(n)) => a.escala = n.clamp(0.0, 100.0),
                     _ => return Err("tipo de valor errado para a propriedade".into()),
                 }
                 if a.neutra() {
@@ -476,22 +479,30 @@ impl Transicoes {
                     )
                 })?,
         };
-        // A mesma propriedade do mesmo objeto: a nova troca a antiga.
-        self.ativas
-            .retain(|a| !(a.id == id && a.ped.caminho == ped.caminho));
+        // A mesma propriedade do mesmo objeto: a nova troca a antiga (só depois de a nova ser válida).
+        let antiga = self
+            .ativas
+            .iter()
+            .position(|a| a.id == id && a.ped.caminho == ped.caminho);
         if ped.duracao <= 0.0 {
             self.escrever(cena, id, &ped.caminho, ped.para)?;
+            if let Some(i) = antiga {
+                self.ativas.remove(i);
+            }
             if let Some(n) = &ped.ao_terminar {
                 self.fim.push((n.clone(), id));
             }
             return Ok(());
         }
-        if self.ativas.len() >= MAX_ATIVAS {
+        if self.ativas.len() - usize::from(antiga.is_some()) >= MAX_ATIVAS {
             return Err(format!(
                 "transições demais ao mesmo tempo (máx. {MAX_ATIVAS})"
             ));
         }
         self.escrever(cena, id, &ped.caminho, de)?;
+        if let Some(i) = antiga {
+            self.ativas.remove(i);
+        }
         self.ativas.push(Ativa {
             id,
             ped,
@@ -509,6 +520,7 @@ impl Transicoes {
         for (n, id) in std::mem::take(&mut self.fim) {
             eventos.push(Self::evento(&n, id));
         }
+        self.visual.retain(|i, _| cena.get(*i).is_some());
         let mut ativas = std::mem::take(&mut self.ativas);
         ativas.retain_mut(|a| {
             if a.id.is_some_and(|i| cena.get(i).is_none()) {
@@ -585,6 +597,54 @@ mod testes {
             restante -= d;
         }
         evs
+    }
+
+    #[test]
+    fn numeros_enormes_sao_recusados_e_pedido_invalido_nao_apaga_o_anterior() {
+        let (mut c, id) = cena();
+        let mut t = Transicoes::default();
+        let v = json!({"prop": "nivel", "para": 1e300, "duracao": 1});
+        assert!(ler(v.as_object().unwrap(), "t").is_err());
+        t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Transform.x", "para": 50, "duracao": 1})),
+        )
+        .unwrap();
+        // `de` inexistente não existe aqui; força erro com objeto sem o campo.
+        let r = t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Transform.x", "de": 0, "para": 9, "duracao": 1})),
+        );
+        assert!(r.is_ok());
+        assert_eq!(t.ativas.len(), 1, "a nova troca a antiga");
+        // Uma troca que falha (campo inexistente) não derruba a outra transição.
+        let r = t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Transform.nao_existe", "para": 9, "duracao": 1})),
+        );
+        assert!(r.is_err());
+        assert_eq!(t.ativas.len(), 1);
+    }
+
+    #[test]
+    fn aparencia_de_objeto_destruido_some_mesmo_sem_transicao_ativa() {
+        let (mut c, id) = cena();
+        let mut t = Transicoes::default();
+        t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Sprite.alfa", "para": 0, "duracao": 0.2})),
+        )
+        .unwrap();
+        rodar(&mut t, &mut c, 0.5);
+        assert!(t.aparencia(id).is_some());
+        c.destroy(id);
+        c.flush();
+        rodar(&mut t, &mut c, 0.1);
+        assert!(t.aparencia(id).is_none());
     }
 
     #[test]
