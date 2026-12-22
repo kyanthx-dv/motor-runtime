@@ -470,6 +470,8 @@ Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `ass
 
 - `fatias` = [esquerda, topo, direita, base] em pixels da imagem (ou um número só). Com elas é **9-slice**: os cantos não esticam, só o meio e as bordas; um botão de 24x24 serve para qualquer tamanho. Sem `fatias`, a imagem estica inteira.
 - `{"tipo":"imagem","arquivo":"ui/icone.png","w":64,"h":64}` é o atalho para uma imagem solta.
+- **Ícone em botão:** `{"tipo":"botao","w":64,"h":64,"icone":"ui/pausa.png"}`. Sozinho, o ícone fica no centro; com `texto`, fica encostado na esquerda e o texto continua no centro. `icone_tamanho` (px) troca o tamanho (padrão: 60% do menor lado do botão). O botão continua clicável.
+- **Imagem que clica** (como um ImageButton): `{"tipo":"imagem","arquivo":"ui/x.png","w":32,"h":32,"clicavel":true,"hover":{"opacidade":0.7}}` (aceita `entrada`, `hover` e `pressionado` como qualquer elemento).
 - Vale em `estilo`, `hover` e `pressionado`; `opacidade` funciona; a sombra continua atrás.
 - A mesma imagem em várias cenas é carregada uma vez.
 

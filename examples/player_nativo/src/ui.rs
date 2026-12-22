@@ -622,7 +622,8 @@ fn expandir_lista(v: &Value, onde: &str) -> Result<Value, String> {
 }
 
 /// `{"tipo":"botao"}` é um atalho: painel clicável com a aparência padrão (cinza transparente, retângulo ou
-/// `forma: "circulo"`), que o dev troca por `estilo`, `hover` e `pressionado`. `texto` (opcional) vira um filho.
+/// `forma: "circulo"`), que o dev troca por `estilo`, `hover` e `pressionado`. `texto` e `icone` (PNG, com
+/// `icone_tamanho` opcional) viram filhos.
 fn expandir_botao(v: &Value, onde: &str) -> Result<Value, String> {
     use serde_json::json;
     let m = v
@@ -645,7 +646,18 @@ fn expandir_botao(v: &Value, onde: &str) -> Result<Value, String> {
     };
     let mut p: serde_json::Map<String, Value> = m
         .iter()
-        .filter(|(k, _)| !["forma", "texto", "fonte", "tamanho", "cor_texto"].contains(&k.as_str()))
+        .filter(|(k, _)| {
+            ![
+                "forma",
+                "texto",
+                "fonte",
+                "tamanho",
+                "cor_texto",
+                "icone",
+                "icone_tamanho",
+            ]
+            .contains(&k.as_str())
+        })
         .map(|(k, x)| (k.clone(), x.clone()))
         .collect();
     p.insert("tipo".into(), "painel".into());
@@ -670,6 +682,32 @@ fn expandir_botao(v: &Value, onde: &str) -> Result<Value, String> {
             if let Some(x) = m.get(k) {
                 f[k] = x.clone();
             }
+        }
+        let filhos = p.entry("filhos").or_insert(json!([]));
+        if let Some(a) = filhos.as_array_mut() {
+            a.insert(0, f);
+        }
+    }
+    if let Some(ic) = m.get("icone") {
+        let arquivo = ic
+            .as_str()
+            .filter(|a| !a.is_empty())
+            .ok_or_else(|| format!("{onde}: `icone` é o caminho de um PNG em assets/"))?;
+        let tam = match m.get("icone_tamanho") {
+            Some(t) => t
+                .as_f64()
+                .filter(|t| t.is_finite() && *t >= 1.0 && *t <= 10000.0)
+                .ok_or_else(|| format!("{onde}: `icone_tamanho` é um número de 1 a 10000"))?,
+            None => match (w, h) {
+                (Some(w), Some(h)) => (w.min(h) * 0.6).max(8.0),
+                _ => 24.0,
+            },
+        };
+        // Sem texto o ícone fica no centro; com texto, encostado na esquerda (o texto segue centralizado).
+        let mut f = json!({"tipo": "imagem", "arquivo": arquivo, "w": tam, "h": tam,
+            "ancora": if m.contains_key("texto") { "esq" } else { "centro" }});
+        if m.contains_key("texto") {
+            f["x"] = json!(10);
         }
         let filhos = p.entry("filhos").or_insert(json!([]));
         if let Some(a) = filhos.as_array_mut() {
@@ -2835,6 +2873,39 @@ mod testes {
         assert_eq!(els[0].filhos.len(), 1);
         let els = ler(&estado(json!([{"id":"b","tipo":"botao","w":50,"h":20}]))).unwrap();
         assert!(els[0].filhos.is_empty());
+    }
+
+    #[test]
+    fn botao_com_icone_vira_filho_imagem_e_a_imagem_e_carregada() {
+        let st = |b: Value| ler(&estado(json!([b])));
+        // Só ícone: um filho centralizado, tamanho 60% do menor lado.
+        let els =
+            st(json!({"id":"b","tipo":"botao","w":100,"h":50,"icone":"ui/pausa.png"})).unwrap();
+        assert_eq!(els[0].filhos.len(), 1);
+        assert_eq!(imagens_usadas(&els), vec!["ui/pausa.png".to_string()]);
+        // Ícone e texto: dois filhos; `icone_tamanho` manda.
+        let els = st(
+            json!({"id":"b","tipo":"botao","w":100,"h":50,"texto":"Loja",
+            "icone":"ui/loja.png","icone_tamanho":20}),
+        )
+        .unwrap();
+        assert_eq!(els[0].filhos.len(), 2);
+        // O botão continua clicável (ícone não rouba o clique).
+        assert!(els[0].clicavel);
+        // Erros claros.
+        let e = st(json!({"id":"b","tipo":"botao","w":10,"h":10,"icone":3})).unwrap_err();
+        assert!(e.contains("icone"), "{e}");
+        let e =
+            st(json!({"id":"b","tipo":"botao","w":10,"h":10,"icone":"a.png","icone_tamanho":0}))
+                .unwrap_err();
+        assert!(e.contains("icone_tamanho"), "{e}");
+        // Imagem solta também clica (como um ImageButton).
+        let els = st(
+            json!({"id":"i","tipo":"imagem","arquivo":"ui/x.png","w":32,"h":32,
+            "clicavel":true,"hover":{"opacidade":0.7}}),
+        )
+        .unwrap();
+        assert!(els[0].clicavel);
     }
 
     #[test]
