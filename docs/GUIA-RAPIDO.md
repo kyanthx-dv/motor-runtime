@@ -532,6 +532,25 @@ Tudo opcional, em cima do `Animacao` de sempre:
 - Só o `cena.json` principal define `acoes` (como `controles`).
 - Detalhe: o jogador do movimento nativo (`estado.tipo`) ganha `Velocity` sozinho se não tiver; sem isso ele não saía do lugar.
 
+## IA de inimigos pronta (componente `IA`)
+
+Sem script: o inimigo persegue, foge ou patrulha sozinho. Exemplo completo: `examples/player_nativo/jogos/exemplo-ia`.
+
+```json
+"IA": {"modo": "patrulhar", "velocidade": 70, "esperar": 0.5,
+       "pontos": [[500, 200], [700, 200]], "ver": 200, "mapa": "chao", "raio": 10}
+```
+
+- `modo`: `"perseguir"`, `"fugir"`, `"patrulhar"` (anda pelos `pontos` em ciclo; obrigatório neste modo) ou `"parado"`.
+- `alvo`: nome ou etiqueta da entidade a seguir (padrão `"jogador"`). `velocidade` em px/s (padrão 80, máximo 2000).
+- `ver`: distância de visão. Em `perseguir`/`fugir`, sem `ver` ele enxerga sempre. Em `patrulhar`, com `ver`, ao ver o alvo ele persegue e, ao perdê-lo (1,3 x `ver`), volta a patrulhar.
+- `parar_a`: distância em que para perto do alvo (padrão 4). `esperar`: segundos parado em cada ponto da patrulha.
+- `eixo`: `"xy"` (padrão, visão de cima) ou `"x"` (plataforma: só anda para os lados; a gravidade cuida do resto).
+- `mapa`: nome de uma entidade com `Tiles`. Com ele o inimigo contorna paredes sólidas (A*, rota refeita a cada 0,4 s); `raio` é o tamanho do corpo. Sem `mapa` anda em linha reta. Não vale com `eixo: "x"`.
+- `Velocity` é acrescentada sozinha se faltar. Campos que começam com `_` são memória interna da IA.
+- Erros de escrita (modo desconhecido, `patrulhar` sem `pontos`, etc.) aparecem na carga do jogo.
+- Combina com `Animacao.auto` e `Sprite.espelhar: "auto"`: anda, anima e vira sem script.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.

@@ -119,9 +119,11 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     })?;
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     garantir_velocity_do_jogador(&mut json);
+    garantir_velocity_da_ia(&mut json);
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
+    crate::ia::validar(&cena).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     let mut visuais = Vec::with_capacity(cena.len());
     let mut sprites = Vec::with_capacity(cena.len());
     for (id, _, _) in cena.posicoes() {
@@ -165,6 +167,20 @@ fn garantir_velocity_do_jogador(json: &mut Value) {
                 .is_some_and(|a| a.iter().any(|t| t.as_str() == Some("jogador")));
         if eh_jogador && !o.contains_key("Script") && !o.contains_key("Velocity") {
             o.insert("Velocity".into(), serde_json::json!({"vx": 0, "vy": 0}));
+        }
+    }
+}
+
+/// Quem tem `IA` anda mudando a `Velocity`; sem esse componente ficaria parado sem aviso, então ganha `{0, 0}`.
+fn garantir_velocity_da_ia(json: &mut Value) {
+    let Some(lista) = json.get_mut("entidades").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for e in lista {
+        if let Some(o) = e.as_object_mut() {
+            if o.contains_key("IA") && !o.contains_key("Velocity") {
+                o.insert("Velocity".into(), serde_json::json!({"vx": 0, "vy": 0}));
+            }
         }
     }
 }
