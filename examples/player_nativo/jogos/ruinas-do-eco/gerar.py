@@ -299,12 +299,12 @@ def dlg(nome):
 
 
 regras = [
-    reg(toca("moeda"), [{"dar_item": {"item": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
-    reg(toca("cristal"), [{"dar_item": {"item": "cristal"}}, {"particulas": {"emissor": "brilho", "em": "b"}},
+    reg(toca("moeda"), [{"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
+    reg(toca("cristal"), [{"dar_item": {"item": "cristal"}}, {"emitir": {"nome": "cristal"}}, {"particulas": {"emissor": "brilho", "em": "b"}},
                           {"efeito": {"tipo": "flash", "cor": [120, 255, 240], "alfa": 0.3, "duracao": 0.25}}, {"destruir": {"alvo": "b"}}]),
-    reg(toca("coelho"), [{"dar_item": {"item": "moeda"}}, {"particulas": {"emissor": "poeira", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
+    reg(toca("coelho"), [{"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "poeira", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
     reg({"evento": "colisao", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "inimigo"}},
-        [{"somar": {"variavel": "vida", "valor": -1}}, {"definir": {"variavel": "imune", "valor": 1}},
+        [{"somar": {"variavel": "vida", "valor": -1}}, {"emitir": {"nome": "dano"}}, {"definir": {"variavel": "imune", "valor": 1}},
          {"efeito": {"tipo": "tremer", "forca": 6, "duracao": 0.25}},
          {"efeito": {"tipo": "flash", "cor": [255, 40, 40], "alfa": 0.35, "duracao": 0.25}}],
         cond("imune", "==", 0) + cond("fim", "==", 0)),
@@ -317,7 +317,7 @@ regras = [
     reg({"evento": "componente", "nome": "dialogo.aceitou"}, [{"quest": {"iniciar": "cristais"}}, {"quest": {"iniciar": "ruinas"}}]),
     reg(toca("mercador"), [{"definir": {"variavel": "mer_cd", "valor": 1}}, dlg("mercador")], cond("botao_falar", "==", True) + cond("mer_cd", "==", 0)),
     reg({"evento": "componente", "nome": "dialogo.comprar"},
-        [{"tirar_item": {"item": "moeda", "quantidade": 3}}, {"dar_item": {"item": "pocao"}},
+        [{"tirar_item": {"item": "moeda", "quantidade": 3}}, {"dar_item": {"item": "pocao"}}, {"emitir": {"nome": "moeda"}},
          {"efeito": {"tipo": "flash", "cor": [255, 214, 64], "alfa": 0.25, "duracao": 0.2}}], cond("item_moeda", ">=", 3)),
     reg({"evento": "componente", "nome": "dialogo.comprar"}, [{"definir": {"variavel": "aviso", "valor": 1}}],
         cond("item_moeda", "<", 3)),
@@ -325,22 +325,22 @@ regras = [
     reg({"evento": "componente", "nome": "quest.cristais.completa"},
         [{"definir": {"variavel": "altar_ativo", "valor": 1}},
          {"efeito": {"tipo": "flash", "cor": [255, 240, 170], "alfa": 0.4, "duracao": 0.4}}]),
-    reg(toca("altar"), [{"definir": {"variavel": "fim", "valor": 1}}, {"particulas": {"emissor": "brilho", "em": "b"}},
+    reg(toca("altar"), [{"definir": {"variavel": "fim", "valor": 1}}, {"emitir": {"nome": "vitoria"}}, {"particulas": {"emissor": "brilho", "em": "b"}},
                         {"efeito": {"tipo": "flash", "cor": [255, 255, 255], "alfa": 0.7, "duracao": 0.6}}],
         cond("altar_ativo", "==", 1) + cond("fim", "==", 0)),
 ]
 
 falas = {
     "anciao": [
-        {"quem": "Ancião", "texto": "Viajante... as Ruínas do Eco acordaram. Lobos rondam o vale."},
-        {"quem": "Ancião", "texto": "Cinco cristais do eco estão espalhados pelo mapa. Traga todos e leve ao altar."},
-        {"quem": "Ancião", "texto": "Você me ajuda?", "escolhas": [
+        {"quem": "Ancião", "retrato": "retratos/anciao.png", "som": "chamado", "texto": "Viajante... as Ruínas do Eco acordaram. Lobos rondam o vale."},
+        {"quem": "Ancião", "retrato": "retratos/anciao.png", "texto": "Cinco cristais do eco estão espalhados pelo mapa. Traga todos e leve ao altar."},
+        {"quem": "Ancião", "retrato": "retratos/anciao.png", "texto": "Você me ajuda?", "escolhas": [
             {"texto": "Claro, eu ajudo", "ir": "sim", "emitir": "aceitou"}, {"texto": "Agora não", "ir": "fim"}]},
-        {"id": "sim", "quem": "Ancião", "texto": "Obrigado! Fuja dos lobos e cuidado com os guardas laranja.", "ir": "fim"}],
-    "anciao_dica": [{"quem": "Ancião", "texto": "Procure os cristais brilhantes. O altar fica no centro das ruínas."}],
-    "anciao_ok": [{"quem": "Ancião", "texto": "Você tem todos os cristais! Corra para o altar, no meio das ruínas."}],
+        {"id": "sim", "quem": "Ancião", "retrato": "retratos/anciao.png", "texto": "Obrigado! Fuja dos lobos e cuidado com os guardas laranja.", "ir": "fim"}],
+    "anciao_dica": [{"quem": "Ancião", "retrato": "retratos/anciao.png", "texto": "Procure os cristais brilhantes. O altar fica no centro das ruínas."}],
+    "anciao_ok": [{"quem": "Ancião", "retrato": "retratos/anciao.png", "texto": "Você tem todos os cristais! Corra para o altar, no meio das ruínas."}],
     "mercador": [
-        {"quem": "Mercador", "texto": "Poção de cura por 3 moedas. Use com a tecla Q.", "escolhas": [
+        {"quem": "Mercador", "retrato": "retratos/mercador.png", "som": "chamado", "texto": "Poção de cura por 3 moedas. Use com a tecla Q.", "escolhas": [
             {"texto": "Comprar poção (3 moedas)", "ir": "fim", "emitir": "comprar"}, {"texto": "Sair", "ir": "fim"}]}],
 }
 
@@ -356,8 +356,9 @@ principal = {
         "quests": {
             "cristais": {"nome": "Cristais do Eco", "objetivos": [{"texto": "Cristais", "item": "cristal", "alvo": 5}]},
             "ruinas": {"nome": "Achar as ruinas", "objetivos": [{"texto": "Ruinas", "variavel": "ruina", "alvo": 1}]}},
-        "dialogos": {"fonte": tr, "congela": False, "falas": falas},
+        "dialogos": {"fonte": tr, "congela": False, "som_letra": "voz", "falas": falas},
         "dados": {"placar": []}, "persistir_dados": ["placar"],
+        "sons": {n: f"sons/{n}.wav" for n in ("voz", "moeda", "cristal", "dano", "chamado", "vitoria")},
         "particulas": particulas, "interface": interface, "regras": regras},
     "entidades": ents,
 }
