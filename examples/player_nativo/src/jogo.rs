@@ -1729,6 +1729,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             if !regras_jogo.is_empty() {
                 let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
+                for erro in &saida.erros {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "regras", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
+                }
                 fila_comp.extend(saida.chamadas.iter().cloned());
                 if let Some(d) = &mut audio {
                     for n in &saida.emitidos {

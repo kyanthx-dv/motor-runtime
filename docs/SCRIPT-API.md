@@ -62,6 +62,13 @@ Sempre disponível, também dentro de funções. Se o script declarar `let math 
 
 Exemplo (altura de terreno): `let h = 300 + math.noise(col * 0.07) * 120;`
 
+## `dados` (listas e tabelas)
+
+Leitura: `dados.placar[0]`, `dados.loja.pocao`, `dados.placar.len()` (`data` é o mesmo). Escrita (vale quando a função termina):
+`e.dados_empurrar("placar", 10)`, `e.dados_remover("placar", 0)`, `e.dados_limpar("placar")`,
+`e.dados_definir("placar", 1, 5)` (lista) ou `e.dados_definir("loja", "ouro", 9)` (tabela),
+`e.dados_apagar("loja", "ouro")`, `e.dados_somar("loja", "pocao", 1)`. Detalhes e limites no GUIA-RAPIDO.
+
 ## Funções do Rhai que já existem
 
 Também valem sem `math.`: `sin`, `cos`, `sqrt`, `abs`, `floor`, `to_int`, `to_float`, textos, listas (`[1, 2]`) e mapas

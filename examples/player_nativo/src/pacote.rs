@@ -127,6 +127,8 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
     crate::ia::validar(&cena).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::dados::ler(&cena.estado).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::dados::sincronizar_tamanhos(&mut cena);
     let mut visuais = Vec::with_capacity(cena.len());
     let mut sprites = Vec::with_capacity(cena.len());
     for (id, _, _) in cena.posicoes() {
