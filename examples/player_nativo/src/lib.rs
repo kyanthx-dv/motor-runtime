@@ -8,6 +8,7 @@ pub mod armas;
 pub mod audio;
 pub mod camadas;
 pub mod camera_vista;
+pub mod coletaveis;
 pub mod componentes;
 pub mod cursor;
 pub mod dados;

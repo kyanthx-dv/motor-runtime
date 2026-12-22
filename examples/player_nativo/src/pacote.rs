@@ -142,6 +142,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         }
         crate::falar::validar(&cena, &nomes).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     }
+    crate::coletaveis::validar(&cena).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::padroes::ler(&cena.estado).map_err(|e| e.to_string())?;
     let catalogo_armas =
         crate::armas::ler(&cena.estado).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;

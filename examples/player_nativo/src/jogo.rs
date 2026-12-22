@@ -912,7 +912,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut eventos_dialogo: Vec<String> = Vec::new();
     // Como os diálogos são chamados (`Falar`): tecla, toque e ponto clicado no mundo deste quadro.
     let mut falar = crate::falar::Falar::novo();
+    let mut coletaveis = crate::coletaveis::Coletaveis::novo();
     let mut falar_tecla = false;
+    let mut coletar_tecla = false;
     let mut falar_toque: Option<(f32, f32)> = None;
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
@@ -1187,6 +1189,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         && matches!(keycode, Some(Keycode::E | Keycode::Space | Keycode::Return))
                     {
                         falar_tecla = true;
+                        coletar_tecla = true;
                     }
                     if let Some(k) = keycode {
                         teclas_ap.insert(*k);
@@ -1700,6 +1703,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 quests = crate::quests::Quests::ler(&cena.estado)?;
                 eventos_dialogo.clear();
                 falar = crate::falar::Falar::novo();
+                coletaveis = crate::coletaveis::Coletaveis::novo();
                 defs_comp = crate::componentes::ler(&cena.estado)?;
                 fila_comp.clear();
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
@@ -1914,6 +1918,47 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     "ui".to_string(),
                     serde_json::json!({"nome": id, "tipo": tipo}),
                 ));
+            }
+            if crate::coletaveis::Coletaveis::existe(&cena) {
+                let c = coletaveis.passo(
+                    &mut cena,
+                    &etiquetas,
+                    crate::coletaveis::Entrada {
+                        tecla: coletar_tecla,
+                    },
+                    DT_CHAMADA,
+                );
+                coletar_tecla = false;
+                for erro in &c.erros {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "coletavel", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
+                }
+                fila_comp.extend(c.chamadas.iter().cloned());
+                evs.extend(c.eventos);
+                if let Some(d) = &mut audio {
+                    for n in &c.emitidos {
+                        if let Some(som) = sons.get(n) {
+                            d.lock().0.tocar(som.clone());
+                        }
+                    }
+                }
+                for (nome, x, y) in &c.particulas {
+                    if let Some(e) = emissores.get(nome) {
+                        particulas.emitir(e, *x, *y);
+                    }
+                }
+                if c.destruiu {
+                    let m = regras::mascara_vivos(&ids_visuais, |id| cena.get(id).is_some());
+                    regras::filtrar(&mut visuais, &m);
+                    regras::filtrar(&mut sprites_prontos, &m);
+                    regras::filtrar(&mut ids_visuais, &m);
+                    anterior.limpar();
+                }
+            } else {
+                coletar_tecla = false;
             }
             if !cat_armas.vazio() {
                 let a = armas.passo(&mut cena, &cat_armas, DT_CHAMADA, &evs, false);
