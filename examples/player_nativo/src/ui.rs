@@ -458,7 +458,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
         e.raio = Some(num(r, onde, "raio", 0.0, f64::from(forma::RAIO_MAX))?);
     }
     if let Some(a) = m.get("alfa") {
-        e.alfa = Some(num(a, onde, "alfa", 0.0, 1.0)? as f32);
+        e.alfa = Some(num(a, onde, "alfa", 0.0, 1.0)?);
     }
     if let Some(b) = m.get("borda") {
         let bm = b
