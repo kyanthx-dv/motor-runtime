@@ -530,7 +530,7 @@
     "filhos": [
      {
       "tipo": "texto",
-      "texto": "VIDAS",
+      "texto": "VIDAS {vidas}",
       "fonte": "fontes/LiberationSans-Bold.ttf",
       "tamanho": 14,
       "cor": [
