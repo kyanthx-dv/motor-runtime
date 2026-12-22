@@ -119,6 +119,8 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     })?;
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::inventario::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::quests::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     garantir_velocity_do_jogador(&mut json);
     garantir_velocity_da_ia(&mut json);
     let mut cena = Cena::nova();
