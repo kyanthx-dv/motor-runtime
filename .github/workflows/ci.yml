@@ -401,17 +401,11 @@ jobs:
           SDL="$PWD/SDL2-${SDL_VERSAO}"
           "$NDK/ndk-build" NDK_PROJECT_PATH=null APP_BUILD_SCRIPT="$SDL/Android.mk" APP_PLATFORM=android-24 \
             APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout" NDK_LIBS_OUT="$PWD/ndklibs"
-          # libhidapi.so é outra biblioteca (o SDLActivity carrega e o Java do SDL chama): sem ela o app nem abre.
-          HID=$(find "$SDL/src/hidapi" -name Android.mk | head -1)
-          echo "hidapi Android.mk: $HID"
-          test -n "$HID"
-          "$NDK/ndk-build" NDK_PROJECT_PATH=null APP_BUILD_SCRIPT="$HID" APP_PLATFORM=android-24 \
-            APP_CFLAGS="-I$SDL/include" APP_CPPFLAGS="-I$SDL/include" \
-            APP_LDFLAGS="-L$PWD/ndklibs/${{ matrix.abi }} -lSDL2" APP_ABI=${{ matrix.abi }} NDK_OUT="$PWD/ndkout-hid" NDK_LIBS_OUT="$PWD/ndklibs-hid"
-          # (o ndk-build apaga libs que não são do seu próprio build, por isso a saída da hidapi vai para outra pasta)
-          cp ndklibs-hid/${{ matrix.abi }}/libhidapi.so ndklibs/${{ matrix.abi }}/
+          # O libSDL2.so do SDL 2.30 já traz o hidapi dentro (src/hidapi/android/hid.cpp e o JNI do HIDDeviceManager).
+          # Uma libhidapi.so separada duplicava esses símbolos e derrubava o app no Android 15 (SDL_hid_init -> g_JVM nulo).
+          "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm" -D --defined-only ndklibs/${{ matrix.abi }}/libSDL2.so > sdl-simbolos.txt
+          grep -q "Java_org_libsdl_app_HIDDeviceManager_HIDDeviceRegisterCallback" sdl-simbolos.txt
           ls -l ndklibs/${{ matrix.abi }}
-          test -f ndklibs/${{ matrix.abi }}/libhidapi.so
           test -f ndklibs/${{ matrix.abi }}/libSDL2.so
           echo "NDK=$NDK" >> "$GITHUB_ENV"
           echo "SDL=$SDL" >> "$GITHUB_ENV"
@@ -467,9 +461,11 @@ jobs:
           unzip -l "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
           cd "$GITHUB_WORKSPACE"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
-          # Confere que as três bibliotecas que o SDLActivity carrega estão dentro do APK.
+          # Confere que as bibliotecas que o SDLActivity carrega estão dentro do APK (e que NÃO há libhidapi.so solta).
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -q "assets/jogo/cena.json"
-          for l in libhidapi.so libSDL2.so libplayer_nativo.so; do unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -q "/$l"; done
+          for l in libSDL2.so libplayer_nativo.so; do unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -q "/$l"; done
+          unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" > "$GITHUB_WORKSPACE/apk-lista.txt"
+          ! grep -q "libhidapi.so" "$GITHUB_WORKSPACE/apk-lista.txt"
       - uses: actions/upload-artifact@v4
         with:
           name: player-nativo-android-${{ matrix.abi }}

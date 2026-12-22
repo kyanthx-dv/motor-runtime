@@ -29,7 +29,7 @@ android {
 
     sourceSets {
         main {
-            // libSDL2.so, libhidapi.so e libplayer_nativo.so são copiados aqui pelo CI.
+            // libSDL2.so e libplayer_nativo.so são copiados aqui pelo CI.
             jniLibs.srcDirs = ['src/main/jniLibs']
         }
     }
