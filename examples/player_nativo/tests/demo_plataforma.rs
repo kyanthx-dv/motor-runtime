@@ -227,7 +227,7 @@ fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
         .expect("o jogo tem menus");
     menus.conferir(&fontes).expect("textos cabem nos botões");
     assert!(menus.inicio.is_some() && menus.pausa.is_some() && menus.botao_pausa.is_some());
-    // No celular a tela de configurações some inteira (só tinha tela cheia e resolução).
+    // No celular a tela de configurações fica só com o volume (tela cheia e resolução somem).
     let celular = menus.clone().para_plataforma(true);
     assert!(celular.inicio.is_some() && celular.pausa.is_some());
     let botoes = |m: &menu::Menus, tela: &str| {
@@ -238,8 +238,10 @@ fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
             .unwrap()
     };
     assert_eq!(botoes(&menus, "principal"), 5);
-    assert_eq!(botoes(&celular, "principal"), 4);
-    assert_eq!(botoes(&celular, "pausa"), 3);
+    assert_eq!(botoes(&celular, "principal"), 5);
+    assert_eq!(botoes(&celular, "pausa"), 4);
+    assert_eq!(botoes(&menus, "config"), 4);
+    assert_eq!(botoes(&celular, "config"), 2, "volume e voltar");
     // Com a fonte TTF de verdade, o desenho centra o texto de cada botão (x do texto + metade da largura = centro).
     let mut c = menu::Controlador::novo(menus);
     c.abrir_inicio();
@@ -248,6 +250,7 @@ fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
         &menu::Valores {
             tela_cheia: false,
             resolucao: None,
+            volume: 100,
         },
         &fontes,
     );

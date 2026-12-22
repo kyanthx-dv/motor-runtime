@@ -221,8 +221,9 @@ enquanto um menu está aberto. Tudo é opcional e configurável:
   celular, o botão de voltar), com **P**, com o botão redondo de pausa (`botao_pausa`, só no toque; `false` desliga)
   e quando o jogo perde o foco (celular: ao sair do app). Sem `pausa`, Esc continua fechando o jogo.
 - `acao`: `jogar` (ou `continuar`), `reiniciar`, `sair`, `voltar`, `tela_cheia`, `resolucao` (próxima de
-  `estado.tela.resolucoes`) ou `menu:<tela>`. Em `tela_cheia` e `resolucao`, `{valor}` mostra o estado atual.
-  No celular esses dois botões somem (e a tela que ficar só com "Voltar" também).
+  `estado.tela.resolucoes`), `volume` (a cada toque: 100%, 75%, 50%, 25%, 0%, volta a 100%; vale para música e sons) ou
+  `menu:<tela>`. Em `tela_cheia`, `resolucao` e `volume`, `{valor}` mostra o estado atual.
+  No celular `tela_cheia` e `resolucao` somem (e a tela que ficar só com "Voltar" também); `volume` fica.
 - Teclado: setas ou W/S escolhem, Enter ou Espaço confirmam, Esc volta. Mouse: passar por cima escolhe, clicar
   confirma. Toque: a ação acontece ao soltar o dedo sobre o mesmo botão.
 - `estilo` (tudo opcional, em pixels lógicos): cores `fundo`, `botao`, `texto`, `destaque`; `opacidade_fundo` e

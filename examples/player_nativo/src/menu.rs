@@ -13,8 +13,9 @@
 //! }
 //! ```
 //! Ações: `jogar` (ou `continuar`), `reiniciar` (recomeça a cena atual), `novo_jogo` (apaga o save e volta à primeira
-//! cena), `carregar` (volta ao progresso salvo; sem save, começa um jogo novo), `sair`, `voltar`, `tela_cheia`, `resolucao`, `menu:<tela>`.
-//! `{valor}` no texto de `tela_cheia` e `resolucao` vira o estado atual. `tela_cheia` e `resolucao` somem no celular.
+//! cena), `carregar` (volta ao progresso salvo; sem save, começa um jogo novo), `sair`, `voltar`, `tela_cheia`, `resolucao`, `volume`, `menu:<tela>`.
+//! `{valor}` no texto de `tela_cheia`, `resolucao` e `volume` vira o estado atual. `volume` troca o volume geral a cada
+//! toque (100%, 75%, 50%, 25%, 0%, de novo 100%). `tela_cheia` e `resolucao` somem no celular; `volume` não.
 use crate::fonte;
 use crate::hud_jogo::TextoPronto;
 use crate::input::{anel, disco};
@@ -42,6 +43,7 @@ pub enum Acao {
     Voltar,
     TelaCheia,
     Resolucao,
+    Volume,
     /// Índice em `Menus::telas`.
     Abrir(usize),
 }
@@ -394,20 +396,21 @@ pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> 
                 "voltar" => Acao::Voltar,
                 "tela_cheia" => Acao::TelaCheia,
                 "resolucao" => Acao::Resolucao,
+                "volume" => Acao::Volume,
                 outra => match outra.strip_prefix("menu:") {
                     Some(alvo) => Acao::Abrir(
                         indice(alvo).ok_or(format!("{cb}: a tela \"{alvo}\" não existe"))?,
                     ),
                     None => {
                         return Err(format!(
-                            "{cb}: acao \"{outra}\" desconhecida (jogar, continuar, reiniciar, sair, voltar, tela_cheia, resolucao, menu:<tela>)"
+                            "{cb}: acao \"{outra}\" desconhecida (jogar, continuar, reiniciar, sair, voltar, tela_cheia, resolucao, volume, menu:<tela>)"
                         ))
                     }
                 },
             };
-            if texto.contains("{valor}") && !so_de_pc(&acao) {
+            if texto.contains("{valor}") && !(so_de_pc(&acao) || acao == Acao::Volume) {
                 return Err(format!(
-                    "{cb}: {{valor}} só vale em botões de tela_cheia e resolucao"
+                    "{cb}: {{valor}} só vale em botões de tela_cheia, resolucao e volume"
                 ));
             }
             botoes.push(Botao { texto, acao });
@@ -596,6 +599,7 @@ impl Menus {
                 let valores: &[&str] = match b.acao {
                     Acao::TelaCheia => &["ligada", "desligada"],
                     Acao::Resolucao => &["7680x4320"],
+                    Acao::Volume => &["100%"],
                     _ => &[""],
                 };
                 for valor in valores {
@@ -658,6 +662,7 @@ pub enum Efeito {
     Sair,
     TelaCheia,
     Resolucao,
+    Volume,
 }
 
 /// Valores que entram no `{valor}` dos botões de configuração.
@@ -665,6 +670,8 @@ pub enum Efeito {
 pub struct Valores {
     pub tela_cheia: bool,
     pub resolucao: Option<(u32, u32)>,
+    /// Volume geral em porcentagem (0 a 100).
+    pub volume: u8,
 }
 
 impl Valores {
@@ -679,6 +686,7 @@ impl Valores {
             Acao::Resolucao => self
                 .resolucao
                 .map_or_else(|| "-".to_string(), |(w, h)| format!("{w}x{h}")),
+            Acao::Volume => format!("{}%", self.volume),
             _ => String::new(),
         }
     }
@@ -909,6 +917,7 @@ impl Controlador {
             Acao::Voltar => self.voltar(),
             Acao::TelaCheia => Efeito::TelaCheia,
             Acao::Resolucao => Efeito::Resolucao,
+            Acao::Volume => Efeito::Volume,
             Acao::Abrir(j) => {
                 self.pilha.push(j);
                 self.sel = 0;
@@ -1396,6 +1405,35 @@ mod testes {
     }
 
     #[test]
+    fn botao_volume_devolve_efeito_mostra_valor_e_fica_no_celular() {
+        let e = json!({"menus": {"inicio": "a", "telas": {
+            "a": {"botoes": [{"texto": "Jogar", "acao": "jogar"},
+                             {"texto": "Volume: {valor}", "acao": "volume"},
+                             {"texto": "Tela: {valor}", "acao": "tela_cheia"}]}}}});
+        let m = ler(&e, 450.0).unwrap().unwrap();
+        let mut c = Controlador::novo(m.clone());
+        c.abrir_inicio();
+        c.tecla(TeclaMenu::Baixo);
+        assert_eq!(c.tecla(TeclaMenu::Confirmar), Efeito::Volume);
+        assert!(c.aberto());
+        let v = Valores {
+            tela_cheia: false,
+            resolucao: None,
+            volume: 75,
+        };
+        assert_eq!(v.texto(&Acao::Volume), "75%");
+        // No celular some só o que é de PC.
+        let cel = m.para_plataforma(true);
+        let botoes = &cel.telas[0].botoes;
+        assert_eq!(botoes.len(), 2);
+        assert!(botoes.iter().any(|b| b.acao == Acao::Volume));
+        // {valor} continua proibido em botão que não tem valor.
+        let ruim = json!({"menus": {"inicio": "a", "telas": {
+            "a": {"botoes": [{"texto": "Jogar {valor}", "acao": "jogar"}]}}}});
+        assert!(ler(&ruim, 450.0).unwrap_err().contains("volume"));
+    }
+
+    #[test]
     fn toque_so_age_ao_soltar_no_mesmo_botao() {
         let mut c = Controlador::novo(menus());
         c.abrir_inicio();
@@ -1463,6 +1501,7 @@ mod testes {
         let v = Valores {
             tela_cheia: true,
             resolucao: Some((1280, 720)),
+            volume: 100,
         };
         let d = c.desenhar((800.0, 450.0), &v, &sem_fontes());
         assert!(d.ttf.is_empty());
@@ -1492,6 +1531,7 @@ mod testes {
             &Valores {
                 tela_cheia: false,
                 resolucao: None,
+                volume: 100,
             },
             &sem_fontes(),
         );
@@ -1598,6 +1638,7 @@ mod testes {
         let v = Valores {
             tela_cheia: false,
             resolucao: None,
+            volume: 100,
         };
         c.desenhar((800.0, 450.0), &v, &sem_fontes())
             .textos
@@ -1784,6 +1825,7 @@ mod testes {
             &Valores {
                 tela_cheia: false,
                 resolucao: None,
+                volume: 100,
             },
             &fontes,
         );
@@ -1809,6 +1851,7 @@ mod testes {
             &Valores {
                 tela_cheia: false,
                 resolucao: None,
+                volume: 100,
             },
             &sem_fontes(),
         );

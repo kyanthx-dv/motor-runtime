@@ -133,6 +133,8 @@ struct Voz {
 pub struct Mixer {
     taxa: f64,
     vozes: Vec<Voz>,
+    /// Volume geral de 0.0 a 1.0 (menu `volume`).
+    volume: f32,
 }
 
 impl Mixer {
@@ -140,7 +142,13 @@ impl Mixer {
         Mixer {
             taxa: taxa_dispositivo.max(1) as f64,
             vozes: Vec::new(),
+            volume: 1.0,
         }
+    }
+
+    /// Volume geral de 0.0 (mudo) a 1.0. Valor fora da faixa é cortado; NaN vale 1.0.
+    pub fn definir_volume(&mut self, v: f32) {
+        self.volume = if v.is_nan() { 1.0 } else { v.clamp(0.0, 1.0) };
     }
 
     /// Começa a tocar do início. Com todas as vozes ocupadas, a mais antiga é cortada.
@@ -181,6 +189,7 @@ impl Mixer {
     /// Preenche `saida` (mono) somando todas as vozes; vozes que acabaram saem.
     pub fn misturar(&mut self, saida: &mut [i16]) {
         saida.fill(0);
+        let vol = self.volume;
         for v in &mut self.vozes {
             let passo = v.som.taxa as f64 / self.taxa;
             let n = v.som.amostras.len();
@@ -192,7 +201,8 @@ impl Mixer {
                 let Some(&a) = v.som.amostras.get(i) else {
                     break;
                 };
-                *o = (*o as i32 + a as i32 / 2).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+                let a = ((a as i32 / 2) as f32 * vol) as i32;
+                *o = (*o as i32 + a).clamp(i16::MIN as i32, i16::MAX as i32) as i16;
                 v.pos += passo;
             }
         }
@@ -275,6 +285,29 @@ mod testes {
         assert_eq!(&buf[..4], &[1000; 4]); // duas vozes de metade do volume
         assert_eq!(&buf[4..], &[0; 4]);
         assert_eq!(m.vozes(), 0);
+    }
+
+    #[test]
+    fn mixer_volume_geral_escala_corta_e_ignora_nan() {
+        let s = Arc::new(Som {
+            taxa: 1000,
+            amostras: vec![1000; 4],
+        });
+        let rodar = |v: f32| {
+            let mut m = Mixer::novo(1000);
+            m.definir_volume(v);
+            m.tocar(s.clone());
+            m.tocar(s.clone());
+            let mut buf = [0i16; 4];
+            m.misturar(&mut buf);
+            buf[0]
+        };
+        assert_eq!(rodar(1.0), 1000);
+        assert_eq!(rodar(0.5), 500);
+        assert_eq!(rodar(0.0), 0);
+        assert_eq!(rodar(7.0), 1000); // acima de 1 é cortado
+        assert_eq!(rodar(-1.0), 0);
+        assert_eq!(rodar(f32::NAN), 1000);
     }
 
     #[test]
