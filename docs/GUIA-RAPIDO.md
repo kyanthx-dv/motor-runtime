@@ -584,6 +584,25 @@ Caixa de fala com texto que aparece letra por letra, nome de quem fala e até 4 
 - A caixa padrão entra sozinha na interface. Para desenhar a sua, use `"interface": "propria"` e as variáveis `dialogo_aberto`, `dialogo_quem`, `dialogo_l1`..`dialogo_l3`, `dialogo_op1`..`dialogo_op4`, `dialogo_sel` (opção marcada) e `dialogo_n` (quantas opções). Para receber clique, dê aos elementos os ids `dialogo_caixa` e `dialogo_op1`..`dialogo_op4`.
 - Erros (id de `ir` que não existe, texto grande, nome de diálogo errado na regra) aparecem na carga do jogo.
 
+### Filtros de tela (`estado.filtros`)
+
+Efeitos leves e padrões da engine (não são shaders): camadas translúcidas desenhadas **por cima do mundo e por baixo da interface**, baratas no celular. Lista de até 8, aplicada na ordem:
+
+```json
+"filtros": [
+  {"tipo": "vinheta", "forca": 0.4},
+  {"tipo": "noite", "forca": "noite"},
+  {"tipo": "tom", "cor": [255, 30, 30], "alfa": "dano_tom"},
+  {"tipo": "linhas", "alfa": 0.1}
+]
+```
+- `vinheta`: cantos escurecidos (`forca` 0 a 1, padrão 0,5; `cor` opcional, padrão preto).
+- `tom`: cor translúcida em tela cheia (`cor` [r,g,b], `alfa` 0 a 1, padrão 0,2): pôr do sol, fogo, veneno, gelo, dor.
+- `noite`: azul escuro + vinheta suave (`forca` 0 a 1, padrão 0,6).
+- `linhas`: linhas de TV antiga (`alfa`, padrão 0,1).
+- `forca` e `alfa` aceitam número ou **nome de variável numérica** (0 a 1), lida a cada quadro. Um script ou regra muda a variável e o filtro acompanha (ciclo dia/noite, flash de dano). Exemplo completo: `jogos/ruinas-do-eco`.
+- Erros na carga (tipo/chave desconhecida, valor fora de 0 a 1, variável que não existe). Não há blur nem bloom: pesados demais para o celular.
+
 ## Inventário e quests prontos (`estado.itens`, `estado.quests`)
 
 Exemplo completo: `examples/player_nativo/jogos/exemplo-missoes` (velho dá a missão, moedas viram item, a quest completa sozinha e dá a chave).

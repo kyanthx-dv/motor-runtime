@@ -237,3 +237,12 @@ fn npcs_falam_pelo_componente_falar_e_o_dialogo_depende_da_missao() {
     };
     assert_eq!(f.passo(&mut j.cena, toque), Some("mercador".into()));
 }
+
+#[test]
+fn o_jogo_vitrine_declara_filtros_que_acompanham_as_variaveis() {
+    let j = Jogo::novo();
+    let f = player_nativo::filtros::ler(&j.cena.estado).expect("filtros válidos");
+    assert!(!f.vazio(), "o jogo usa vinheta, noite e tom de dano");
+    let itens = f.desenhar(&j.cena.estado, (800.0, 450.0));
+    assert!(!itens.is_empty(), "a vinheta sempre aparece");
+}

@@ -6,6 +6,11 @@ fn a_cada_passo(e, dt) {
     if n > 1.0 { ix = ix / n; iy = iy / n; }
     e.vx = ix * 150.0; e.vy = iy * 150.0;
 
+    // ciclo de dia e noite (filtro "noite") e vermelho de dor (filtro "tom"), conduzidos por variáveis
+    let ciclo = math.sin(e.get("tempo").to_float() * 0.03) * 1.3;
+    e.set("noite", math.clamp(ciclo, 0.0, 0.85));
+    if e.get("imune").to_float() == 1.0 { e.set("dano_tom", 0.4 * (1.0 - e.get("imune_t").to_float() / 1.2)); } else { e.set("dano_tom", 0.0); }
+
     // enquanto conversa, o jogador fica parado (o mundo continua)
     if e.get("dialogo_aberto") { e.vx = 0.0; e.vy = 0.0; }
 
