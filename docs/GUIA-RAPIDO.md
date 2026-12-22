@@ -479,6 +479,8 @@ Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `ass
 
 Um componente é um pacote que você define uma vez em `estado.componentes` e usa em vários objetos.
 
+**Já vem pronto:** o componente `vida` (atributos `max`, `atual`, `invencivel`; comandos `dano`, `curar`, `blindar`, `desblindar`; gatilho `morreu`). Não precisa declarar: escreva `"vida": {"atual": 50}` no objeto e use `vida.dano` nas regras ou `e.chamar(...)` nos scripts. O `dano` não machuca quem é da mesma equipe do atacante (ver `basico`). Se você declarar um componente `vida` em `estado.componentes`, o seu substitui o pronto. O exemplo abaixo mostra um `vida` declarado à mão.
+
 ```json
 "estado": {
   "componentes": {

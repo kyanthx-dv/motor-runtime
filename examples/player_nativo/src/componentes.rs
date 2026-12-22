@@ -14,6 +14,9 @@
 //!     },
 //!     "gatilhos": ["morreu"] } } }
 //! ```
+//! - Já vem pronto o componente `vida` (atributos `max`, `atual`, `invencivel`; comandos `dano` (não machuca aliado),
+//!   `curar`, `blindar`, `desblindar`; gatilho `morreu`): não precisa declarar. Declarar `vida` em `estado.componentes`
+//!   troca o pronto pelo do jogo.
 //! - O objeto usa o componente escrevendo o nome na entidade: `"vida": {"atual": 50}` (só o que muda; o resto vem dos
 //!   padrões). Os atributos são número, booleano ou texto, e o tipo nunca muda.
 //! - Chamar um comando: regra `{"chamar": {"alvo": "a|b|{nome}", "comando": "vida.dano", "args": {"valor": 10}}}` ou
@@ -298,6 +301,30 @@ fn lim_de(v: &Value, onde: &str, attrs: &Map<String, Value>) -> Result<Lim, Stri
     }
 }
 
+/// Componentes prontos e opcionais: o objeto só escreve o nome (`"vida": {"atual": 50}`). Um componente do jogo com o
+/// mesmo nome substitui o pronto.
+fn prontos() -> Value {
+    serde_json::json!({
+        // Vida: `dano` respeita `invencivel` e não age entre aliados (mesma equipe do `basico`); `morreu` dispara
+        // quando `atual` chega a 0.
+        "vida": {
+            "atributos": {"max": 100, "atual": 100, "invencivel": false},
+            "limites": {"atual": [0, "max"]},
+            "gatilhos": ["morreu"],
+            "comandos": {
+                "dano": {"parametros": ["valor"], "entre_equipes": true,
+                    "se": [{"atributo": "invencivel", "op": "==", "valor": false}],
+                    "fazer": [{"somar": {"atributo": "atual", "valor": "-$valor"}},
+                              {"se": [{"atributo": "atual", "op": "<=", "valor": 0}], "gatilho": "morreu"}]},
+                "curar": {"parametros": ["valor"],
+                    "fazer": [{"somar": {"atributo": "atual", "valor": "$valor"}}]},
+                "blindar": {"fazer": [{"definir": {"atributo": "invencivel", "valor": true}}]},
+                "desblindar": {"fazer": [{"definir": {"atributo": "invencivel", "valor": false}}]}
+            }
+        }
+    })
+}
+
 /// Lê `estado.componentes`. Ausente = nenhum.
 pub fn ler(estado: &Value) -> Result<Defs, String> {
     // `basico` existe em todo jogo: a equipe do objeto (quem é da mesma equipe não causa dano um ao outro nos
@@ -319,9 +346,16 @@ pub fn ler(estado: &Value) -> Result<Defs, String> {
                 .into(),
         );
     }
+    let do_jogo = tudo.len();
     tudo.extend(embutido.as_object().cloned().unwrap_or_default());
+    // Prontos opcionais: valem sem declarar, e o jogo que declara o mesmo nome em `estado.componentes` ganha deles.
+    if let Some(p) = prontos().as_object() {
+        for (nome, def) in p {
+            tudo.entry(nome.clone()).or_insert_with(|| def.clone());
+        }
+    }
     let m = &tudo;
-    if m.len() > MAX_COMPONENTES + 1 {
+    if do_jogo > MAX_COMPONENTES {
         return Err(format!(
             "estado.componentes: no máximo {MAX_COMPONENTES} componentes"
         ));
@@ -899,6 +933,51 @@ mod testes {
         assert_eq!(r.eventos.len(), 1);
         let s2 = regras::aplicar(&regras, &mut c, &et, &r.eventos).unwrap();
         assert_eq!(s2.destruidos, vec![1]);
+    }
+
+    #[test]
+    fn vida_pronta_funciona_sem_declarar_e_o_jogo_pode_substitui_la() {
+        use crate::regras;
+        let mut j = json!({"formato": 1, "estado": {"regras": [
+            {"quando": {"evento": "gatilho", "a": {"etiqueta": "tiro"}, "b": {"etiqueta": "alvo"}},
+             "fazer": [{"chamar": {"alvo": "b", "comando": "vida.dano", "args": {"valor": 40}}}]},
+            {"quando": {"evento": "componente", "nome": "vida.morreu", "a": {"etiqueta": "alvo"}},
+             "fazer": [{"destruir": {"alvo": "a"}}]}]},
+          "entidades": [
+            {"id": 1, "nome": "alvo", "Etiquetas": ["alvo"], "vida": {"atual": 30}, "basico": {"equipe": "m"}},
+            {"id": 2, "nome": "tiro", "Etiquetas": ["tiro"]},
+            {"id": 3, "nome": "aliado", "Etiquetas": ["alvo"], "vida": {}, "basico": {"equipe": "m"}}]});
+        preparar(&mut j).unwrap();
+        let defs = ler(&j["estado"]).unwrap();
+        let mut c = Cena::nova();
+        runtime_core::serializador::de_json(&mut c, &j).unwrap();
+        let regras = regras::ler(&c.estado).unwrap(); // `vida.dano` e `vida.morreu` existem sem declarar
+        let et = regras::Etiquetas::de_cena(&c);
+        let ev = vec![("gatilho".to_string(), json!({"para": 2, "outro": 1}))];
+        let s = regras::aplicar(&regras, &mut c, &et, &ev).unwrap();
+        let r = executar(&defs, &mut c, s.chamadas);
+        assert_eq!(r.eventos.len(), 1, "40 de dano em 30 de vida: morreu");
+        let vida =
+            |c: &Cena, id: u64| c.get(id).unwrap().componente("vida").unwrap()["atual"].as_f64();
+        assert_eq!(vida(&c, 1), Some(0.0));
+        // Padrões do pronto: o aliado (id 3) tem 100 de vida.
+        assert_eq!(vida(&c, 3), Some(100.0));
+        // Aliado da mesma equipe do atacante não leva dano.
+        let ch = Chamada {
+            alvo: 3,
+            origem: 1,
+            comando: "vida.dano".into(),
+            args: json!({"valor": 10}).as_object().cloned().unwrap(),
+        };
+        executar(&defs, &mut c, vec![ch]);
+        assert_eq!(vida(&c, 3), Some(100.0));
+        // O jogo que declara `vida` troca o pronto (aqui sem o comando `curar`).
+        let mut k = json!({"estado": {"componentes": {"vida": {
+            "atributos": {"atual": 5}, "comandos": {"dano": {"parametros": ["valor"],
+                "fazer": [{"somar": {"atributo": "atual", "valor": "-$valor"}}]}}}}}});
+        k["estado"]["componentes"]["vida"]["gatilhos"] = json!([]);
+        let d2 = ler(&k["estado"]).unwrap();
+        assert!(!d2.tem_gatilho("vida.morreu"));
     }
 
     #[test]
