@@ -67,6 +67,8 @@ pub struct Estilo {
     pub raio: Option<f32>,
     pub borda: Option<(f32, Cor)>,
     pub sombra: Option<Sombra>,
+    /// Opacidade só do preenchimento (0 a 1): a borda, o texto e os filhos seguem inteiros (efeito vidro).
+    pub alfa: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,6 +422,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             "borda",
             "sombra",
             "imagem",
+            "alfa",
         ]
         .contains(&k.as_str())
         {
@@ -453,6 +456,9 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
     };
     if let Some(r) = m.get("raio") {
         e.raio = Some(num(r, onde, "raio", 0.0, f64::from(forma::RAIO_MAX))?);
+    }
+    if let Some(a) = m.get("alfa") {
+        e.alfa = Some(num(a, onde, "alfa", 0.0, 1.0)?);
     }
     if let Some(b) = m.get("borda") {
         let bm = b
@@ -1252,6 +1258,13 @@ fn interseccao(a: RetF, b: RetF) -> Option<RetF> {
     })
 }
 
+/// Tema "vidro", o visual padrão das interfaces prontas (diálogo, mochila, quests):
+/// preto translúcido, cantos arredondados e borda branca fina. O texto e a borda não ficam transparentes.
+pub fn estilo_vidro(raio: u32) -> Value {
+    serde_json::json!({"cor": [0, 0, 0], "alfa": 0.6, "raio": raio,
+           "borda": {"largura": 1, "cor": [255, 255, 255]}})
+}
+
 fn alfa8(a: f32) -> u8 {
     (a.clamp(0.0, 1.0) * 255.0).round() as u8
 }
@@ -1299,6 +1312,7 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
     }
     if let Some(c) = e.cor {
         let (largura_borda, cor_borda) = e.borda.unwrap_or((0.0, c));
+        let fundo = opac * e.alfa.unwrap_or(1.0);
         if largura_borda > 0.0 {
             // Borda e miolo não se sobrepõem: a opacidade vale igual nos dois.
             let bw = largura_borda.round().max(1.0);
@@ -1309,7 +1323,7 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
                 c,
                 gradiente_de(e),
             );
-            pecas_para_cmds(miolo, (r.x + bw, r.y + bw), opac, saida);
+            pecas_para_cmds(miolo, (r.x + bw, r.y + bw), fundo, saida);
             pecas_para_cmds(
                 forma::anel(r.w, r.h, raio, bw, cor_borda),
                 (r.x, r.y),
@@ -1320,7 +1334,7 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
             pecas_para_cmds(
                 forma::preencher(r.w, r.h, raio, c, gradiente_de(e)),
                 (r.x, r.y),
-                opac,
+                fundo,
                 saida,
             );
         }
@@ -1488,6 +1502,7 @@ fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
         imagem: o.imagem.clone().or_else(|| base.imagem.clone()),
         borda: o.borda.or(base.borda),
         sombra: o.sombra.clone().or_else(|| base.sombra.clone()),
+        alfa: o.alfa.or(base.alfa),
     }
 }
 
@@ -2266,6 +2281,25 @@ mod testes {
         let r = rets(&c);
         assert_eq!(r[0].1, 128);
         assert_eq!(r[1].1, 64);
+    }
+
+    #[test]
+    fn alfa_do_estilo_so_afeta_o_preenchimento_e_nao_a_borda() {
+        let c = montar_json(json!([
+            {"tipo":"painel","w":40,"h":20,"estilo":{"cor":[0,0,0],"alfa":0.5,"raio":6,
+              "borda":{"largura":1,"cor":[255,255,255]}}}]));
+        let r = rets(&c);
+        assert!(r.iter().filter(|x| x.0 == Cor(0, 0, 0)).all(|x| x.1 == 128));
+        assert!(r
+            .iter()
+            .filter(|x| x.0 == Cor(255, 255, 255))
+            .all(|x| x.1 == 255));
+        assert!(r.iter().any(|x| x.0 == Cor(255, 255, 255)));
+        let e = ler(&estado(
+            json!([{"tipo":"painel","w":1,"h":1,"estilo":{"cor":[0,0,0],"alfa":2}}]),
+        ))
+        .unwrap_err();
+        assert!(e.contains("alfa"), "{e}");
     }
 
     #[test]

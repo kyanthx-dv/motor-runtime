@@ -206,8 +206,7 @@ fn painel_quadro(defs: &BTreeMap<String, Quest>) -> Value {
             }
             json!({"tipo": "painel", "w": 250, "h": 36 + 20 * q.objetivos.len() as i32,
               "se": [{"variavel": var_estado(id), "op": "==", "valor": 1}],
-              "estilo": {"cor": [18, 20, 40], "raio": 10, "borda": {"largura": 1, "cor": [90, 100, 160]}},
-              "opacidade": 0.92, "filhos": f})
+              "estilo": crate::ui::estilo_vidro(10), "filhos": f})
         })
         .collect();
     json!({"id": "quadro_quests", "tipo": "painel", "ancora": "topo_dir", "x": -10, "y": 10, "w": 250, "h": 420,

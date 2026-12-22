@@ -322,8 +322,8 @@ fn caixa_padrao(fonte: Option<&str>, tamanho: u64) -> Value {
             json!({"id": format!("dialogo_op{n}_{k}"), "tipo": "painel", "ancora": "base", "w": 360, "h": 34,
           "y": -(150 + 40 * (k - n) as i32),
           "se": [{"variavel": "dialogo_n", "op": "==", "valor": k}],
-          "estilo": {"cor": [30, 34, 62], "raio": 8, "borda": {"largura": 2, "cor": [90, 100, 160]}},
-          "hover": {"cor": [52, 58, 104]},
+          "estilo": crate::ui::estilo_vidro(8),
+          "hover": {"cor": [60, 60, 60]},
           "filhos": [
             txt(json!({"tipo": "texto", "texto": format!("{{dialogo_op{n}}}"), "ancora": "centro", "tamanho": tamanho})),
             {"tipo": "painel", "ancora": "esq", "x": 10, "w": 8, "h": 8,
@@ -350,9 +350,7 @@ fn caixa_padrao(fonte: Option<&str>, tamanho: u64) -> Value {
             filhos.push(opcao(n, k));
         }
     }
-    json!({"id": "dialogo_caixa", "tipo": "painel", "ancora": "base", "y": -14, "w": 760, "h": 128, "se": aberto, "opacidade": 0.95,
-      "estilo": {"cor": [18, 20, 40], "cor2": [10, 11, 26], "gradiente": "vertical", "raio": 14,
-                 "borda": {"largura": 2, "cor": [255, 214, 64]}},
+    json!({"id": "dialogo_caixa", "tipo": "painel", "ancora": "base", "y": -14, "w": 760, "h": 128, "se": aberto, "estilo": crate::ui::estilo_vidro(14),
       "clicavel": true, "filhos": filhos})
 }
 
