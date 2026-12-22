@@ -465,6 +465,27 @@ where
     Ok(pacote)
 }
 
+/// Lê `estado.sprites_extra`: lista (até 64) de caminhos de PNG dentro de `assets/`.
+pub fn sprites_extra(estado: &Value) -> Result<Vec<String>, String> {
+    let Some(v) = estado.get("sprites_extra") else {
+        return Ok(Vec::new());
+    };
+    let lista = v
+        .as_array()
+        .filter(|l| l.len() <= 64)
+        .ok_or("estado.sprites_extra precisa ser uma lista de até 64 imagens")?;
+    let mut saida = Vec::new();
+    for item in lista {
+        let caminho = item
+            .as_str()
+            .ok_or("estado.sprites_extra: cada item é o caminho de uma imagem (texto)")?;
+        runtime_core::sprite::validar_caminho(caminho)
+            .map_err(|e| format!("estado.sprites_extra ({caminho}): {e}"))?;
+        saida.push(caminho.to_string());
+    }
+    Ok(saida)
+}
+
 fn carregar_assets<F>(cena: &Cena, mut ler: F) -> Result<AssetCache, String>
 where
     F: FnMut(&str) -> Result<Vec<u8>, String>,
@@ -495,6 +516,16 @@ where
         cache
             .png
             .insert(caminho.to_string(), (info, Arc::new(bytes)));
+    }
+    // `estado.sprites_extra`: imagens que um script pode pôr no lugar do desenho (`trocar_sprite`).
+    for caminho in sprites_extra(&cena.estado)? {
+        if cache.png.contains_key(&caminho) {
+            continue;
+        }
+        let bytes = ler(&caminho).map_err(|e| format!("estado.sprites_extra ({caminho}): {e}"))?;
+        let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+            .map_err(|e| format!("estado.sprites_extra ({caminho}): {e}"))?;
+        cache.png.insert(caminho, (info, Arc::new(bytes)));
     }
     // Tilesets dos mapas (`Tiles.tileset.arquivo`).
     for m in &crate::tilemap::ler(cena)? {
@@ -864,6 +895,44 @@ mod testes {
             };
             assert!(e.contains("Sprite.quadro"), "{ruim}: {e}");
         }
+    }
+
+    #[test]
+    fn sprites_extra_entram_nos_assets_e_erros_sao_claros() {
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&4u32.to_be_bytes());
+        png.extend_from_slice(&6u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png.extend_from_slice(&[0; 4]);
+        let cena = |extra: &str| {
+            format!(
+                r#"{{"formato":1,"estado":{{"sprites_extra":{extra}}},"entidades":[
+                {{"id":1,"nome":"a","Transform":{{"x":1,"y":1}},"Sprite":{{"arquivo":"a.png"}}}}]}}"#
+            )
+        };
+        let p =
+            carregar_texto_com_assets(&cena(r#"["b.png","a.png"]"#), |_| Ok(png.clone())).unwrap();
+        assert!(p.assets.obter("b.png").is_some(), "imagem extra carregada");
+        assert!(p.assets.obter("a.png").is_some());
+        for ruim in [r#""b.png""#, "[1]", r#"["../b.png"]"#] {
+            let r = carregar_texto_com_assets(&cena(ruim), |_| Ok(png.clone()));
+            assert!(r.is_err(), "{ruim} deveria ser recusado");
+        }
+        let Err(e) = carregar_texto_com_assets(&cena(r#"["falta.png"]"#), |rel| {
+            if rel == "falta.png" {
+                Err("não existe".into())
+            } else {
+                Ok(png.clone())
+            }
+        }) else {
+            panic!("imagem que falta precisa dar erro");
+        };
+        assert!(
+            e.contains("sprites_extra") && e.contains("falta.png"),
+            "{e}"
+        );
     }
 
     #[test]

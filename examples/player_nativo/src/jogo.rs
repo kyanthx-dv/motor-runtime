@@ -451,6 +451,44 @@ fn sem_zona_morta(valor: i16) -> f32 {
     }
 }
 
+/// `trocar_sprite`: o mesmo objeto, com outra imagem (mantém origem, escala, espelho e o tamanho do quadro da folha).
+fn trocar_sprite(
+    render: &mut RendererSdl,
+    assets: &pacote::AssetCache,
+    texturas: &mut HashMap<String, SpriteHandle>,
+    atual: Option<SpritePronto>,
+    caminho: &str,
+) -> Result<SpritePronto, String> {
+    let atual = atual.ok_or("script: trocar_sprite: o objeto não tem Sprite")?;
+    let (info, bytes) = assets.obter(caminho).ok_or_else(|| {
+        format!("script: trocar_sprite: \"{caminho}\" não está na cena nem em estado.sprites_extra")
+    })?;
+    let handle = match texturas.get(caminho) {
+        Some(h) => *h,
+        None => {
+            let h = render
+                .carregar_sprite(bytes)
+                .map_err(|e| format!("script: trocar_sprite {caminho}: {e}"))?;
+            texturas.insert(caminho.to_string(), h);
+            h
+        }
+    };
+    let folha = atual
+        .folha
+        .and_then(|f| Folha::nova(info.largura, info.altura, f.quadro_w, f.quadro_h).ok());
+    let (largura, altura) = match folha {
+        Some(f) => (f.quadro_w as f32, f.quadro_h as f32),
+        None => (info.largura as f32, info.altura as f32),
+    };
+    Ok(SpritePronto {
+        handle,
+        largura,
+        altura,
+        folha,
+        ..atual
+    })
+}
+
 fn preparar_sprites(
     render: &mut RendererSdl,
     sprites: &[Option<pacote::SpriteVisual>],
@@ -701,6 +739,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         crate::padroes::hint_escala(&crate::padroes::ler(&cena.estado)?),
     );
     let mut sprites_prontos = preparar_sprites(&mut render, &sprites, &assets)?;
+    // Troca de sprite por script: imagens da cena atual e texturas já criadas (uma por arquivo).
+    let mut assets_vivos = assets.clone();
+    let mut texturas_troca: HashMap<String, SpriteHandle> = HashMap::new();
     let mut mapas = crate::tilemap::ler(&cena)?;
     let mut texturas_tiles = crate::tilemap::Texturas::new();
     carregar_tilesets(&mut render, &mapas, &assets, &mut texturas_tiles)?;
@@ -1548,6 +1589,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     let sp = preparar_sprites(&mut render, &pk.sprites, &pk.assets)?;
                     preparadas.insert(chave.clone(), (pk.visuais.clone(), sp));
                 }
+                assets_vivos = pk.assets.clone();
                 let (vis, spr) = &preparadas[&chave];
                 for (arq, f) in &pk.fontes {
                     fontes.insert(arq.clone(), f.clone());
@@ -1983,6 +2025,29 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if s.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                for (id, caminho) in &s.sprites {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    let Some(p) = ids_visuais.iter().position(|i| i == id) else {
+                        continue;
+                    };
+                    let erro = match trocar_sprite(
+                        &mut render,
+                        &assets_vivos,
+                        &mut texturas_troca,
+                        sprites_prontos[p],
+                        caminho,
+                    ) {
+                        Ok(novo) => {
+                            sprites_prontos[p] = Some(novo);
+                            continue;
+                        }
+                        Err(e) => e,
+                    };
+                    if registro_erros.registrar(cena_nome, "script", &erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
                 }
                 if !s.criados.is_empty() {
                     // Entidades novas entram no fim da cena (ids crescentes): o visual é o do modelo.

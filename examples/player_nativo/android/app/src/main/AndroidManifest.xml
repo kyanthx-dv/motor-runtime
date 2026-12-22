@@ -5,6 +5,7 @@
 
     <application
         android:label="Player nativo (spike)"
+        android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:hasCode="true">
         <activity
