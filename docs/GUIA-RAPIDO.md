@@ -648,6 +648,24 @@ Espada, pistola, espingarda: você só escolhe os números. O sistema cuida de a
 - **Eventos** para regras (`{"evento": "componente", "nome": "arma.acertou"}`): `arma.disparou`, `arma.acertou`, `arma.vazia`, `arma.recarregou`, `arma.trocou`.
 - **Limites (v1):** um portador por cena (o primeiro objeto com `Armas`); inimigos ainda não usam armas; até 12 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
 
+## Trocar o sprite ao vivo (`trocar_sprite`, `estado.sprites_extra`)
+
+Um script pode trocar o desenho do próprio objeto (porta aberta/fechada, inimigo ferido, roupa nova):
+
+```json
+"estado": {"sprites_extra": ["props/pedra.png"]}
+```
+```
+fn a_cada_passo(e, dt) { if e.get("ferido") { e.trocar_sprite("props/pedra.png"); } }   // inglês: e.set_sprite(...)
+```
+- A imagem precisa estar **na cena** (algum objeto já a usa) ou listada em `estado.sprites_extra` (até 64 caminhos dentro de `assets/`). Qualquer outra dá erro no console/`--erros`, sem derrubar o jogo.
+- Vale só para o objeto do script, que precisa ter `Sprite`. Mantém origem, escala, espelho e o tamanho do quadro de uma folha de sprites (a nova imagem é dividida no mesmo tamanho de quadro). Reiniciar a partida volta ao desenho original.
+- Para animação por estados use `Animacao` e a ação `animar`; `trocar_sprite` serve para trocar a imagem inteira.
+
+## Ícone do app (APK)
+
+Cada APK gerado pelo CI usa `jogos/<jogo>/icone.png` (512x512, PNG) como ícone; sem ele, vale `examples/player_nativo/android/icone-padrao.png`. O `player.exe` do Windows ainda não tem ícone próprio (ficaria igual para todos os jogos; ícone por jogo exigiria um .exe por jogo).
+
 ### Qualidade da imagem (`estado.filtro_imagem`)
 `"nitido"` (padrão) mantém os pixels quadradinhos (pixel art). `"suave"` mistura os pixels vizinhos: use com arte em alta resolução reduzida na tela. Só vale no `cena.json` principal.
 

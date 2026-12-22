@@ -431,17 +431,35 @@ jobs:
           cp -r examples/player_nativo/jogos/recolhe-e-desvia "$A/assets/jogo"
           cd examples/player_nativo/android
           # Cada jogo é um app próprio (applicationId e nome diferentes): dá para instalar os três ao mesmo tempo.
+          # Ícone do app: `jogos/<jogo>/icone.png` (512x512) ou o padrão do player; vira os mipmaps do Android.
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
+          icone() {
+            src="$GITHUB_WORKSPACE/examples/player_nativo/jogos/$1/icone.png"
+            [ -f "$src" ] || src="$GITHUB_WORKSPACE/examples/player_nativo/android/icone-padrao.png"
+            python3 - "$src" <<'PY'
+          import sys
+          from PIL import Image
+          img = Image.open(sys.argv[1]).convert("RGBA")
+          import os
+          for dens, n in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+              d = f"app/src/main/res/mipmap-{dens}"
+              os.makedirs(d, exist_ok=True)
+              img.resize((n, n), Image.LANCZOS).save(f"{d}/ic_launcher.png")
+          PY
+          }
           identidade() {
             sed -E -i "s/applicationId '[^']*'/applicationId '$1'/" app/build.gradle
             sed -E -i "s/android:label=\"[^\"]*\"/android:label=\"$2\"/" app/src/main/AndroidManifest.xml
           }
           identidade dev.motor.jogo.recolhe "Recolhe e Desvia"
+          icone recolhe-e-desvia
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk"
           # Segundo APK: o mesmo player com o jogo "Defensor das Estrelas" (scripts, tiros, inimigos).
           rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
           cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/defensor-das-estrelas" "$GITHUB_WORKSPACE/$A/assets/jogo"
           identidade dev.motor.jogo.defensor "Defensor das Estrelas"
+          icone defensor-das-estrelas
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/defensor-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/defensor-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/nave.rhai"
@@ -449,6 +467,7 @@ jobs:
           rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
           cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/pulo-das-moedas" "$GITHUB_WORKSPACE/$A/assets/jogo"
           identidade dev.motor.jogo.pulo "Pulo das Moedas"
+          icone pulo-das-moedas
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
@@ -456,6 +475,7 @@ jobs:
           rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
           cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/ruinas-do-eco" "$GITHUB_WORKSPACE/$A/assets/jogo"
           identidade dev.motor.jogo.ruinas "Ruínas do Eco"
+          icone ruinas-do-eco
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"

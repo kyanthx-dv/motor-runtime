@@ -14,6 +14,8 @@
 //! `e.entrada_y`, `e.ler("var")`, `e.definir("var", valor)`, `e.somar("var", n)`, `e.emitir("som")`,
 //! `e.velocidade(0.3, 2.0)` / `e.velocidade(1.0)` (câmera lenta, em segundos reais), `e.hit_stop(0.06)` (congela o jogo
 //! um instante, como no golpe),
+//! `e.trocar_sprite("arquivo.png")` (troca o desenho do objeto; a imagem precisa estar na cena ou em
+//! `estado.sprites_extra`),
 //! `e.destruir()`, `e.parar()` (fim de partida), `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
 //! entidade entre passos), `e.acao` (botão de ação: Espaço ou toque na metade direita), `e.sortear(a, b)` (número
 //! aleatório, o mesmo em toda partida) e `e.clonar("modelo", x, y)` / `e.clonar("modelo", x, y, vx, vy)` (cria uma
@@ -93,6 +95,8 @@ enum Cmd {
     Dados(String, crate::dados::Op),
     /// `velocidade` (câmera lenta) ou `hit_stop`, já validados.
     Tempo(crate::tempo::Pedido),
+    /// `trocar_sprite("arquivo.png")`: o desenho do próprio objeto passa a ser outra imagem.
+    Sprite(String),
 }
 
 struct Dados {
@@ -409,6 +413,9 @@ fn criar_engine() -> (Engine, Foto) {
             }
         },
     );
+    e.register_fn("trocar_sprite", |e: &mut Ent, arquivo: ImmutableString| {
+        e.0.borrow_mut().cmds.push(Cmd::Sprite(arquivo.to_string()));
+    });
     e.register_fn("destruir", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Destruir);
     });
@@ -529,6 +536,7 @@ fn get(name) { this.ler(name) }
 fn set(name, v) { this.definir(name, v) }
 fn add(name, v) { this.somar(name, v) }
 fn emit(name) { this.emitir(name) }
+fn set_sprite(file) { this.trocar_sprite(file) }
 fn speed(value, seconds) { this.velocidade(value, seconds) }
 fn speed(value) { this.velocidade(value) }
 fn save(key, v) { this.salvar(key, v) }
@@ -666,6 +674,8 @@ pub struct SaidaScripts {
     pub chamadas: Vec<crate::componentes::Chamada>,
     /// `velocidade`/`hit_stop` pedidos pelos scripts (o chamador aplica em `Tempo`).
     pub tempo: Vec<crate::tempo::Pedido>,
+    /// `(entidade, arquivo)` pedidos por `trocar_sprite`; o chamador troca a textura.
+    pub sprites: Vec<(u64, String)>,
 }
 
 pub struct Scripts {
@@ -1001,6 +1011,7 @@ impl Scripts {
                 }
                 Cmd::Emitir(nome) => saida.emitidos.push(nome),
                 Cmd::Tempo(p) => saida.tempo.push(p),
+                Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
                 Cmd::Destruir => {
                     cena.destroy(id);
                     mortos.insert(id);
@@ -1555,5 +1566,25 @@ mod testes {
         assert!(saida.erros[0].contains("entre 0 e"));
         assert!(saida.erros[1].contains("hit_stop.duracao"));
         assert!(saida.erros[2].contains("duracao"));
+    }
+
+    #[test]
+    fn script_pede_troca_de_sprite_do_proprio_objeto() {
+        let mut c = cena();
+        let mut s = scripts(
+            r##"fn a_cada_passo(e, dt) {
+                   e.trocar_sprite("props/pedra.png");
+                   e.set_sprite("props/arbusto.png");
+               }"##,
+            &c,
+        );
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        let nomes: Vec<&str> = saida.sprites.iter().map(|(_, a)| a.as_str()).collect();
+        assert_eq!(nomes, vec!["props/pedra.png", "props/arbusto.png"]);
+        assert!(saida
+            .sprites
+            .iter()
+            .all(|(id, _)| *id == saida.sprites[0].0));
     }
 }
