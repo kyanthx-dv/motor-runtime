@@ -1,3 +1,4 @@
+# APK de teste: este arquivo muda para o CI gerar os APKs com as armas livres.
 name: CI
 
 on:
