@@ -8,7 +8,8 @@ import org.libsdl.app.SDLActivity;
 public class PlayerActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
-        return new String[] { "hidapi", "SDL2", "player_nativo" };
+        // O hidapi já vem dentro do libSDL2.so: carregar uma libhidapi.so separada duplica os símbolos e fecha o app no Android 15.
+        return new String[] { "SDL2", "player_nativo" };
     }
 
     @Override
