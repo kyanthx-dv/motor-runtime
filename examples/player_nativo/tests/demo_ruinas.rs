@@ -1,5 +1,5 @@
 //! "Ruínas do Eco" (jogo vitrine): carrega, roda sem erro e dá para vencer e perder pelas regras e scripts.
-use player_nativo::{ia, pacote, quests::Quests, regras, scripts::Scripts};
+use player_nativo::{armas, componentes, ia, pacote, quests::Quests, regras, scripts::Scripts};
 use runtime_core::Cena;
 use serde_json::json;
 use std::path::Path;
@@ -13,6 +13,11 @@ struct Jogo {
     quests: Quests,
     extras: Vec<(String, serde_json::Value)>,
     erros: Vec<String>,
+    defs: componentes::Defs,
+    fila: Vec<componentes::Chamada>,
+    catalogo: armas::Catalogo,
+    armas: armas::Armas,
+    sons: Vec<String>,
 }
 
 impl Jogo {
@@ -22,6 +27,11 @@ impl Jogo {
         let scripts = Scripts::novo(&pk.scripts, &pk.cena).expect("scripts");
         let quests = Quests::ler(&pk.cena.estado).unwrap().unwrap();
         Jogo {
+            defs: componentes::ler(&pk.cena.estado).expect("componentes"),
+            fila: Vec::new(),
+            catalogo: armas::ler(&pk.cena.estado).expect("armas"),
+            armas: armas::Armas::novo(),
+            sons: Vec::new(),
             cena: pk.cena,
             regras,
             scripts,
@@ -34,15 +44,36 @@ impl Jogo {
     /// Um passo na ordem do player: IA, física, regras, scripts, quests.
     fn passo(&mut self) {
         ia::antes(&mut self.cena, pacote::DT_PASSO);
+        self.armas.antes(&mut self.cena, pacote::DT_PASSO);
         self.cena
             .avancar(pacote::DT_PASSO, pacote::TELA)
             .expect("passo");
         let mut evs = self.cena.eventos_pendentes();
         evs.append(&mut self.extras);
+        let a = self.armas.passo(
+            &mut self.cena,
+            &self.catalogo,
+            pacote::DT_PASSO,
+            &evs,
+            false,
+        );
+        self.erros.extend(a.erros);
+        self.fila.extend(a.chamadas);
+        self.sons.extend(a.emitidos);
+        evs.extend(a.eventos);
+        if !self.fila.is_empty() {
+            let r =
+                componentes::executar(&self.defs, &mut self.cena, std::mem::take(&mut self.fila));
+            self.erros.extend(r.erros);
+            self.sons.extend(r.emitidos);
+            evs.extend(r.eventos);
+        }
         let et = regras::Etiquetas::de_cena(&self.cena);
         let s = regras::aplicar(&self.regras, &mut self.cena, &et, &evs).expect("regras");
         self.erros.extend(s.erros);
-        if !s.destruidos.is_empty() {
+        self.fila.extend(s.chamadas.iter().cloned());
+        self.sons.extend(s.emitidos);
+        if !s.destruidos.is_empty() || a.destruiu {
             self.cena.flush();
         }
         let ss = self
@@ -339,4 +370,137 @@ fn arvores_sao_props_que_esmaecem_e_as_soltas_tem_hitbox_no_tronco() {
     let jogador = pk.cena.find("jogador").unwrap();
     let corpo = jogador.componente("Body").unwrap();
     assert_eq!(corpo["h"], 10, "o corpo do jogador fica só nos pés");
+}
+
+/// Põe um lobo parado `dx` pixels a leste do jogador (IA desligada: o teste mede só a arma).
+fn lobo_a_leste(j: &mut Jogo, dx: f64) -> u64 {
+    let lobo = j.id("lobo1");
+    let jog = j.id("jogador");
+    let (x, y) = (
+        j.cena.numero(jog, "Transform", "x").unwrap(),
+        j.cena.numero(jog, "Transform", "y").unwrap(),
+    );
+    j.cena.definir_numero(lobo, "Transform", "x", x + dx);
+    j.cena.definir_numero(lobo, "Transform", "y", y);
+    lobo
+}
+
+#[test]
+fn espada_derruba_o_lobo_com_knockback_e_conta_para_a_missao() {
+    let mut j = Jogo::novo();
+    for _ in 0..3 {
+        j.passo();
+    }
+    assert_eq!(j.cena.var_ler("arma_atual").unwrap(), json!("espada"));
+    let lobo = lobo_a_leste(&mut j, 24.0);
+    j.cena.var_definir("botao_atacar", &json!(true)).unwrap();
+    let mut empurrado = false;
+    for _ in 0..900 {
+        j.passo();
+        if j.cena.get(lobo).is_none() {
+            break;
+        }
+        let vx = j.cena.numero(lobo, "Velocity", "vx").unwrap_or(0.0);
+        empurrado |= vx > 150.0;
+    }
+    assert!(
+        j.cena.get(lobo).is_none(),
+        "3 golpes de dano 1 derrubam o lobo (vida 3)"
+    );
+    assert!(empurrado, "o golpe empurra o lobo para longe");
+    assert_eq!(j.var("lobos_abatidos"), 1.0);
+    assert!(j.sons.iter().any(|s| s == "golpe"));
+    assert!(j.sons.iter().any(|s| s == "morte"));
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn pistola_acerta_de_longe_gasta_municao_e_recarrega() {
+    let mut j = Jogo::novo();
+    for _ in 0..3 {
+        j.passo();
+    }
+    j.cena
+        .var_definir("botao_trocar_arma", &json!(true))
+        .unwrap();
+    j.passo();
+    j.cena
+        .var_definir("botao_trocar_arma", &json!(false))
+        .unwrap();
+    j.passo();
+    assert_eq!(j.cena.var_ler("arma_atual").unwrap(), json!("pistola"));
+    assert_eq!(j.var("arma_municao"), 8.0);
+    for _ in 0..20 {
+        j.passo();
+    }
+    let lobo = lobo_a_leste(&mut j, 150.0);
+    j.cena.var_definir("botao_atacar", &json!(true)).unwrap();
+    for _ in 0..8 {
+        j.passo();
+    }
+    j.cena.var_definir("botao_atacar", &json!(false)).unwrap();
+    for _ in 0..40 {
+        j.passo();
+    }
+    let vida_ou_morto = j
+        .cena
+        .get(lobo)
+        .and_then(|_| j.cena.numero(lobo, "vida", "atual"));
+    assert!(
+        vida_ou_morto.is_none_or(|v| v < 3.0),
+        "a bala acertou de longe: {vida_ou_morto:?}"
+    );
+    assert!(j.var("arma_municao") < 8.0);
+    assert!(j.sons.iter().any(|s| s == "tiro"));
+    // esvazia o pente e espera a recarga
+    j.cena.var_definir("botao_atacar", &json!(true)).unwrap();
+    for _ in 0..200 {
+        j.passo();
+        if j.cena.var_ler("arma_recarregando").unwrap() == json!(true) {
+            break;
+        }
+    }
+    j.cena.var_definir("botao_atacar", &json!(false)).unwrap();
+    assert_eq!(j.cena.var_ler("arma_recarregando").unwrap(), json!(true));
+    for _ in 0..90 {
+        j.passo();
+    }
+    assert_eq!(j.var("arma_municao"), 8.0, "recarregou sozinha");
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn espingarda_atira_em_leque_e_balas_somem_no_alcance() {
+    let mut j = Jogo::novo();
+    for _ in 0..3 {
+        j.passo();
+    }
+    for _ in 0..2 {
+        j.cena
+            .var_definir("botao_trocar_arma", &json!(true))
+            .unwrap();
+        j.passo();
+        j.cena
+            .var_definir("botao_trocar_arma", &json!(false))
+            .unwrap();
+        j.passo();
+    }
+    assert_eq!(j.cena.var_ler("arma_atual").unwrap(), json!("espingarda"));
+    for _ in 0..20 {
+        j.passo();
+    }
+    let antes = j.cena.len();
+    j.cena.var_definir("botao_atacar", &json!(true)).unwrap();
+    j.passo();
+    j.cena.var_definir("botao_atacar", &json!(false)).unwrap();
+    assert_eq!(j.cena.len(), antes + 5, "5 balas por tiro");
+    for _ in 0..240 {
+        j.passo();
+    }
+    assert_eq!(
+        j.cena.len(),
+        antes,
+        "as balas somem ao passar do alcance ou bater em algo"
+    );
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
 }

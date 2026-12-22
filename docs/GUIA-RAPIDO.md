@@ -619,6 +619,38 @@ Efeitos leves e padrões da engine (não são shaders): camadas translúcidas de
 - **Desempenho:** cada `Body` entra na conta da física (todos os pares de corpos próximos). Mata densa e pedras grandes: use um tile sólido por baixo (poucos colisores) e props só de desenho; reserve `tronco` para o que o jogador contorna de perto (centenas de troncos pesam no celular). Props sem `Body` são baratos (só desenho).
 - `estado.fisica_grade`: `"auto"` (padrão), `"sempre"` ou `"nunca"`: escolhe como a física poda pares de colisão (mesmo resultado, só muda a velocidade). Exemplo completo: `jogos/ruinas-do-eco` (`gerar.py`, `arte_props.py`).
 
+## Armas prontas (`estado.armas`, componente `Armas`)
+
+Espada, pistola, espingarda: você só escolhe os números. O sistema cuida de ataque, balas, munição, recarga, dano, knockback e troca de arma.
+
+```json
+"estado": {
+  "acoes": {"atacar": {"teclas": ["J"], "gamepad": ["x"]}, "trocar_arma": {"teclas": ["Tab"], "gamepad": ["b"]}},
+  "armas": {
+    "espada":  {"nome": "Espada", "tipo": "corpo", "dano": 1, "knockback": 320, "cadencia": 0.38, "alcance": 34, "arco": 150,
+                "som_disparo": "golpe", "som_acerto": "acerto", "feedback": {"tremer": 2, "hit_stop": 0.04}},
+    "pistola": {"tipo": "distancia", "dano": 1, "knockback": 180, "cadencia": 0.28, "municao": 8, "recarga": 1.1,
+                "projetil": {"velocidade": 420, "alcance": 300, "tamanho": 6, "cor": [255, 236, 130]}, "som_vazio": "vazio"},
+    "espingarda": {"tipo": "distancia", "dano": 1, "cadencia": 0.85, "municao": 4, "recarga": 1.8,
+                "projetil": {"quantidade": 5, "espalhamento": 34, "alcance": 170}}}
+},
+"entidades": [
+  {"nome": "jogador", "...": "...", "basico": {"equipe": "herois"}, "Armas": {"tem": ["espada", "pistola", "espingarda"], "atual": "espada"}},
+  {"nome": "lobo1", "...": "...", "basico": {"equipe": "monstros"}, "vida": {"max": 3, "atual": 3}}
+]
+```
+- **Campos comuns:** `nome` (texto no HUD), `tipo` (`corpo` ou `distancia`), `dano` (0 a 1000), `knockback` (empurrão em px/s, 0 a 2000), `cadencia` (segundos entre ataques, 0,05 a 10), `som_disparo`/`som_acerto`/`som_vazio` (nomes de `estado.sons`), `feedback` (`tremer` 0 a 30, `hit_stop` até 0,3 s ao acertar).
+- **`corpo`:** `alcance` (10 a 300 px) e `arco` (10 a 360 graus). Acerta tudo com `vida` na frente, de uma vez.
+- **`distancia`:** `municao` (1 a 999; sem o campo = infinita), `recarga` (recarrega sozinha ao esvaziar) e `projetil`: `velocidade`, `alcance`, `tamanho`, `cor`, `quantidade` (balas por tiro), `espalhamento` (graus do leque), `atravessa` (passa pelos alvos) e `modelo` (nome de um objeto da cena para clonar como bala, ex. com `Sprite`). A bala some ao bater em parede, tile ou corpo parado.
+- **Alvo** = objeto com o componente `vida`. O dano é o comando `vida.dano` (não machuca a mesma equipe, respeita `invencivel`); ao chegar a 0 sai `vida.morreu` para as regras (`destruir`, partículas, pontos). Sem `vida`, o objeto não é atingido.
+- **Mira:** a última direção apertada (teclado, direcional ou joystick); começa para a direita. O knockback vale ~0,18 s e vence a IA nesse tempo.
+- **Variáveis** (já declaradas): `arma_atual`, `arma_nome`, `arma_municao`, `arma_max`, `arma_infinita`, `arma_recarregando`, `botao_atacar`, `botao_trocar_arma`. Use no HUD (`{arma_nome}`, `{arma_municao}/{arma_max}`) e nas condições. Para celular, botões da interface com `"entrada": "atacar"` e `"entrada": "trocar_arma"`.
+- **Eventos** para regras (`{"evento": "componente", "nome": "arma.acertou"}`): `arma.disparou`, `arma.acertou`, `arma.vazia`, `arma.recarregou`, `arma.trocou`.
+- **Limites (v1):** um portador por cena (o primeiro objeto com `Armas`); inimigos ainda não usam armas; até 12 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
+
+### Qualidade da imagem (`estado.filtro_imagem`)
+`"nitido"` (padrão) mantém os pixels quadradinhos (pixel art). `"suave"` mistura os pixels vizinhos: use com arte em alta resolução reduzida na tela. Só vale no `cena.json` principal.
+
 ## Inventário e quests prontos (`estado.itens`, `estado.quests`)
 
 Exemplo completo: `examples/player_nativo/jogos/exemplo-missoes` (velho dá a missão, moedas viram item, a quest completa sozinha e dá a chave).

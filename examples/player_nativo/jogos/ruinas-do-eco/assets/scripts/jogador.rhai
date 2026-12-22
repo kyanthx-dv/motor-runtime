@@ -53,6 +53,8 @@ fn a_cada_passo(e, dt) {
         if e.get("quest_coelhos").to_float() == 2.0 { extras += 150.0; }
         if e.get("quest_cogumelos").to_float() == 2.0 { extras += 150.0; }
         if e.get("quest_tesouro").to_float() == 2.0 { extras += 150.0; }
+        if e.get("quest_lobos").to_float() == 2.0 { extras += 150.0; }
+        extras += e.get("guardas_abatidos").to_float() * 50.0;
         let pontos = (e.get("item_cristal").to_float() * 100.0 + e.get("item_moeda").to_float() * 10.0
                       + e.get("vida").to_float() * 50.0 + bonus * 2.0 + extras).to_int();
         e.set("pontuacao", pontos);

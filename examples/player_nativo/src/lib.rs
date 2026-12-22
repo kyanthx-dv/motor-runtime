@@ -4,6 +4,7 @@
 pub mod acoes;
 pub mod animacao_auto;
 pub mod animacao_sprite;
+pub mod armas;
 pub mod audio;
 pub mod camadas;
 pub mod camera_vista;

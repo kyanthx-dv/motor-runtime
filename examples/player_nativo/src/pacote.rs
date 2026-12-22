@@ -122,6 +122,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::props::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::armas::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::falar::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::inventario::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::quests::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
@@ -141,6 +142,10 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         }
         crate::falar::validar(&cena, &nomes).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     }
+    crate::padroes::ler(&cena.estado).map_err(|e| e.to_string())?;
+    let catalogo_armas =
+        crate::armas::ler(&cena.estado).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::armas::validar(&cena, &catalogo_armas).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dados::ler(&cena.estado).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dados::sincronizar_tamanhos(&mut cena);
     let mut visuais = Vec::with_capacity(cena.len());
