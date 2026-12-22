@@ -517,6 +517,8 @@ Todo objeto tem o componente embutido `basico` (não precisa ser definido, e nã
 
 Um comando com `"entre_equipes": true` é ignorado quando quem chamou e o alvo têm a **mesma equipe** (não vazia): sem dano entre aliados. Quem chamou é o objeto do script, ou o outro objeto da colisão numa regra. Ler no script: `e.atributo("basico", "equipe")`. A hitbox continua sendo o `Body` do objeto.
 
+**Detectar colisão por equipe:** em regras de `colisao` e `gatilho`, `a` e `b` aceitam `{"etiqueta": "x"}`, `{"equipe": "herois"}`, os dois juntos, ou `{}` (qualquer objeto). `{"equipe": ""}` = quem não tem equipe. Exemplo: `{"quando": {"evento": "colisao", "a": {"equipe": "herois"}, "b": {"equipe": "monstros"}}, "fazer": [...]}`. Chave desconhecida (por exemplo `equip`) é erro na carga.
+
 `estado.ordenar_por_y`: quem está mais embaixo na tela (y maior) é desenhado por cima, para o personagem passar atrás de árvore e parede em visão de cima. Padrão: ligado em cenas `rpg`, desligado nas outras; `true` ou `false` troca. Objetos na mesma altura mantêm a ordem da cena.
 
 ## Registro de erros (para o editor)
