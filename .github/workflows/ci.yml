@@ -432,14 +432,20 @@ jobs:
           cd examples/player_nativo/android
           # Cada jogo é um app próprio (applicationId e nome diferentes): dá para instalar os três ao mesmo tempo.
           # Ícone do app: `jogos/<jogo>/icone.png` (512x512) ou o padrão do player; vira os mipmaps do Android.
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
           icone() {
             src="$GITHUB_WORKSPACE/examples/player_nativo/jogos/$1/icone.png"
             [ -f "$src" ] || src="$GITHUB_WORKSPACE/examples/player_nativo/android/icone-padrao.png"
-            IM=convert; command -v magick >/dev/null 2>&1 && IM=magick
-            for par in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-              d="app/src/main/res/mipmap-${par%%:*}"; mkdir -p "$d"
-              "$IM" "$src" -resize "${par##*:}x${par##*:}" "$d/ic_launcher.png"
-            done
+            python3 - "$src" <<'PY'
+          import sys
+          from PIL import Image
+          img = Image.open(sys.argv[1]).convert("RGBA")
+          import os
+          for dens, n in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)):
+              d = f"app/src/main/res/mipmap-{dens}"
+              os.makedirs(d, exist_ok=True)
+              img.resize((n, n), Image.LANCZOS).save(f"{d}/ic_launcher.png")
+          PY
           }
           identidade() {
             sed -E -i "s/applicationId '[^']*'/applicationId '$1'/" app/build.gradle
