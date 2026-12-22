@@ -1,0 +1,337 @@
+{
+ "formato": 1,
+ "estado": {
+  "tipo": "rpg",
+  "vars": {
+   "pontos": 0,
+   "fim": false
+  },
+  "regras": [
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "moeda"
+     }
+    },
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": 1
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "b"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "moeda"
+     }
+    },
+    "se": [
+     {
+      "variavel": "pontos",
+      "op": ">=",
+      "valor": 4
+     }
+    ],
+    "fazer": [
+     {
+      "definir": {
+       "variavel": "fim",
+       "valor": true
+      }
+     },
+     {
+      "parar": {}
+     }
+    ]
+   }
+  ],
+  "hud": [
+   {
+    "id": "placar",
+    "tipo": "texto",
+    "texto": "Moedas: {pontos} / 4",
+    "x": 16,
+    "y": 10,
+    "cor": [
+     255,
+     255,
+     255
+    ],
+    "escala": 3
+   },
+   {
+    "id": "vitoria",
+    "tipo": "texto",
+    "texto": "Voce pegou todas! (R reinicia)",
+    "x": 170,
+    "y": 200,
+    "cor": [
+     255,
+     214,
+     64
+    ],
+    "escala": 3,
+    "se": [
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": true
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "parede_cima",
+   "Transform": {
+    "x": 400,
+    "y": -10
+   },
+   "Retangulo": {
+    "w": 820,
+    "h": 20,
+    "cor": [
+     10,
+     12,
+     30
+    ]
+   },
+   "Body": {
+    "w": 820,
+    "h": 20,
+    "massa": 0
+   }
+  },
+  {
+   "id": 2,
+   "nome": "parede_baixo",
+   "Transform": {
+    "x": 400,
+    "y": 460
+   },
+   "Retangulo": {
+    "w": 820,
+    "h": 20,
+    "cor": [
+     10,
+     12,
+     30
+    ]
+   },
+   "Body": {
+    "w": 820,
+    "h": 20,
+    "massa": 0
+   }
+  },
+  {
+   "id": 3,
+   "nome": "parede_esq",
+   "Transform": {
+    "x": -10,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 470,
+    "cor": [
+     10,
+     12,
+     30
+    ]
+   },
+   "Body": {
+    "w": 20,
+    "h": 470,
+    "massa": 0
+   }
+  },
+  {
+   "id": 4,
+   "nome": "parede_dir",
+   "Transform": {
+    "x": 810,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 470,
+    "cor": [
+     10,
+     12,
+     30
+    ]
+   },
+   "Body": {
+    "w": 20,
+    "h": 470,
+    "massa": 0
+   }
+  },
+  {
+   "id": 5,
+   "nome": "pedra",
+   "Transform": {
+    "x": 400,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 80,
+    "h": 50,
+    "cor": [
+     90,
+     96,
+     130
+    ]
+   },
+   "Body": {
+    "w": 80,
+    "h": 50,
+    "massa": 0
+   }
+  },
+  {
+   "id": 6,
+   "nome": "jogador",
+   "Transform": {
+    "x": 120,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     80,
+     200,
+     255
+    ]
+   },
+   "Body": {
+    "w": 24,
+    "h": 24,
+    "massa": 1
+   },
+   "Etiquetas": [
+    "jogador"
+   ]
+  },
+  {
+   "id": 7,
+   "nome": "moeda_1",
+   "Transform": {
+    "x": 260,
+    "y": 100
+   },
+   "Retangulo": {
+    "w": 14,
+    "h": 14,
+    "cor": [
+     255,
+     214,
+     64
+    ]
+   },
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Etiquetas": [
+    "moeda"
+   ]
+  },
+  {
+   "id": 8,
+   "nome": "moeda_2",
+   "Transform": {
+    "x": 620,
+    "y": 120
+   },
+   "Retangulo": {
+    "w": 14,
+    "h": 14,
+    "cor": [
+     255,
+     214,
+     64
+    ]
+   },
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Etiquetas": [
+    "moeda"
+   ]
+  },
+  {
+   "id": 9,
+   "nome": "moeda_3",
+   "Transform": {
+    "x": 640,
+    "y": 340
+   },
+   "Retangulo": {
+    "w": 14,
+    "h": 14,
+    "cor": [
+     255,
+     214,
+     64
+    ]
+   },
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Etiquetas": [
+    "moeda"
+   ]
+  },
+  {
+   "id": 10,
+   "nome": "moeda_4",
+   "Transform": {
+    "x": 220,
+    "y": 360
+   },
+   "Retangulo": {
+    "w": 14,
+    "h": 14,
+    "cor": [
+     255,
+     214,
+     64
+    ]
+   },
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Etiquetas": [
+    "moeda"
+   ]
+  }
+ ]
+}

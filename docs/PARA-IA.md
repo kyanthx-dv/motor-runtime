@@ -1,0 +1,91 @@
+# PARA IA: como criar um jogo com o motor-runtime
+
+Leia isto ANTES de escrever qualquer coisa. Se algo aqui contradiz o que você "sabe" de outras engines, vale o que está aqui.
+
+## 1. O que é (e o que NÃO é)
+
+- É um **player nativo em Rust + SDL2** (repo `kyanthx-dv/motor-runtime`, crate `examples/player_nativo`). Ele **existe**, roda no Windows (`player.exe`) e no Android (APK).
+- Um jogo é uma **pasta** com `cena.json` + `assets/`. O player lê o JSON e roda. **Não há código-fonte do jogo para compilar.**
+- **NÃO é** JavaScript, HTML5, canvas, Phaser, Unity, Godot, Flutter, Electron ou navegador.
+- **Ignore** os repositórios `motor` (engine JavaScript antiga) e `motor-app`. Não use nada deles, nem APIs, nem formato, nem exemplos.
+- Não invente campos. Se não está neste arquivo nem em `docs/GUIA-RAPIDO.md`, **não existe**: diga ao usuário em vez de chutar.
+- Comportamento extra = scripts **Rhai** (`assets/scripts/*.rhai`, sintaxe parecida com JavaScript, mas sem `document`, `window` ou `import`). Quase tudo se resolve com **regras em JSON** sem script.
+
+## 2. Onde está o player
+
+Você (IA) normalmente **não consegue baixar nem rodar** o player. Então:
+1. Escreva a pasta do jogo.
+2. Diga ao usuário para rodar: `player.exe --jogo PASTA --console` (o `--console` mostra erros).
+3. O player vem do GitHub: repo `kyanthx-dv/motor-runtime` → aba Actions → última execução verde em `main` → artefato `player-nativo-windows-x64` (Windows) ou `player-nativo-android-arm64-v8a` (Android). Baixar artefato exige login no GitHub.
+
+Se você tiver shell com Rust: em `examples/player_nativo`, `cargo build --features bundled` e rode sem janela:
+`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./target/debug/player --jogo PASTA --console --software --auto-sair 2 --captura x.bmp --erros erros.json`
+(`--teclas "0.3:Return"`, `--cliques "SEG:X:Y"`, `--hitboxes`, `--pasta-save DIR` também existem). O `--erros` grava um JSON com os erros do jogo.
+
+## 3. Jogo mínimo que funciona
+
+Cópia testada: `examples/player_nativo/jogos/modelo-minimo/` (comece sempre copiando um exemplo, nunca do zero).
+
+```
+meu-jogo/
+├── cena.json
+└── assets/ (sprites/ sons/ fontes/ scripts/, tudo opcional)
+```
+
+```json
+{
+ "formato": 1,
+ "estado": {
+  "tipo": "rpg",
+  "vars": {"pontos": 0},
+  "regras": [
+   {"quando": {"evento": "gatilho", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "moeda"}},
+    "fazer": [{"somar": {"variavel": "pontos", "valor": 1}}, {"destruir": {"alvo": "b"}}]}
+  ],
+  "hud": [{"id": "placar", "tipo": "texto", "texto": "Moedas: {pontos}", "x": 16, "y": 10, "cor": [255,255,255], "escala": 3}]
+ },
+ "entidades": [
+  {"id": 1, "nome": "jogador", "Transform": {"x": 120, "y": 225}, "Retangulo": {"w": 24, "h": 24, "cor": [80,200,255]},
+   "Body": {"w": 24, "h": 24, "massa": 1}, "Etiquetas": ["jogador"]},
+  {"id": 2, "nome": "moeda", "Transform": {"x": 300, "y": 225}, "Retangulo": {"w": 14, "h": 14, "cor": [255,214,64]},
+   "Body": {"raio": 7, "massa": 0, "sensor": true}, "Etiquetas": ["moeda"]}
+ ]
+}
+```
+
+Fatos que importam:
+- Tela lógica **800 × 450**. Posição = **centro** da entidade. Ordem das entidades = ordem de desenho (primeira fica atrás).
+- `estado.tipo`: `"rpg"` (4 direções, sem gravidade) ou `"plataforma"` (gravidade, andar e pular nativos). O movimento nativo vale para a entidade com etiqueta/nome `jogador` **sem** `Script`.
+- `Body.massa: 0` = parado/sólido fixo. `sensor: true` só avisa (evento `gatilho`), não empurra. Colisão entre dois sólidos = evento `colisao`.
+- Para o mundo não ser infinito, cerque a tela com 4 paredes (`massa: 0`), como no modelo.
+- `Sprite {arquivo: "sprites/x.png"}` desenha PNG (RGB/RGBA 8 bits); sem imagem use `Retangulo`.
+- Sons: WAV PCM 16 bits, até 30 s, registrados em `estado.sons` e tocados pela ação `emitir`.
+- Controles padrão: setas/WASD movem, Espaço é a ação, `R` reinicia, `Esc` fecha. No celular: arrastar à esquerda, tocar à direita (ou joystick/botões da UI).
+
+## 4. O que o runtime já tem (use, não reinvente)
+
+Detalhes e JSON de cada item: **`docs/GUIA-RAPIDO.md`** (leia a seção do item antes de usar).
+
+- Física, sensores, `Body.lados` (plataforma só por cima etc.), ordenação por Y, câmera que segue com limites.
+- Regras em JSON (`quando`/`se`/`fazer`): `somar`, `definir`, `destruir`, `emitir`, `parar`, `pausar`, `ui`, seletores por `etiqueta`, por `equipe` (componente `basico`) ou `{}`.
+- Várias cenas (`cenas/*.json`), menus, tela de loja, salvar/carregar, volume.
+- UI: painel, botão (com `icone`), imagem clicável, texto, barra, alternar, slider, joystick, lista; 9-slice; `layout: "coluna"|"linha"`, `conteudo: "auto"`, rolagem.
+- Componentes prontos (ex.: `vida`) e `chamar`; scripts Rhai com `ao_iniciar`, `a_cada_passo(e, dt)` etc.
+- Cursor: `estado.cursor` (`jogo: escondido`, `liberar: "Tab"`), `cursor_cena`.
+- Erros do jogo: `--erros`.
+
+Para um jogo completo de plataforma com menu, loja, fases, UI e salvar, **copie** `jogos/pulo-das-moedas`. Para tiros/inimigos com script: `jogos/defensor-das-estrelas`. Para câmera/moedas: `jogos/recolhe-e-desvia`.
+
+## 5. Ainda NÃO existe (diga "não dá" ao usuário, não improvise)
+
+- Controle de velocidade do jogo (câmera lenta), pausa sem congelar a simulação.
+- Variáveis de lista/tabela; gamepad; cursor travado no centro.
+- Chamadas síncronas de componente com valor de retorno.
+- Editor visual pronto para uso (o editor Flutter ainda está em construção): o jogo se escreve em JSON.
+
+## 6. Como trabalhar com o usuário
+
+- Ele fala português do Brasil, informal, é iniciante. Respostas curtas e organizadas, um plano claro.
+- Entregue a **pasta inteira** (cena.json + assets) e diga o comando exato para rodar. Se o jogo der erro, peça a mensagem do `--console`/`--erros` e corrija; não reescreva tudo.
+- Valide o JSON (parse) antes de entregar. Cheque que todo `id` é único e que todo `arquivo` citado existe em `assets/`.
+- Não peça nem aceite segredos (tokens, senhas) no chat.
