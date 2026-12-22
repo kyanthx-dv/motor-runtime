@@ -128,6 +128,8 @@ def px(c, l):
 
 
 # ---------- entidades ----------
+SPRITES = {"jogador": "jogador", "anciao": "anciao", "mercador": "mercador", "guarda": "guarda",
+           "lobo": "lobo", "coelho": "coelho", "cristal": "cristal", "moeda": "moeda", "altar": "altar"}
 ents, nid = [], [0]
 
 
@@ -140,17 +142,27 @@ def nova(nome, c, l, cor, w, h, etiquetas, corpo=None, extra=None):
         e["Body"] = corpo
     if extra:
         e.update(extra)
+    base = nome.rstrip("0123456789")
+    if base in SPRITES:
+        e["Sprite"] = {"arquivo": f"sprites/{SPRITES[base]}.png"}
+        if base in ("cristal", "moeda", "coelho"):
+            e["Transform"]["escala"] = 1.5
+        if base in ("jogador", "guarda", "coelho"):
+            e["Sprite"]["espelhar"] = "auto"
+        if base == "lobo":
+            e["Sprite"].update({"espelhar": "auto", "olha": "esquerda"})
     ents.append(e)
     return e
 
 
 paleta = [
-    {"solido": False, "cor": [38, 74, 46]}, {"cor": [52, 96, 58]}, {"cor": [70, 118, 66]},
-    {"cor": [196, 178, 120]}, {"solido": True, "cor": [40, 90, 150]}, {"solido": True, "cor": [22, 52, 34]},
-    {"solido": True, "cor": [96, 98, 108]}, {"cor": [88, 82, 96]}, {"solido": True, "cor": [60, 56, 72]},
+    {"quadro": [0, 0]}, {"quadro": [1, 0]}, {"quadro": [2, 0]}, {"quadro": [3, 0]},
+    {"solido": True, "quadros": [[4, 0], [5, 0]], "fps": 2},
+    {"solido": True, "quadro": [0, 1]}, {"solido": True, "quadro": [1, 1]},
+    {"quadro": [6, 0]}, {"solido": True, "quadro": [7, 0]},
 ]
 nova_t = {"id": 1, "nome": "chao", "Transform": {"x": 0, "y": 0},
-          "Tiles": {"tamanho": T, "colunas": C, "linhas": L, "dados": [k for r in mapa for k in r], "paleta": paleta}}
+          "Tiles": {"tamanho": T, "colunas": C, "linhas": L, "dados": [k for r in mapa for k in r], "tileset": {"arquivo": "sprites/tiles.png", "w": 16, "h": 16}, "paleta": paleta}}
 ents.append(nova_t)
 nid[0] = 1
 
@@ -238,15 +250,19 @@ interface = [
          "estilo": {"cor": [20, 20, 20], "raio": 5},
          "preenchimento": {"cor": [255, 110, 110], "cor2": [210, 40, 70], "gradiente": "vertical"}}],
            cond("dialogo_aberto", "==", False)),
-    painel("hud_pocao", "base_esq", 210, -10, 120, 46, [txt("Pocao [Q]", 12, 4, 13),
+    painel("hud_pocao", "base_esq", 210, -10, 120, 46, [txt("Poção [Q]", 12, 4, 13),
                                                      txt("{item_pocao}", 12, 22, 15, [255, 214, 64])],
            cond("dialogo_aberto", "==", False)),
-    painel("dica", "topo", 0, 52, 430, 34, [txt("WASD/setas andar  -  E/Espaco falar  -  Q pocao", 0, 0, 13, ancora="centro")],
+    painel("obj0", "topo", 0, 10, 560, 34, [txt("Objetivo: fale com o Ancião (o velho de barba, perto de você)", 0, 0, 14, [255, 240, 170], ancora="centro")],
+           cond("quest_cristais", "==", 0) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
+    painel("obj1", "topo", 0, 10, 560, 34, [txt("Objetivo: pegue os cristais azuis  {item_cristal}/5", 0, 0, 14, [255, 240, 170], ancora="centro")],
+           cond("quest_cristais", "==", 1) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
+    painel("obj2", "topo", 0, 10, 560, 34, [txt("Objetivo: leve os cristais ao altar, no centro das ruínas!", 0, 0, 14, [255, 240, 170], ancora="centro")],
+           cond("altar_ativo", "==", 1) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
+    painel("dica", "topo", 0, 52, 430, 30, [txt("WASD/setas andar  -  E/Espaço falar  -  Q poção", 0, 0, 13, ancora="centro")],
            cond("dica", "==", 1) + cond("dialogo_aberto", "==", False)),
     painel("aviso", "centro", 0, -60, 260, 34, [txt("Moedas insuficientes!", 0, 0, 14, ancora="centro")],
            cond("aviso", "==", 1)),
-    painel("altar_dica", "topo", 0, 52, 400, 34, [txt("Leve os cristais ao altar da ruina!", 0, 0, 14, [255, 240, 170], ancora="centro")],
-           cond("altar_ativo", "==", 1) + [{"variavel": "fim", "op": "==", "valor": 0}]),
     painel("fim_ok", "centro", 0, 0, 380, 170, [
         txt("VITORIA!", 0, 18, 26, [255, 240, 170], ancora="topo"),
         txt("Pontos: {pontuacao}", 0, 64, 18, ancora="topo"),
@@ -348,6 +364,12 @@ json.dump(principal, open("cena.json", "w"), ensure_ascii=False, indent=1)
 
 jogador_rhai = f"""// Regras de vida do jogador: invencibilidade curta, cura, relógio, dicas e pontuação final.
 fn a_cada_passo(e, dt) {{
+    // movimento: o script manda na velocidade do jogador (escritas do script valem por cima do movimento nativo)
+    let ix = e.input_x; let iy = e.input_y;
+    let n = math.sqrt(ix * ix + iy * iy);
+    if n > 1.0 {{ ix = ix / n; iy = iy / n; }}
+    e.vx = ix * 150.0; e.vy = iy * 150.0;
+
     // diálogos só reabrem depois que o jogador se afasta
     if math.dist(e.x, e.y, {px(anc_c, anc_l)[0]}.0, {px(anc_c, anc_l)[1]}.0) > 100.0 {{ e.set("anc_cd", 0); }}
     if math.dist(e.x, e.y, {px(mer_c, mer_l)[0]}.0, {px(mer_c, mer_l)[1]}.0) > 100.0 {{ e.set("mer_cd", 0); }}

@@ -314,7 +314,7 @@
     "filhos": [
      {
       "tipo": "texto",
-      "texto": "Pocao [Q]",
+      "texto": "Poção [Q]",
       "x": 12,
       "y": 4,
       "tamanho": 13,
@@ -343,12 +343,12 @@
     ]
    },
    {
-    "id": "dica",
+    "id": "obj0",
     "tipo": "painel",
     "ancora": "topo",
     "x": 0,
-    "y": 52,
-    "w": 430,
+    "y": 10,
+    "w": 560,
     "h": 34,
     "estilo": {
      "cor": [
@@ -370,7 +370,184 @@
     "filhos": [
      {
       "tipo": "texto",
-      "texto": "WASD/setas andar  -  E/Espaco falar  -  Q pocao",
+      "texto": "Objetivo: fale com o Ancião (o velho de barba, perto de você)",
+      "x": 0,
+      "y": 0,
+      "tamanho": 14,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       240,
+       170
+      ],
+      "ancora": "centro"
+     }
+    ],
+    "se": [
+     {
+      "variavel": "quest_cristais",
+      "op": "==",
+      "valor": 0
+     },
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": 0
+     },
+     {
+      "variavel": "dialogo_aberto",
+      "op": "==",
+      "valor": false
+     }
+    ]
+   },
+   {
+    "id": "obj1",
+    "tipo": "painel",
+    "ancora": "topo",
+    "x": 0,
+    "y": 10,
+    "w": 560,
+    "h": 34,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "Objetivo: pegue os cristais azuis  {item_cristal}/5",
+      "x": 0,
+      "y": 0,
+      "tamanho": 14,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       240,
+       170
+      ],
+      "ancora": "centro"
+     }
+    ],
+    "se": [
+     {
+      "variavel": "quest_cristais",
+      "op": "==",
+      "valor": 1
+     },
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": 0
+     },
+     {
+      "variavel": "dialogo_aberto",
+      "op": "==",
+      "valor": false
+     }
+    ]
+   },
+   {
+    "id": "obj2",
+    "tipo": "painel",
+    "ancora": "topo",
+    "x": 0,
+    "y": 10,
+    "w": 560,
+    "h": 34,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "Objetivo: leve os cristais ao altar, no centro das ruínas!",
+      "x": 0,
+      "y": 0,
+      "tamanho": 14,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       240,
+       170
+      ],
+      "ancora": "centro"
+     }
+    ],
+    "se": [
+     {
+      "variavel": "altar_ativo",
+      "op": "==",
+      "valor": 1
+     },
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": 0
+     },
+     {
+      "variavel": "dialogo_aberto",
+      "op": "==",
+      "valor": false
+     }
+    ]
+   },
+   {
+    "id": "dica",
+    "tipo": "painel",
+    "ancora": "topo",
+    "x": 0,
+    "y": 52,
+    "w": 430,
+    "h": 30,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "WASD/setas andar  -  E/Espaço falar  -  Q poção",
       "x": 0,
       "y": 0,
       "tamanho": 13,
@@ -432,60 +609,6 @@
       "variavel": "aviso",
       "op": "==",
       "valor": 1
-     }
-    ]
-   },
-   {
-    "id": "altar_dica",
-    "tipo": "painel",
-    "ancora": "topo",
-    "x": 0,
-    "y": 52,
-    "w": 400,
-    "h": 34,
-    "estilo": {
-     "cor": [
-      0,
-      0,
-      0
-     ],
-     "alfa": 0.6,
-     "raio": 10,
-     "borda": {
-      "largura": 1,
-      "cor": [
-       255,
-       255,
-       255
-      ]
-     }
-    },
-    "filhos": [
-     {
-      "tipo": "texto",
-      "texto": "Leve os cristais ao altar da ruina!",
-      "x": 0,
-      "y": 0,
-      "tamanho": 14,
-      "fonte": "fontes/LiberationSans-Bold.ttf",
-      "cor": [
-       255,
-       240,
-       170
-      ],
-      "ancora": "centro"
-     }
-    ],
-    "se": [
-     {
-      "variavel": "altar_ativo",
-      "op": "==",
-      "valor": 1
-     },
-     {
-      "variavel": "fim",
-      "op": "==",
-      "valor": 0
      }
     ]
    },
@@ -3666,73 +3789,75 @@
      6,
      6
     ],
+    "tileset": {
+     "arquivo": "sprites/tiles.png",
+     "w": 16,
+     "h": 16
+    },
     "paleta": [
      {
-      "solido": false,
-      "cor": [
-       38,
-       74,
-       46
+      "quadro": [
+       0,
+       0
       ]
      },
      {
-      "cor": [
-       52,
-       96,
-       58
+      "quadro": [
+       1,
+       0
       ]
      },
      {
-      "cor": [
-       70,
-       118,
-       66
+      "quadro": [
+       2,
+       0
       ]
      },
      {
-      "cor": [
-       196,
-       178,
-       120
+      "quadro": [
+       3,
+       0
       ]
      },
      {
       "solido": true,
-      "cor": [
-       40,
-       90,
-       150
+      "quadros": [
+       [
+        4,
+        0
+       ],
+       [
+        5,
+        0
+       ]
+      ],
+      "fps": 2
+     },
+     {
+      "solido": true,
+      "quadro": [
+       0,
+       1
       ]
      },
      {
       "solido": true,
-      "cor": [
-       22,
-       52,
-       34
+      "quadro": [
+       1,
+       1
+      ]
+     },
+     {
+      "quadro": [
+       6,
+       0
       ]
      },
      {
       "solido": true,
-      "cor": [
-       96,
-       98,
-       108
-      ]
-     },
-     {
-      "cor": [
-       88,
-       82,
-       96
-      ]
-     },
-     {
-      "solido": true,
-      "cor": [
-       60,
-       56,
-       72
+      "quadro": [
+       7,
+       0
       ]
      }
     ]
@@ -3768,6 +3893,10 @@
    },
    "Script": {
     "arquivo": "scripts/jogador.rhai"
+   },
+   "Sprite": {
+    "arquivo": "sprites/jogador.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -3794,6 +3923,9 @@
     "h": 56,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/anciao.png"
    }
   },
   {
@@ -3820,6 +3952,9 @@
     "h": 56,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/mercador.png"
    }
   },
   {
@@ -3846,6 +3981,9 @@
     "h": 52,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/altar.png"
    }
   },
   {
@@ -3879,7 +4017,8 @@
    "nome": "cristal1",
    "Transform": {
     "x": 1072,
-    "y": 432
+    "y": 432,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 14,
@@ -3901,6 +4040,9 @@
    },
    "Script": {
     "arquivo": "scripts/brilho.rhai"
+   },
+   "Sprite": {
+    "arquivo": "sprites/cristal.png"
    }
   },
   {
@@ -3908,7 +4050,8 @@
    "nome": "cristal2",
    "Transform": {
     "x": 1552,
-    "y": 144
+    "y": 144,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 14,
@@ -3930,6 +4073,9 @@
    },
    "Script": {
     "arquivo": "scripts/brilho.rhai"
+   },
+   "Sprite": {
+    "arquivo": "sprites/cristal.png"
    }
   },
   {
@@ -3937,7 +4083,8 @@
    "nome": "cristal3",
    "Transform": {
     "x": 1360,
-    "y": 368
+    "y": 368,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 14,
@@ -3959,6 +4106,9 @@
    },
    "Script": {
     "arquivo": "scripts/brilho.rhai"
+   },
+   "Sprite": {
+    "arquivo": "sprites/cristal.png"
    }
   },
   {
@@ -3966,7 +4116,8 @@
    "nome": "cristal4",
    "Transform": {
     "x": 1072,
-    "y": 848
+    "y": 848,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 14,
@@ -3988,6 +4139,9 @@
    },
    "Script": {
     "arquivo": "scripts/brilho.rhai"
+   },
+   "Sprite": {
+    "arquivo": "sprites/cristal.png"
    }
   },
   {
@@ -3995,7 +4149,8 @@
    "nome": "cristal5",
    "Transform": {
     "x": 720,
-    "y": 720
+    "y": 720,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 14,
@@ -4017,6 +4172,9 @@
    },
    "Script": {
     "arquivo": "scripts/brilho.rhai"
+   },
+   "Sprite": {
+    "arquivo": "sprites/cristal.png"
    }
   },
   {
@@ -4024,7 +4182,8 @@
    "nome": "moeda1",
    "Transform": {
     "x": 1264,
-    "y": 464
+    "y": 464,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4043,6 +4202,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4050,7 +4212,8 @@
    "nome": "moeda2",
    "Transform": {
     "x": 336,
-    "y": 720
+    "y": 720,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4069,6 +4232,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4076,7 +4242,8 @@
    "nome": "moeda3",
    "Transform": {
     "x": 240,
-    "y": 336
+    "y": 336,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4095,6 +4262,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4102,7 +4272,8 @@
    "nome": "moeda4",
    "Transform": {
     "x": 1232,
-    "y": 848
+    "y": 848,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4121,6 +4292,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4128,7 +4302,8 @@
    "nome": "moeda5",
    "Transform": {
     "x": 1840,
-    "y": 784
+    "y": 784,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4147,6 +4322,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4154,7 +4332,8 @@
    "nome": "moeda6",
    "Transform": {
     "x": 1840,
-    "y": 592
+    "y": 592,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4173,6 +4352,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4180,7 +4362,8 @@
    "nome": "moeda7",
    "Transform": {
     "x": 368,
-    "y": 816
+    "y": 816,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4199,6 +4382,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4206,7 +4392,8 @@
    "nome": "moeda8",
    "Transform": {
     "x": 336,
-    "y": 400
+    "y": 400,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4225,6 +4412,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4232,7 +4422,8 @@
    "nome": "moeda9",
    "Transform": {
     "x": 1648,
-    "y": 976
+    "y": 976,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4251,6 +4442,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4258,7 +4452,8 @@
    "nome": "moeda10",
    "Transform": {
     "x": 1200,
-    "y": 1200
+    "y": 1200,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4277,6 +4472,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4284,7 +4482,8 @@
    "nome": "moeda11",
    "Transform": {
     "x": 1424,
-    "y": 496
+    "y": 496,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4303,6 +4502,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4310,7 +4512,8 @@
    "nome": "moeda12",
    "Transform": {
     "x": 1744,
-    "y": 208
+    "y": 208,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4329,6 +4532,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4336,7 +4542,8 @@
    "nome": "moeda13",
    "Transform": {
     "x": 1264,
-    "y": 656
+    "y": 656,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4355,6 +4562,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4362,7 +4572,8 @@
    "nome": "moeda14",
    "Transform": {
     "x": 912,
-    "y": 432
+    "y": 432,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4381,6 +4592,9 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Sprite": {
+    "arquivo": "sprites/moeda.png"
    }
   },
   {
@@ -4388,7 +4602,8 @@
    "nome": "coelho1",
    "Transform": {
     "x": 1552,
-    "y": 80
+    "y": 80,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4416,6 +4631,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4423,7 +4642,8 @@
    "nome": "coelho2",
    "Transform": {
     "x": 1264,
-    "y": 528
+    "y": 528,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4451,6 +4671,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4458,7 +4682,8 @@
    "nome": "coelho3",
    "Transform": {
     "x": 1296,
-    "y": 496
+    "y": 496,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4486,6 +4711,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4493,7 +4722,8 @@
    "nome": "coelho4",
    "Transform": {
     "x": 752,
-    "y": 720
+    "y": 720,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4521,6 +4751,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4528,7 +4762,8 @@
    "nome": "coelho5",
    "Transform": {
     "x": 1776,
-    "y": 752
+    "y": 752,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4556,6 +4791,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4563,7 +4802,8 @@
    "nome": "coelho6",
    "Transform": {
     "x": 1072,
-    "y": 336
+    "y": 336,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4591,6 +4831,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4598,7 +4842,8 @@
    "nome": "coelho7",
    "Transform": {
     "x": 1616,
-    "y": 944
+    "y": 944,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4626,6 +4871,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4633,7 +4882,8 @@
    "nome": "coelho8",
    "Transform": {
     "x": 1648,
-    "y": 112
+    "y": 112,
+    "escala": 1.5
    },
    "Retangulo": {
     "w": 12,
@@ -4661,6 +4911,10 @@
     "modo": "fugir",
     "velocidade": 55,
     "ver": 110
+   },
+   "Sprite": {
+    "arquivo": "sprites/coelho.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4698,6 +4952,11 @@
     "ver": 200,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/lobo.png",
+    "espelhar": "auto",
+    "olha": "esquerda"
    }
   },
   {
@@ -4735,6 +4994,11 @@
     "ver": 200,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/lobo.png",
+    "espelhar": "auto",
+    "olha": "esquerda"
    }
   },
   {
@@ -4772,6 +5036,11 @@
     "ver": 200,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/lobo.png",
+    "espelhar": "auto",
+    "olha": "esquerda"
    }
   },
   {
@@ -4809,6 +5078,11 @@
     "ver": 200,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/lobo.png",
+    "espelhar": "auto",
+    "olha": "esquerda"
    }
   },
   {
@@ -4846,6 +5120,11 @@
     "ver": 200,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/lobo.png",
+    "espelhar": "auto",
+    "olha": "esquerda"
    }
   },
   {
@@ -4883,6 +5162,11 @@
     "ver": 200,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/lobo.png",
+    "espelhar": "auto",
+    "olha": "esquerda"
    }
   },
   {
@@ -4931,6 +5215,10 @@
     "ver": 130,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/guarda.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -4979,6 +5267,10 @@
     "ver": 130,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/guarda.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -5027,6 +5319,10 @@
     "ver": 130,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/guarda.png",
+    "espelhar": "auto"
    }
   },
   {
@@ -5075,6 +5371,10 @@
     "ver": 130,
     "mapa": "chao",
     "raio": 10
+   },
+   "Sprite": {
+    "arquivo": "sprites/guarda.png",
+    "espelhar": "auto"
    }
   }
  ]
