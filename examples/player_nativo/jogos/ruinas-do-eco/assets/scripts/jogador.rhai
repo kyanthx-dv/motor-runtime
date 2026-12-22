@@ -1,5 +1,11 @@
 // Regras de vida do jogador: invencibilidade curta, cura, relógio, dicas e pontuação final.
 fn a_cada_passo(e, dt) {
+    // movimento: o script manda na velocidade do jogador (escritas do script valem por cima do movimento nativo)
+    let ix = e.input_x; let iy = e.input_y;
+    let n = math.sqrt(ix * ix + iy * iy);
+    if n > 1.0 { ix = ix / n; iy = iy / n; }
+    e.vx = ix * 150.0; e.vy = iy * 150.0;
+
     // diálogos só reabrem depois que o jogador se afasta
     if math.dist(e.x, e.y, 272.0, 560.0) > 100.0 { e.set("anc_cd", 0); }
     if math.dist(e.x, e.y, 272.0, 688.0) > 100.0 { e.set("mer_cd", 0); }

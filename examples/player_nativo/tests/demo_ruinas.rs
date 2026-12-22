@@ -171,3 +171,27 @@ fn comprar_pocao_gasta_3_moedas_ou_avisa() {
     assert_eq!(j.var("item_moeda"), 1.0);
     assert_eq!(j.var("item_pocao"), 1.0);
 }
+
+#[test]
+fn o_jogador_anda_de_verdade_e_na_diagonal_nao_corre_mais() {
+    let mut j = Jogo::novo();
+    let id = j.id("jogador");
+    let x0 = j.cena.numero(id, "Transform", "x").unwrap();
+    j.cena.entrada = (1.0, 0.0);
+    for _ in 0..30 {
+        j.passo();
+    }
+    let x1 = j.cena.numero(id, "Transform", "x").unwrap();
+    assert!(x1 - x0 > 40.0, "andou só {}", x1 - x0);
+    let (xa, ya) = (x1, j.cena.numero(id, "Transform", "y").unwrap());
+    j.cena.entrada = (1.0, 1.0);
+    for _ in 0..30 {
+        j.passo();
+    }
+    let dx = j.cena.numero(id, "Transform", "x").unwrap() - xa;
+    let dy = j.cena.numero(id, "Transform", "y").unwrap() - ya;
+    assert!(
+        (dx * dx + dy * dy).sqrt() < 100.0,
+        "diagonal rápida demais: {dx} {dy}"
+    );
+}

@@ -14,3 +14,6 @@ por busca em largura que o começo, a ruína e os objetos são alcançáveis.
 
 **Pontos:** 100 por cristal, 10 por moeda, 50 por vida restante e um bônus de tempo (até 600). O placar guarda todas as
 partidas (`estado.dados.placar`, em `persistir_dados`) e a tela final mostra a melhor.
+
+**Arte:** `python3 arte.py` refaz as imagens em pixel art (`assets/sprites`, precisa do Pillow). O movimento do jogador é feito pelo
+script `jogador.rhai` (um script que escreve `e.vx`/`e.vy` manda na velocidade; por isso ele também anda).
