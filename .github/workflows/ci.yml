@@ -303,8 +303,13 @@ jobs:
           "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 1.5 --pasta-save save-teste --teclas "0.3:Down,0.4:Down,0.6:Return" | tee saida-novo.txt
           grep -q "saiu normalmente" saida-novo.txt
           test ! -f save-teste/pulo-das-moedas.save.json
-          # Interface clicável: clicar em SALVAR (canto superior direito) grava o progresso pela regra `ui`.
-          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 2 --pasta-save save-teste --teclas "0.3:Return" --cliques "1.0:700:82" | tee saida-ui.txt
+          # Interface clicável: com o cursor de jogo escondido, o mouse não age sobre a interface...
+          rm -f save-teste/pulo-das-moedas.save.json
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 2 --pasta-save save-teste --teclas "0.3:Return" --cliques "1.0:700:82" | tee saida-ui-oculto.txt
+          grep -q "saiu normalmente" saida-ui-oculto.txt
+          test ! -f save-teste/pulo-das-moedas.save.json
+          # ...e com a tecla `liberar` (Tab) clicar em SALVAR (canto superior direito) grava o progresso pela regra `ui`.
+          "$P" --jogo examples/player_nativo/jogos/pulo-das-moedas --software --auto-sair 2 --pasta-save save-teste --teclas "0.3:Return,0.6:Tab" --cliques "1.0:700:82" | tee saida-ui.txt
           grep -q "saiu normalmente" saida-ui.txt
           test -f save-teste/pulo-das-moedas.save.json
       - name: Jogo em arquivo único (.motor e .exe com jogo anexado)
