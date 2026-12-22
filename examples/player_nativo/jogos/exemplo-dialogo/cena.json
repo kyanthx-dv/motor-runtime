@@ -1,0 +1,152 @@
+{
+ "formato": 1,
+ "estado": {
+  "tipo": "rpg",
+  "vars": {
+   "missao": 0,
+   "conversas": 0
+  },
+  "dialogos": {
+   "velocidade": 40,
+   "falas": {
+    "velho": [
+     {
+      "quem": "Velho",
+      "texto": "Olá, viajante! Faz tempo que ninguém passa por aqui."
+     },
+     {
+      "quem": "Velho",
+      "texto": "Pode me ajudar com uma missão? Preciso de três moedas.",
+      "escolhas": [
+       {
+        "texto": "Claro, eu ajudo",
+        "ir": "aceitou",
+        "emitir": "aceitou"
+       },
+       {
+        "texto": "Agora não",
+        "ir": "recusou"
+       }
+      ]
+     },
+     {
+      "id": "aceitou",
+      "quem": "Velho",
+      "texto": "Que ótimo! Elas estão espalhadas pelo mapa.",
+      "ir": "fim"
+     },
+     {
+      "id": "recusou",
+      "quem": "Velho",
+      "texto": "Tudo bem. Volte quando mudar de ideia."
+     }
+    ]
+   },
+   "fonte": "fontes/LiberationSans-Bold.ttf"
+  },
+  "regras": [
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "velho"
+     }
+    },
+    "se": [
+     {
+      "variavel": "conversas",
+      "op": "==",
+      "valor": 0
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "conversas",
+       "valor": 1
+      }
+     },
+     {
+      "dialogo": {
+       "nome": "velho"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "dialogo.aceitou"
+    },
+    "fazer": [
+     {
+      "definir": {
+       "variavel": "missao",
+       "valor": 1
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "jogador",
+   "Transform": {
+    "x": 224,
+    "y": 225
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     80,
+     200,
+     255
+    ]
+   },
+   "Body": {
+    "w": 24,
+    "h": 24,
+    "massa": 1
+   },
+   "Etiquetas": [
+    "jogador"
+   ]
+  },
+  {
+   "id": 2,
+   "nome": "velho",
+   "Transform": {
+    "x": 232,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     255,
+     200,
+     80
+    ]
+   },
+   "Body": {
+    "w": 28,
+    "h": 28,
+    "massa": 0,
+    "sensor": true
+   },
+   "Etiquetas": [
+    "velho"
+   ]
+  }
+ ]
+}

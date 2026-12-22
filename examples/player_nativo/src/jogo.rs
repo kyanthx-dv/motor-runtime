@@ -768,6 +768,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    // Diálogos prontos (`estado.dialogos`); `eventos_dialogo` espera o próximo passo para virar regras.
+    let mut dialogo = if modo_pacote {
+        crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo)
+    } else {
+        None
+    };
+    let mut eventos_dialogo: Vec<String> = Vec::new();
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
     // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
@@ -1128,6 +1135,31 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     _ if padroes.esc_sai => break 'principal,
                     _ => {}
                 },
+                // Diálogo aberto (e sem menu por cima): o teclado conduz a conversa e não chega ao jogo.
+                Event::KeyDown {
+                    keycode: Some(k),
+                    repeat,
+                    ..
+                } if dialogo.as_ref().is_some_and(|d| d.aberto()) && !menu_aberto(&menu) => {
+                    if let Some(d) = &mut dialogo {
+                        match k {
+                            Keycode::Up | Keycode::W => d.mover(-1),
+                            Keycode::Down | Keycode::S => d.mover(1),
+                            Keycode::Return | Keycode::KpEnter | Keycode::Space | Keycode::E
+                                if !repeat =>
+                            {
+                                d.confirmar()
+                            }
+                            Keycode::Num1 | Keycode::Kp1 if !repeat => d.escolher(1),
+                            Keycode::Num2 | Keycode::Kp2 if !repeat => d.escolher(2),
+                            Keycode::Num3 | Keycode::Kp3 if !repeat => d.escolher(3),
+                            Keycode::Num4 | Keycode::Kp4 if !repeat => d.escolher(4),
+                            _ => {}
+                        }
+                    }
+                    // A tecla já foi usada na conversa: não pode virar pulo quando a caixa fechar.
+                    teclas_ap.remove(&k);
+                }
                 // Menu aberto: o teclado navega o menu e não chega ao jogo.
                 // (Segurar a tecla repete só as setas: Enter, Espaço e P repetidos acionariam o botão seguinte.)
                 Event::KeyDown {
@@ -1326,7 +1358,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         }
                         _ => {}
                     }
-                    let livre = !menu_aberto(&menu);
+                    let livre =
+                        !menu_aberto(&menu) && !dialogo.as_ref().is_some_and(|d| d.aberto());
                     let (x, y) = if livre { pad_eixo } else { (0.0, 0.0) };
                     entrada.pad_analogico(x, y);
                 }
@@ -1492,6 +1525,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
+                dialogo = crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo);
+                eventos_dialogo.clear();
                 defs_comp = crate::componentes::ler(&cena.estado)?;
                 fila_comp.clear();
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
@@ -1570,9 +1605,31 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 fade_ao_entrar = Some((cor, d));
             }
         }
+        // Diálogo: a caixa usa a interface; cliques nela e o texto aparecendo andam em tempo real (o jogo pode estar parado).
+        if let Some(d) = &mut dialogo {
+            if d.aberto() {
+                for (id, tipo) in ui_eventos.drain(..) {
+                    if tipo != "clicou" {
+                        continue;
+                    }
+                    if id == "dialogo_caixa" {
+                        d.confirmar();
+                    } else if let Some(n) = crate::dialogo::numero_da_opcao(&id) {
+                        d.escolher(n);
+                    }
+                }
+                d.passo(real as f32);
+            }
+            for (nome, v) in d.variaveis() {
+                let _ = cena.var_definir(nome, &v);
+            }
+            eventos_dialogo.extend(d.tomar_eventos());
+        }
+        let dialogo_trava = dialogo.as_ref().is_some_and(|d| d.congela());
         // Menu aberto congela o jogo, salvo o de pausa com `estado.pausa_congela: false`.
-        let menu_trava = menu_aberto(&menu)
-            && (padroes.pausa_congela || !menu.as_ref().is_some_and(Controlador::pausa_aberta));
+        let menu_trava = dialogo_trava
+            || menu_aberto(&menu)
+                && (padroes.pausa_congela || !menu.as_ref().is_some_and(Controlador::pausa_aberta));
         let passos = if pausado || fim || menu_trava || troca_pendente.is_some() {
             0
         } else {
@@ -1589,7 +1646,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             entrada.definir_ui(dirs, acao, eixo, apertados);
             // `estado.acoes`: teclas e botões de controle das ações embutidas e das suas (menu aberto: nada vale).
-            let livre = !menu_aberto(&menu);
+            let livre = !menu_aberto(&menu) && !dialogo.as_ref().is_some_and(|d| d.aberto());
             for (i, a) in embutidas_res.iter().enumerate() {
                 let Some(a) = a else { continue };
                 let on = livre && a.ativa(&teclas_ap, &pad_ap);
@@ -1623,6 +1680,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let mut evs = cena.eventos_pendentes();
             evs.extend(crate::animacao_auto::depois(&mut cena));
+            for nome in eventos_dialogo.drain(..) {
+                evs.push((
+                    "componente".to_string(),
+                    serde_json::json!({"nome": nome, "entidade": 0}),
+                ));
+            }
             for (var, valor) in ponteiro_ui.ajustes.drain(..) {
                 // Sliders: o valor arrastado vai direto para a variável.
                 let _ = cena.var_definir(&var, &serde_json::json!(valor));
@@ -1668,6 +1731,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if saida.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                if let (Some(n), Some(d)) = (&saida.dialogo, &mut dialogo) {
+                    entrada.soltar_tudo();
+                    d.iniciar(n)?;
                 }
                 for p in &saida.tempo {
                     tempo.aplicar(*p);

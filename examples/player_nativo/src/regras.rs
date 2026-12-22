@@ -15,6 +15,7 @@
 //! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara regras em eventos seguintes do mesmo lote
 //!   (várias regras do MESMO evento ainda a enxergam: ela só some no `flush`).
 //! - `{"pausar":{}}` abre o menu de pausa (ex.: regra `ui` de um botão `btn_pausa` da interface).
+//! - `{"dialogo":{"nome":"velho"}}` abre um diálogo de `estado.dialogos` (ver `dialogo`).
 //! - `{"parar":{}}` congela a simulação (fim de partida): o player continua desenhando e espera reiniciar (R ou toque).
 //! - `{"ir_para":{"cena":"fase2"}}` troca de cena (nome em `estado.cenas`) e `{"salvar":{}}` grava o progresso
 //!   (ver `progresso`). Depois de `ir_para` ou `parar` o resto do lote não vale mais.
@@ -67,6 +68,8 @@ pub enum Acao {
     Parar,
     /// Abre o menu de pausa (como o botão de pausa do menu, mas por um elemento qualquer da interface).
     Pausar,
+    /// Abre um diálogo de `estado.dialogos` (ver `dialogo`).
+    Dialogo(String),
     /// Câmera lenta / aceleração (ver `tempo`).
     Tempo(crate::tempo::Pedido),
     /// Toca uma animação por cima do `auto` (ver `animacao_auto`).
@@ -153,6 +156,8 @@ pub struct Saida {
     pub parar: bool,
     /// Alguma regra pediu `pausar` (abre o menu de pausa, se o jogo tiver um).
     pub pausar: bool,
+    /// Alguma regra pediu `dialogo` (nome do diálogo a abrir).
+    pub dialogo: Option<String>,
     /// Pedidos de velocidade do jogo e hit-stop, na ordem das regras.
     pub tempo: Vec<crate::tempo::Pedido>,
     /// Alguma regra pediu `ir_para` (nome da cena).
@@ -407,7 +412,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -452,6 +457,21 @@ fn acao(
         },
         "parar" => Ok(Acao::Parar),
         "pausar" => Ok(Acao::Pausar),
+        "dialogo" => {
+            let nome = corpo
+                .get("nome")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("{onde}: dialogo precisa de `nome`"))?;
+            if corpo.as_object().is_some_and(|o| o.len() != 1) {
+                return Err(format!("{onde}: dialogo só tem a chave `nome`"));
+            }
+            if !crate::dialogo::nomes(estado).iter().any(|n| n == nome) {
+                return Err(format!(
+                    "{onde}: não existe o diálogo \"{nome}\" em estado.dialogos.falas"
+                ));
+            }
+            Ok(Acao::Dialogo(nome.to_string()))
+        }
         "velocidade" => crate::tempo::ler_velocidade(corpo, onde).map(Acao::Tempo),
         "hit_stop" => crate::tempo::ler_hit_stop(corpo, onde).map(Acao::Tempo),
         "chamar" => chamar_de(corpo, onde, componentes),
@@ -646,7 +666,10 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             let n = q.get("nome").and_then(Value::as_str).ok_or_else(|| {
                 format!("{onde}.quando: evento componente precisa de `nome` (ex.: \"vida.morreu\")")
             })?;
-            if !componentes.tem_gatilho(n) && !n.starts_with("animacao.") {
+            if !componentes.tem_gatilho(n)
+                && !n.starts_with("animacao.")
+                && !n.starts_with("dialogo.")
+            {
                 return Err(format!(
                     "{onde}.quando: não existe o gatilho \"{n}\" em estado.componentes"
                 ));
@@ -806,6 +829,7 @@ fn executar(
             }
             Acao::Parar => saida.parar = true,
             Acao::Pausar => saida.pausar = true,
+            Acao::Dialogo(n) => saida.dialogo = Some(n.clone()),
             Acao::Tempo(p) => saida.tempo.push(*p),
             Acao::Salvar => saida.salvar = true,
             Acao::Alternar(v) => {
