@@ -197,21 +197,43 @@ fn o_jogador_anda_de_verdade_e_na_diagonal_nao_corre_mais() {
 }
 
 #[test]
-fn dialogo_so_abre_apertando_a_tecla_de_falar_perto_do_npc() {
+fn npcs_falam_pelo_componente_falar_e_o_dialogo_depende_da_missao() {
+    use player_nativo::falar::{Entrada, Falar};
     let mut j = Jogo::novo();
+    let mut f = Falar::novo();
+    let tecla = Entrada {
+        tecla: true,
+        ..Entrada::default()
+    };
     j.ir_ate("anciao");
-    for _ in 0..10 {
-        j.passo();
-    }
-    assert_eq!(j.var("anc_cd"), 0.0, "só chegar perto não abre");
-    assert_eq!(j.var("perto"), 1.0, "mostra a dica [E] Falar");
-    j.cena.var_definir("botao_falar", &json!(true)).unwrap();
-    j.passo();
-    j.passo();
-    assert_eq!(j.var("anc_cd"), 1.0, "com E abre");
-    // segurando E ele não reabre; solto, volta a poder falar
-    j.cena.var_definir("botao_falar", &json!(false)).unwrap();
-    j.passo();
-    j.passo();
-    assert_eq!(j.var("anc_cd"), 0.0);
+    assert_eq!(
+        f.passo(&mut j.cena, Entrada::default()),
+        None,
+        "chegar perto não abre"
+    );
+    assert_eq!(
+        j.cena.var_ler("falar_perto").unwrap(),
+        json!(true),
+        "mostra a dica"
+    );
+    assert_eq!(f.passo(&mut j.cena, tecla), Some("anciao".into()));
+    j.dialogo("dialogo.aceitou");
+    assert_eq!(
+        f.passo(&mut j.cena, tecla),
+        Some("anciao_dica".into()),
+        "missão ativa"
+    );
+    j.ir_ate("mercador");
+    assert_eq!(f.passo(&mut j.cena, tecla), Some("mercador".into()));
+    // clicar (tocar) no próprio NPC também chama
+    let m = j.id("mercador");
+    let (x, y) = (
+        j.cena.numero(m, "Transform", "x").unwrap(),
+        j.cena.numero(m, "Transform", "y").unwrap(),
+    );
+    let toque = Entrada {
+        toque: Some((x + 5.0, y)),
+        ..Entrada::default()
+    };
+    assert_eq!(f.passo(&mut j.cena, toque), Some("mercador".into()));
 }

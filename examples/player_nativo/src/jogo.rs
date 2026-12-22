@@ -780,6 +780,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         None
     };
     let mut eventos_dialogo: Vec<String> = Vec::new();
+    // Como os diálogos são chamados (`Falar`): tecla, toque e ponto clicado no mundo deste quadro.
+    let mut falar = crate::falar::Falar::novo();
+    let mut falar_tecla = false;
+    let mut falar_toque: Option<(f32, f32)> = None;
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
     // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
@@ -951,6 +955,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
 
     let mut mostrar_hitboxes = op.hitboxes;
     'principal: loop {
+        // Se o diálogo estava aberto no começo do quadro, a tecla que o fechou não pode abri-lo de novo.
+        let dialogo_estava_aberto = dialogo.as_ref().is_some_and(|d| d.aberto());
         let mut efeitos: Vec<Efeito> = Vec::new();
         let mut recebidos: Vec<Event> = eventos.poll_iter().collect();
         let decorrido = inicio.elapsed().as_secs_f64();
@@ -1031,8 +1037,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             match &ev {
-                Event::KeyDown { keycode, .. } => {
+                Event::KeyDown {
+                    keycode, repeat, ..
+                } => {
                     entrada_fisica = true;
+                    if !*repeat
+                        && matches!(keycode, Some(Keycode::E | Keycode::Space | Keycode::Return))
+                    {
+                        falar_tecla = true;
+                    }
                     if let Some(k) = keycode {
                         teclas_ap.insert(*k);
                     }
@@ -1074,6 +1087,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         if controles_ui.baixo(-1, p) {
                             continue;
                         }
+                        falar_toque = Some(p);
                         ui_eventos.extend(ponteiro_ui.apertar(p));
                     }
                     Event::MouseButtonUp {
@@ -1099,6 +1113,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         if controles_ui.baixo(*finger_id, p) {
                             continue;
                         }
+                        falar_toque = Some(p);
                         ui_eventos.extend(ponteiro_ui.apertar(p));
                     }
                     Event::FingerMotion {
@@ -1533,6 +1548,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 dialogo = crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo);
                 quests = crate::quests::Quests::ler(&cena.estado)?;
                 eventos_dialogo.clear();
+                falar = crate::falar::Falar::novo();
                 defs_comp = crate::componentes::ler(&cena.estado)?;
                 fila_comp.clear();
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
@@ -1639,6 +1655,33 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
         }
+        // Quem chama o diálogo: aproximação, tecla, toque no objeto ou botão (a dica clicável).
+        if let Some(d) = &mut dialogo {
+            if crate::falar::Falar::existe(&cena) {
+                let botao = ui_eventos
+                    .iter()
+                    .any(|(id, tipo)| id == "falar_dica" && *tipo == "clicou");
+                let toque = falar_toque
+                    .map(|p| VistaCamera::ler(&cena.estado, 1.0, tela_viva).para_mundo(p));
+                let entrada = crate::falar::Entrada {
+                    tecla: falar_tecla,
+                    botao,
+                    toque,
+                    ocupado: dialogo_estava_aberto || d.aberto() || menu_aberto(&menu),
+                };
+                if let Some(nome) = falar.passo(&mut cena, entrada) {
+                    if let Err(e) = d.iniciar(&nome) {
+                        eprintln!("player: {e}");
+                    }
+                    for (nome, v) in d.variaveis() {
+                        let _ = cena.var_definir(nome, &v);
+                    }
+                    eventos_dialogo.extend(d.tomar_eventos());
+                }
+            }
+        }
+        falar_tecla = false;
+        falar_toque = None;
         let dialogo_trava = dialogo.as_ref().is_some_and(|d| d.congela());
         // Menu aberto congela o jogo, salvo o de pausa com `estado.pausa_congela: false`.
         let menu_trava = dialogo_trava

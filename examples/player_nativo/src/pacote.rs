@@ -119,6 +119,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     })?;
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::falar::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::inventario::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::quests::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     garantir_velocity_do_jogador(&mut json);
@@ -127,6 +128,15 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
     crate::ia::validar(&cena).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    if crate::falar::Falar::existe(&cena) {
+        let nomes = crate::dialogo::nomes(&cena.estado);
+        if nomes.is_empty() {
+            return Err(format!(
+                "{ARQUIVO_CENA}: `Falar` precisa de `estado.dialogos`"
+            ));
+        }
+        crate::falar::validar(&cena, &nomes).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    }
     crate::dados::ler(&cena.estado).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dados::sincronizar_tamanhos(&mut cena);
     let mut visuais = Vec::with_capacity(cena.len());
