@@ -774,6 +774,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         None
     };
+    let mut quests = if modo_pacote {
+        crate::quests::Quests::ler(&cena.estado)?
+    } else {
+        None
+    };
     let mut eventos_dialogo: Vec<String> = Vec::new();
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
@@ -1526,6 +1531,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 emissores = particulas::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
                 dialogo = crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo);
+                quests = crate::quests::Quests::ler(&cena.estado)?;
                 eventos_dialogo.clear();
                 defs_comp = crate::componentes::ler(&cena.estado)?;
                 fila_comp.clear();
@@ -1680,6 +1686,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let mut evs = cena.eventos_pendentes();
             evs.extend(crate::animacao_auto::depois(&mut cena));
+            if let Some(q) = &mut quests {
+                eventos_dialogo.extend(q.passo(&mut cena));
+            }
             for nome in eventos_dialogo.drain(..) {
                 evs.push((
                     "componente".to_string(),

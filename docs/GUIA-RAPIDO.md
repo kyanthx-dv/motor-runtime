@@ -578,6 +578,33 @@ Caixa de fala com texto que aparece letra por letra, nome de quem fala e até 4 
 - A caixa padrão entra sozinha na interface. Para desenhar a sua, use `"interface": "propria"` e as variáveis `dialogo_aberto`, `dialogo_quem`, `dialogo_l1`..`dialogo_l3`, `dialogo_op1`..`dialogo_op4`, `dialogo_sel` (opção marcada) e `dialogo_n` (quantas opções). Para receber clique, dê aos elementos os ids `dialogo_caixa` e `dialogo_op1`..`dialogo_op4`.
 - Erros (id de `ir` que não existe, texto grande, nome de diálogo errado na regra) aparecem na carga do jogo.
 
+## Inventário e quests prontos (`estado.itens`, `estado.quests`)
+
+Exemplo completo: `examples/player_nativo/jogos/exemplo-missoes` (velho dá a missão, moedas viram item, a quest completa sozinha e dá a chave).
+
+```json
+"itens": {"chave": {"nome": "Chave", "max": 1, "icone": "sprites/chave.png"}, "moeda": {"nome": "Moeda", "max": 9}},
+"quests": {"moedas": {"nome": "Moedas do Velho", "objetivos": [{"texto": "Moedas", "item": "moeda", "alvo": 3}]}}
+```
+```json
+{"quando": {"evento": "gatilho", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "moeda"}},
+ "fazer": [{"dar_item": {"item": "moeda"}}, {"destruir": {"alvo": "b"}}]}
+{"quando": {"evento": "componente", "nome": "dialogo.aceitou"}, "fazer": [{"quest": {"iniciar": "moedas"}}]}
+{"quando": {"evento": "componente", "nome": "quest.moedas.completa"},
+ "fazer": [{"tirar_item": {"item": "moeda", "quantidade": 3}}, {"dar_item": {"item": "chave"}}]}
+```
+**Itens**
+- Cada item é a variável `item_<id>` (inteiro de 0 até `max`, padrão 99); vale em `se` (`item_chave >= 1`) e em objetivos de quest. `dar_item` / `tirar_item` aceitam `quantidade` (padrão 1) e travam no limite (nunca passa de `max` nem fica negativo).
+- A mochila aparece sozinha no canto de cima à esquerda, só com os itens que você tem (ícone ou nome, mais a quantidade). `"_mochila": false` dentro de `itens` desliga o desenho. Ids: letras minúsculas sem acento, números e `_`. Até 24 itens.
+
+**Quests**
+- Estado em `quest_<id>`: 0 não iniciada, 1 ativa, 2 completa. Ações: `{"quest": {"iniciar": id}}` (só se ainda não começou), `{"quest": {"completar": id}}` (força o fim, também dispara o gatilho) e `{"quest": {"reiniciar": id}}`.
+- Objetivo: `variavel` (número de `estado.vars`) **ou** `item`, mais `alvo` (inteiro >= 1) e `texto`. Até 8 quests e 3 objetivos por quest. A quest ativa completa sozinha quando todos os objetivos chegam ao alvo. O progresso é lido da variável (não zera ao iniciar).
+- Ao completar sai o gatilho `{"evento": "componente", "nome": "quest.<id>.completa"}`: use para dar a recompensa.
+- O quadro de missões (canto de cima à direita) lista as quests ativas com "Texto 2/3". Para fazer o seu: `"_quadro": false` dentro de `quests` e use `quest_<id>` e os textos `quest_<id>_o1`..`_o3`.
+- Itens e quests entram sozinhos em `estado.vars` e, na cena principal (com `cenas`) ou numa cena que já tem `persistir`, em `estado.persistir` (vão para o save). Cenas extras precisam repetir as mesmas definições de `itens` e `quests`.
+- Erros (id repetido ou inválido, item/quest que não existe numa regra, variável de objetivo inexistente) aparecem na carga do jogo. Limitação: a mochila não tem grade nem arrastar; é só uma fila de itens.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.

@@ -68,6 +68,18 @@ pub enum Acao {
     Parar,
     /// Abre o menu de pausa (como o botão de pausa do menu, mas por um elemento qualquer da interface).
     Pausar,
+    /// `dar_item`/`tirar_item`: soma `delta` à variável do item, presa entre 0 e `max`.
+    Item {
+        variavel: String,
+        delta: f64,
+        max: f64,
+    },
+    /// `quest`: muda `quest_<id>` para `para` (com `de`, só se o estado atual for esse).
+    QuestEstado {
+        variavel: String,
+        de: Option<f64>,
+        para: f64,
+    },
     /// Abre um diálogo de `estado.dialogos` (ver `dialogo`).
     Dialogo(String),
     /// Câmera lenta / aceleração (ver `tempo`).
@@ -412,7 +424,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -457,6 +469,57 @@ fn acao(
         },
         "parar" => Ok(Acao::Parar),
         "pausar" => Ok(Acao::Pausar),
+        "dar_item" | "tirar_item" => {
+            let id = corpo
+                .get("item")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("{onde}: {chave} precisa de `item`"))?;
+            let defs = crate::inventario::ler(estado).map_err(|e| format!("{onde}: {e}"))?;
+            let d = defs
+                .get(id)
+                .ok_or_else(|| format!("{onde}: não existe o item \"{id}\" em estado.itens"))?;
+            let q = match corpo.get("quantidade") {
+                None => 1,
+                Some(v) => v
+                    .as_u64()
+                    .filter(|n| (1..=9999).contains(n))
+                    .ok_or_else(|| format!("{onde}: `quantidade` é um inteiro de 1 a 9999"))?,
+            } as f64;
+            Ok(Acao::Item {
+                variavel: crate::inventario::variavel(id),
+                delta: if chave == "dar_item" { q } else { -q },
+                max: d.max as f64,
+            })
+        }
+        "quest" => {
+            let o = corpo.as_object().filter(|o| o.len() == 1).ok_or_else(|| {
+                format!("{onde}: quest tem uma chave: iniciar, completar ou reiniciar")
+            })?;
+            let (modo, id) = o.iter().next().expect("len == 1");
+            let id = id
+                .as_str()
+                .ok_or_else(|| format!("{onde}: quest.{modo} é o id de uma quest"))?;
+            if !crate::quests::ids(estado).iter().any(|q| q == id) {
+                return Err(format!(
+                    "{onde}: não existe a quest \"{id}\" em estado.quests"
+                ));
+            }
+            let (de, para) = match modo.as_str() {
+                "iniciar" => (Some(0.0), 1.0),
+                "completar" => (None, 2.0),
+                "reiniciar" => (None, 0.0),
+                m => {
+                    return Err(format!(
+                        "{onde}: quest.{m} desconhecido (iniciar, completar, reiniciar)"
+                    ))
+                }
+            };
+            Ok(Acao::QuestEstado {
+                variavel: crate::quests::var_estado(id),
+                de,
+                para,
+            })
+        }
         "dialogo" => {
             let nome = corpo
                 .get("nome")
@@ -669,6 +732,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             if !componentes.tem_gatilho(n)
                 && !n.starts_with("animacao.")
                 && !n.starts_with("dialogo.")
+                && !n.starts_with("quest.")
             {
                 return Err(format!(
                     "{onde}.quando: não existe o gatilho \"{n}\" em estado.componentes"
@@ -828,6 +892,31 @@ fn executar(
                 }
             }
             Acao::Parar => saida.parar = true,
+            Acao::Item {
+                variavel,
+                delta,
+                max,
+            } => {
+                let atual = cena
+                    .var_ler(variavel)
+                    .ok()
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                let novo = (atual + delta).clamp(0.0, *max);
+                cena.var_definir(variavel, &serde_json::json!(novo))
+                    .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+            }
+            Acao::QuestEstado { variavel, de, para } => {
+                let atual = cena
+                    .var_ler(variavel)
+                    .ok()
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(0.0);
+                if de.is_none_or(|d| d == atual) {
+                    cena.var_definir(variavel, &serde_json::json!(para))
+                        .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+                }
+            }
             Acao::Pausar => saida.pausar = true,
             Acao::Dialogo(n) => saida.dialogo = Some(n.clone()),
             Acao::Tempo(p) => saida.tempo.push(*p),

@@ -1,0 +1,283 @@
+{
+ "formato": 1,
+ "estado": {
+  "tipo": "rpg",
+  "vars": {
+   "fim": 0,
+   "falou": 0
+  },
+  "itens": {
+   "moeda": {
+    "nome": "Moeda",
+    "max": 9
+   },
+   "chave": {
+    "nome": "Chave",
+    "max": 1
+   }
+  },
+  "quests": {
+   "moedas": {
+    "nome": "Moedas do Velho",
+    "objetivos": [
+     {
+      "texto": "Moedas",
+      "item": "moeda",
+      "alvo": 3
+     }
+    ]
+   }
+  },
+  "dialogos": {
+   "fonte": "fontes/LiberationSans-Bold.ttf",
+   "falas": {
+    "velho": [
+     {
+      "quem": "Velho",
+      "texto": "Colete 3 moedas para mim?",
+      "escolhas": [
+       {
+        "texto": "Aceito",
+        "ir": "fim",
+        "emitir": "aceitou"
+       },
+       {
+        "texto": "Depois",
+        "ir": "fim"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "regras": [
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "velho"
+     }
+    },
+    "se": [
+     {
+      "variavel": "falou",
+      "op": "==",
+      "valor": 0
+     }
+    ],
+    "fazer": [
+     {
+      "definir": {
+       "variavel": "falou",
+       "valor": 1
+      }
+     },
+     {
+      "dialogo": {
+       "nome": "velho"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "dialogo.aceitou"
+    },
+    "fazer": [
+     {
+      "quest": {
+       "iniciar": "moedas"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "moeda"
+     }
+    },
+    "fazer": [
+     {
+      "dar_item": {
+       "item": "moeda"
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "b"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "quest.moedas.completa"
+    },
+    "fazer": [
+     {
+      "tirar_item": {
+       "item": "moeda",
+       "quantidade": 3
+      }
+     },
+     {
+      "dar_item": {
+       "item": "chave"
+      }
+     },
+     {
+      "definir": {
+       "variavel": "fim",
+       "valor": 1
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "jogador",
+   "Transform": {
+    "x": 100,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 20,
+    "cor": [
+     80,
+     200,
+     255
+    ]
+   },
+   "Etiquetas": [
+    "jogador"
+   ],
+   "Body": {
+    "w": 20,
+    "h": 20,
+    "massa": 1
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   }
+  },
+  {
+   "id": 2,
+   "nome": "velho",
+   "Transform": {
+    "x": 100,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 20,
+    "cor": [
+     255,
+     200,
+     80
+    ]
+   },
+   "Etiquetas": [
+    "velho"
+   ],
+   "Body": {
+    "w": 20,
+    "h": 20,
+    "massa": 0,
+    "sensor": true
+   }
+  },
+  {
+   "id": 3,
+   "nome": "m1",
+   "Transform": {
+    "x": 220,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 20,
+    "cor": [
+     255,
+     230,
+     90
+    ]
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "w": 20,
+    "h": 20,
+    "massa": 0,
+    "sensor": true
+   }
+  },
+  {
+   "id": 4,
+   "nome": "m2",
+   "Transform": {
+    "x": 280,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 20,
+    "cor": [
+     255,
+     230,
+     90
+    ]
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "w": 20,
+    "h": 20,
+    "massa": 0,
+    "sensor": true
+   }
+  },
+  {
+   "id": 5,
+   "nome": "m3",
+   "Transform": {
+    "x": 340,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 20,
+    "cor": [
+     255,
+     230,
+     90
+    ]
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "w": 20,
+    "h": 20,
+    "massa": 0,
+    "sensor": true
+   }
+  }
+ ]
+}
