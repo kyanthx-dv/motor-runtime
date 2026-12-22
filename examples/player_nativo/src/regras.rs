@@ -67,6 +67,8 @@ pub enum Acao {
     Parar,
     /// Abre o menu de pausa (como o botão de pausa do menu, mas por um elemento qualquer da interface).
     Pausar,
+    /// Câmera lenta / aceleração (ver `tempo`).
+    Tempo(crate::tempo::Pedido),
     Somar {
         variavel: String,
         valor: f64,
@@ -140,6 +142,8 @@ pub struct Saida {
     pub parar: bool,
     /// Alguma regra pediu `pausar` (abre o menu de pausa, se o jogo tiver um).
     pub pausar: bool,
+    /// Pedidos de velocidade do jogo e hit-stop, na ordem das regras.
+    pub tempo: Vec<crate::tempo::Pedido>,
     /// Alguma regra pediu `ir_para` (nome da cena).
     pub ir_para: Option<String>,
     /// Transição pedida junto do `ir_para`.
@@ -392,7 +396,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -437,6 +441,8 @@ fn acao(
         },
         "parar" => Ok(Acao::Parar),
         "pausar" => Ok(Acao::Pausar),
+        "velocidade" => crate::tempo::ler_velocidade(corpo, onde).map(Acao::Tempo),
+        "hit_stop" => crate::tempo::ler_hit_stop(corpo, onde).map(Acao::Tempo),
         "chamar" => chamar_de(corpo, onde, componentes),
         "emitir" => {
             let n = corpo
@@ -712,6 +718,7 @@ fn executar(
             }
             Acao::Parar => saida.parar = true,
             Acao::Pausar => saida.pausar = true,
+            Acao::Tempo(p) => saida.tempo.push(*p),
             Acao::Salvar => saida.salvar = true,
             Acao::Alternar(v) => {
                 let atual = cena

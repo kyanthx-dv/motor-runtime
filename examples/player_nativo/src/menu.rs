@@ -836,6 +836,11 @@ impl Controlador {
         !self.pilha.is_empty()
     }
 
+    /// O menu aberto agora é o de pausa (e não o início nem outro).
+    pub fn pausa_aberta(&self) -> bool {
+        self.aberto() && matches!(self.origem, Origem::Pausa)
+    }
+
     pub fn tem_pausa(&self) -> bool {
         self.menus.pausa.is_some()
     }

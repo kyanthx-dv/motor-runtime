@@ -589,6 +589,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     };
     let padroes = crate::padroes::ler(&cena.estado)?;
     let mut viradas = crate::espelho::Viradas::default();
+    let mut tempo = crate::tempo::Tempo::default();
     let persistir = progresso::ler_persistir(&cena.estado)?;
     let id_jogo = progresso::ler_id(&cena.estado)?;
     let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
@@ -1214,6 +1215,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     iniciar_musica(&mut g.0, &cena.estado, &sons);
                 }
                 relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
+                tempo.zerar();
                 (fim, pausado, desde_reinicio) = (false, false, 0.0);
             }
         }
@@ -1277,10 +1279,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 fade_ao_entrar = Some((cor, d));
             }
         }
-        let passos = if pausado || fim || menu_aberto(&menu) || troca_pendente.is_some() {
+        // Menu aberto congela o jogo, salvo o de pausa com `estado.pausa_congela: false`.
+        let menu_trava = menu_aberto(&menu)
+            && (padroes.pausa_congela || !menu.as_ref().is_some_and(Controlador::pausa_aberta));
+        let passos = if pausado || fim || menu_trava || troca_pendente.is_some() {
             0
         } else {
-            relogio.quadro(real).passos
+            relogio.quadro(tempo.avancar(real)).passos
         };
         particulas.avancar(f64::from(passos) * DT_FIXO);
         for _ in 0..passos {
@@ -1350,6 +1355,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if saida.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                for p in &saida.tempo {
+                    tempo.aplicar(*p);
                 }
                 if saida.pausar {
                     entrada.soltar_tudo();

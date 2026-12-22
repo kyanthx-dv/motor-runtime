@@ -45,10 +45,11 @@ Instruções fixas para qualquer sessão do Claude neste repositório. Leia ante
 
 ## O que já existe (resumo)
 
-Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`), colisão por equipe (`a`/`b` com `equipe` ou `{}`), botão de menu `volume`, componente pronto `vida`, `icone` em botão da UI, layout automático (`coluna`/`linha`), `conteudo: "auto"` e ação `pausar`, `estado.pausa_padrao`/`estado.esc` (padrões desligáveis) e `Sprite.espelhar: "auto"`. A hitbox é o `Body` do objeto (círculo, retângulo ou polígono) e sensores já aparecem com outra cor no F3/`--hitboxes`. Detalhes em `docs/GUIA-RAPIDO.md`.
+Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`), colisão por equipe (`a`/`b` com `equipe` ou `{}`), botão de menu `volume`, componente pronto `vida`, `icone` em botão da UI, layout automático (`coluna`/`linha`), `conteudo: "auto"` e ação `pausar`, `estado.pausa_padrao`/`estado.esc` (padrões desligáveis) e `Sprite.espelhar: "auto"`, ações `velocidade`/`hit_stop` (câmera lenta) e `estado.pausa_congela`. A hitbox é o `Body` do objeto (círculo, retângulo ou polígono) e sensores já aparecem com outra cor no F3/`--hitboxes`. Detalhes em `docs/GUIA-RAPIDO.md`.
 
 ## Ainda não feito
 
+- Script Rhai ainda não chama `velocidade`/`hit_stop` (só regras); velocidade por objeto também não existe.
 - Componentes fase 2: chamadas síncronas com valor de retorno e limites de profundidade (arriscado; PR próprio, testes pesados, não fazer merge sem revisão).
 - Variáveis complexas (listas/tabelas); suporte a gamepad.
 - Editor Flutter (alternar mapa/UI, paleta por tipo, botão de erros com contador, `solido`/`lados` por tile): não compila aqui, precisa de capturas do usuário.
