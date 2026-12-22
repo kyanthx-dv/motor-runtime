@@ -524,7 +524,7 @@ interface = [
     painel("hud_arma_corpo", "base_esq", 340, -10, 150, 46, [txt("{arma_nome} [J]", 12, 4, 13),
                                                            txt("Tab troca de arma", 12, 24, 12, [200, 200, 200])],
            cond("dialogo_aberto", "==", False) + cond("arma_infinita", "==", True)),
-    {"id": "stick", "tipo": "joystick", "ancora": "base_esq", "x": 30, "y": -30, "w": 170, "h": 170, "some_com_teclado": True},
+    {"id": "stick", "tipo": "joystick", "ancora": "base_esq", "x": 30, "y": -66, "w": 170, "h": 170, "some_com_teclado": True},
     {"id": "bt_atacar", "tipo": "botao", "forma": "circulo", "ancora": "base_dir", "x": -24, "y": -24, "w": 84, "h": 84,
      "texto": "ATACAR", "entrada": "atacar", "some_com_teclado": True, "estilo": vidro},
     {"id": "bt_trocar", "tipo": "botao", "forma": "circulo", "ancora": "base_dir", "x": -118, "y": -30, "w": 56, "h": 56,
@@ -666,7 +666,7 @@ falas = {
 principal = {
     "formato": 1,
     "estado": {
-        "tipo": "rpg", "vars": V,
+        "tipo": "rpg", "vars": V, "tela": {"modo": "expandir"},
         "camera": {"x": 400, "y": 400, "zoom": 1, "seguir": "jogador", "suavizar": 6, "modo": "restrito",
                    "limites": {"x0": 0, "y0": 0, "x1": C * T, "y1": L * T}},
         "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]},
