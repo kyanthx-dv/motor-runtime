@@ -16,6 +16,8 @@
 //!   `[0, 0]`, o canto de cima à esquerda). O cursor de sprite é do próprio sistema: não atrasa e vale em qualquer
 //!   modo de tela. No celular não existe cursor e `estado.cursor` é ignorado.
 //! - Só o `cena.json` principal pode definir `cursor`.
+//! - `estado.cursor_cena` (em qualquer cena): `"menu"` faz a cena inteira usar o cursor de `menu` em vez do de `jogo`
+//!   (ex.: uma loja, com `jogo: escondido` no resto do jogo); `"jogo"` é o padrão.
 use serde_json::Value;
 
 pub const LADO_MAX: u32 = 128;
@@ -125,6 +127,15 @@ fn forma(v: &Value, onde: &str) -> Result<Forma, String> {
 }
 
 /// Lê `estado.cursor`. Ausente = `None` (nada muda no cursor).
+/// `estado.cursor_cena`: a cena usa o cursor de `menu` (true) ou o de `jogo` (false, o padrão).
+pub fn cena_usa_menu(estado: &Value) -> Result<bool, String> {
+    match estado.get("cursor_cena").map(Value::as_str) {
+        None | Some(Some("jogo")) => Ok(false),
+        Some(Some("menu")) => Ok(true),
+        _ => Err("estado.cursor_cena: use \"jogo\" ou \"menu\"".to_string()),
+    }
+}
+
 pub fn ler(estado: &Value) -> Result<Option<Cursores>, String> {
     let Some(v) = estado.get("cursor") else {
         return Ok(None);
@@ -219,6 +230,15 @@ pub fn decodificar(bytes: &[u8], ponto: (u32, u32)) -> Result<Imagem, String> {
 mod testes {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cursor_cena_aceita_jogo_e_menu_e_recusa_o_resto() {
+        assert_eq!(cena_usa_menu(&json!({})), Ok(false));
+        assert_eq!(cena_usa_menu(&json!({"cursor_cena": "jogo"})), Ok(false));
+        assert_eq!(cena_usa_menu(&json!({"cursor_cena": "menu"})), Ok(true));
+        assert!(cena_usa_menu(&json!({"cursor_cena": "loja"})).is_err());
+        assert!(cena_usa_menu(&json!({"cursor_cena": true})).is_err());
+    }
 
     fn png_rgba(w: u32, h: u32) -> Vec<u8> {
         let mut saida = Vec::new();

@@ -1,6 +1,7 @@
 {
  "formato": 1,
  "estado": {
+  "cursor_cena": "menu",
   "vars": {
    "pontos": 0,
    "vidas": 3,

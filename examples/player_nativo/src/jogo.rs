@@ -594,6 +594,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         for n in &cenas_extra {
             let pk = carregar_pacote(origem, Some(n)).map_err(|e| format!("cena \"{n}\": {e}"))?;
             progresso::conferir_extra(&pk.cena.estado, n)?;
+            cursor::cena_usa_menu(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             progresso::conferir_persistidas(&pk.cena.estado, &persistir, n, &cena.estado)?;
             let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
@@ -627,6 +628,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mao_padrao = Forma::Sistema("mao".into());
     let mut cursores_sdl: HashMap<String, sdl2::mouse::Cursor> = HashMap::new();
     let mut cursor_no_menu: Option<u8> = None;
+    let mut cursor_cena_menu = cursor::cena_usa_menu(&cena.estado)?;
     let mut cena_atual: Option<String> = None;
     // Mouse e toque sobre a interface: `ui_eventos` espera o próximo passo para virar regras.
     let mut ponteiro_ui = crate::ui::Ponteiro::default();
@@ -1143,6 +1145,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     fontes.insert(arq.clone(), f.clone());
                 }
                 cena = pk.cena;
+                cursor_cena_menu = cursor::cena_usa_menu(&cena.estado)?;
+                cursor_no_menu = None;
                 progresso::aplicar(&mut cena, &persistir, &vars);
                 ao_entrar = progresso::capturar(&cena, &persistir);
                 cena_atual = alvo;
@@ -1188,6 +1192,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 1
             } else if ponteiro_ui.sobre_algo() {
                 2
+            } else if cursor_cena_menu {
+                1
             } else {
                 0
             };
