@@ -81,6 +81,8 @@ struct Acao {
 
 #[derive(Debug, Clone, PartialEq)]
 struct Comando {
+    /// Chamada de quem é da mesma equipe do alvo (e tem equipe) é ignorada: sem dano entre aliados.
+    entre_equipes: bool,
     parametros: Vec<String>,
     se: Vec<Cond>,
     acoes: Vec<Acao>,
@@ -102,6 +104,8 @@ pub struct Defs(BTreeMap<String, Def>);
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chamada {
     pub alvo: u64,
+    /// Quem chamou (objeto do script, ou o outro objeto da colisão numa regra); 0 = ninguém.
+    pub origem: u64,
     /// `"componente.comando"`.
     pub comando: String,
     pub args: Map<String, Value>,
@@ -296,13 +300,28 @@ fn lim_de(v: &Value, onde: &str, attrs: &Map<String, Value>) -> Result<Lim, Stri
 
 /// Lê `estado.componentes`. Ausente = nenhum.
 pub fn ler(estado: &Value) -> Result<Defs, String> {
-    let Some(v) = estado.get("componentes") else {
-        return Ok(Defs::default());
+    // `basico` existe em todo jogo: a equipe do objeto (quem é da mesma equipe não causa dano um ao outro nos
+    // comandos com `entre_equipes`). Objeto sem `basico` declarado vale como equipe "" (sem equipe).
+    let embutido = serde_json::json!({"basico": {
+        "atributos": {"equipe": ""},
+        "comandos": {"mudar_equipe": {"parametros": ["nome"],
+            "fazer": [{"definir": {"atributo": "equipe", "valor": "$nome"}}]}}}});
+    let mut tudo = match estado.get("componentes") {
+        None => Map::new(),
+        Some(v) => v
+            .as_object()
+            .cloned()
+            .ok_or("estado.componentes precisa ser um objeto (nome do componente → definição)")?,
     };
-    let m = v
-        .as_object()
-        .ok_or("estado.componentes precisa ser um objeto (nome do componente → definição)")?;
-    if m.len() > MAX_COMPONENTES {
+    if tudo.contains_key("basico") {
+        return Err(
+            "estado.componentes: \"basico\" já existe em todo objeto e não pode ser redefinido"
+                .into(),
+        );
+    }
+    tudo.extend(embutido.as_object().cloned().unwrap_or_default());
+    let m = &tudo;
+    if m.len() > MAX_COMPONENTES + 1 {
         return Err(format!(
             "estado.componentes: no máximo {MAX_COMPONENTES} componentes"
         ));
@@ -387,7 +406,7 @@ pub fn ler(estado: &Value) -> Result<Defs, String> {
                     .ok_or_else(|| format!("{o}: precisa ser um objeto"))?;
                 if let Some(k) = cdm
                     .keys()
-                    .find(|k| !["parametros", "se", "fazer"].contains(&k.as_str()))
+                    .find(|k| !["parametros", "se", "fazer", "entre_equipes"].contains(&k.as_str()))
                 {
                     return Err(format!("{o}: chave desconhecida \"{k}\""));
                 }
@@ -422,9 +441,16 @@ pub fn ler(estado: &Value) -> Result<Defs, String> {
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
+                let entre_equipes = match cdm.get("entre_equipes") {
+                    None => false,
+                    Some(v) => v
+                        .as_bool()
+                        .ok_or_else(|| format!("{o}.entre_equipes: true ou false"))?,
+                };
                 comandos.insert(
                     cn.clone(),
                     Comando {
+                        entre_equipes,
                         parametros,
                         se: cond_de(cdm.get("se"), &o, &atributos)?,
                         acoes,
@@ -626,6 +652,18 @@ pub fn executar(defs: &Defs, cena: &mut Cena, chamadas: Vec<Chamada>) -> Saida {
             ));
             continue;
         }
+        if cmd.entre_equipes && ch.origem != 0 {
+            let equipe = |id: u64| {
+                cena.get(id)
+                    .and_then(|e| e.componente("basico"))
+                    .and_then(|b| b.get("equipe").and_then(Value::as_str).map(str::to_string))
+                    .unwrap_or_default()
+            };
+            let minha = equipe(ch.origem);
+            if !minha.is_empty() && minha == equipe(ch.alvo) {
+                continue;
+            }
+        }
         if !vale(&cmd.se, &attrs) {
             continue;
         }
@@ -717,6 +755,7 @@ mod testes {
     fn ch(alvo: u64, cmd: &str, args: Value) -> Chamada {
         Chamada {
             alvo,
+            origem: 0,
             comando: cmd.into(),
             args: args.as_object().cloned().unwrap_or_default(),
         }
@@ -887,5 +926,57 @@ mod testes {
             json!([{"chamar": {"alvo": "a", "comando": "vida.blindar"}}])
         )
         .is_err());
+    }
+
+    #[test]
+    fn mesma_equipe_nao_causa_dano_com_entre_equipes_e_basico_e_embutido() {
+        let mut j = jogo();
+        j["estado"]["componentes"]["vida"]["comandos"]["dano"]["entre_equipes"] = json!(true);
+        j["entidades"] = json!([
+            {"id": 1, "nome": "a", "basico": {"equipe": "monstros"}, "vida": {}},
+            {"id": 2, "nome": "b", "basico": {"equipe": "monstros"}, "vida": {}},
+            {"id": 3, "nome": "c", "basico": {"equipe": "herois"}, "vida": {}},
+            {"id": 4, "nome": "d", "vida": {}}]);
+        preparar(&mut j).unwrap();
+        let defs = ler(&j["estado"]).unwrap();
+        let mut c = Cena::nova();
+        runtime_core::serializador::de_json(&mut c, &j).unwrap();
+        let de = |origem: u64, alvo: u64| Chamada {
+            origem,
+            ..ch(alvo, "vida.dano", json!({"valor": 10}))
+        };
+        executar(
+            &defs,
+            &mut c,
+            vec![de(1, 2), de(3, 2), de(4, 4), de(0, 1), de(1, 4)],
+        );
+        assert_eq!(
+            atual(&c, 2, "atual").as_f64(),
+            Some(90.0),
+            "só o herói machucou o monstro"
+        );
+        assert_eq!(
+            atual(&c, 4, "atual").as_f64(),
+            Some(80.0),
+            "sem equipe não protege"
+        );
+        assert_eq!(
+            atual(&c, 1, "atual").as_f64(),
+            Some(90.0),
+            "sem origem também vale"
+        );
+        // Trocar de equipe por comando embutido.
+        executar(
+            &defs,
+            &mut c,
+            vec![ch(3, "basico.mudar_equipe", json!({"nome": "monstros"}))],
+        );
+        assert_eq!(
+            c.get(3).unwrap().componente("basico").unwrap()["equipe"],
+            json!("monstros")
+        );
+        assert!(ler(&json!({"componentes": {"basico": {}}}))
+            .unwrap_err()
+            .contains("basico"));
     }
 }
