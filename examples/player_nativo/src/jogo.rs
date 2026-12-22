@@ -1720,6 +1720,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
     }
+    // Android: se o desligamento normal travar (som, janela), o processo morre em 2 s do mesmo jeito; senão a próxima
+    // abertura do jogo encontraria o SDL ainda ligado.
+    #[cfg(target_os = "android")]
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(2));
+        std::process::exit(0);
+    });
     println!(
         "player: saiu normalmente | quadros {total_quadros} | passos {total_passos} | saturados {} | carga final {carga}",
         relogio.saturados

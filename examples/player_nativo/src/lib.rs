@@ -49,8 +49,11 @@ pub extern "C" fn SDL_main(
         pacote: Some("jogo".to_string()),
         ..Opcoes::padrao()
     };
-    match executar(op) {
+    let codigo = match executar(op) {
         Ok(()) => 0,
         Err(_) => 1, // `executar` já mostrou o erro (log e caixa de mensagem)
-    }
+    };
+    // Fim do jogo = fim do processo. Se só voltasse, o Android deixaria o app vivo com o SDL "ligado" dentro dele e a
+    // próxima abertura falharia com "Cannot initialize `Sdl` from more than one thread".
+    std::process::exit(codigo)
 }
