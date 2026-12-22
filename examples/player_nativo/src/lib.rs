@@ -9,6 +9,7 @@ pub mod componentes;
 pub mod cursor;
 pub mod efeitos;
 pub mod empacotar;
+pub mod erros;
 pub mod fonte;
 pub mod forma;
 pub mod hitbox;

@@ -95,6 +95,8 @@ pub struct Opcoes {
     pub cliques: Vec<(f64, i32, i32)>,
     /// Pasta do save (testes). Sem isto vale a pasta de dados do usuário do sistema.
     pub pasta_save: Option<String>,
+    /// Arquivo JSON onde o player grava os erros de execução (total, cena, origem, mensagem, contagem).
+    pub erros: Option<String>,
 }
 
 impl Opcoes {
@@ -111,6 +113,7 @@ impl Opcoes {
             teclas: Vec::new(),
             cliques: Vec::new(),
             pasta_save: None,
+            erros: None,
         }
     }
 }
@@ -535,7 +538,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
     let mut toque_usado = false;
-    let mut erros_vistos: std::collections::HashSet<String> = std::collections::HashSet::new();
+    // Erros de execução: nunca derrubam o jogo; o editor lê o arquivo de `--erros` (contador e origem de cada um).
+    let mut registro_erros =
+        crate::erros::Registro::novo(op.erros.as_ref().map(std::path::PathBuf::from));
     // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
     let mut hud_elementos = if modo_pacote {
         hud_jogo::ler(&cena.estado)?
@@ -1255,8 +1260,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     std::mem::take(&mut fila_comp),
                 );
                 for erro in &r.erros {
-                    if erros_vistos.len() < 64 && erros_vistos.insert(erro.clone()) {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "componentes", erro) {
                         eprintln!("player: {erro}");
+                        registro_erros.gravar();
                     }
                 }
                 if let Some(d) = &mut audio {
@@ -1341,8 +1348,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 fila_comp.extend(s.chamadas.iter().cloned());
                 for erro in &s.erros {
                     // Cada mensagem aparece uma vez (um erro que se repete a 60 Hz não pode inundar o console).
-                    if erros_vistos.len() < 64 && erros_vistos.insert(erro.clone()) {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "script", erro) {
                         eprintln!("player: {erro}");
+                        registro_erros.gravar();
                     }
                 }
                 if let Some(d) = &mut audio {

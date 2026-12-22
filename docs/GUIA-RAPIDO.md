@@ -518,3 +518,13 @@ Todo objeto tem o componente embutido `basico` (não precisa ser definido, e nã
 Um comando com `"entre_equipes": true` é ignorado quando quem chamou e o alvo têm a **mesma equipe** (não vazia): sem dano entre aliados. Quem chamou é o objeto do script, ou o outro objeto da colisão numa regra. Ler no script: `e.atributo("basico", "equipe")`. A hitbox continua sendo o `Body` do objeto.
 
 `estado.ordenar_por_y`: quem está mais embaixo na tela (y maior) é desenhado por cima, para o personagem passar atrás de árvore e parede em visão de cima. Padrão: ligado em cenas `rpg`, desligado nas outras; `true` ou `false` troca. Objetos na mesma altura mantêm a ordem da cena.
+
+## Registro de erros (para o editor)
+
+O jogo não cai por erro de script ou de componente: a parte com erro é ignorada e o erro vai para o console. Com `--erros ARQUIVO`, o player também grava um JSON que o editor usa para o botão com contador:
+
+```json
+{"total": 12, "erros": [{"cena": "principal", "origem": "script", "mensagem": "script scripts/jogador.rhai (a_cada_passo, entidade 1): ... (line 3, position 5)", "contagem": 12}]}
+```
+
+Mensagens iguais da mesma cena e origem viram um item só com `contagem`. Guarda até 64 itens diferentes; o resto entra só no `total`.
