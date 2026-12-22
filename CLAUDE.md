@@ -7,6 +7,7 @@ Instruções fixas para qualquer sessão do Claude neste repositório. Leia ante
 - Motor de jogos 2D do usuário (GitHub `kyanthx-dv`). Este repo é o runtime em Rust + player nativo SDL2.
 - Repos relacionados: `motor-editor` (core Rust + UI Flutter desktop). `motor-app` e `motor` são privados: não mexer.
 - Estado e contrato do player: `docs/GUIA-RAPIDO.md` e `contracts/CONTRATO.md`. Leia antes de mudar o formato dos jogos.
+- Guia para OUTRAS IAs criarem jogos (autossuficiente): `docs/PARA-IA.md` + `AGENTS.md`. Atualize-o quando surgir recurso novo. Jogo-modelo testado: `examples/player_nativo/jogos/modelo-minimo`.
 
 ## Usuário
 
