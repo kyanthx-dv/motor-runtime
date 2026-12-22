@@ -458,6 +458,13 @@ jobs:
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/pulo-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
+          # Quarto APK: "Ruínas do Eco" (jogo vitrine: RPG com armas, diálogos, quests, props).
+          rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
+          cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/ruinas-do-eco" "$GITHUB_WORKSPACE/$A/assets/jogo"
+          identidade dev.motor.jogo.ruinas "Ruínas do Eco"
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk"
+          unzip -l "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
           cd "$GITHUB_WORKSPACE"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
           # Confere que as três bibliotecas que o SDLActivity carrega estão dentro do APK.
@@ -470,6 +477,7 @@ jobs:
             player-nativo-${{ matrix.abi }}.apk
             defensor-${{ matrix.abi }}.apk
             pulo-${{ matrix.abi }}.apk
+            ruinas-${{ matrix.abi }}.apk
           retention-days: 14
 
   vetores-em-dia:
