@@ -664,6 +664,22 @@ Espada, pistola, espingarda: você só escolhe os números. O sistema cuida de a
 - **Eventos** para regras (`{"evento": "componente", "nome": "arma.acertou"}`): `arma.disparou`, `arma.acertou`, `arma.vazia`, `arma.recarregou`, `arma.trocou`.
 - **Limites (v1):** um portador por cena (o primeiro objeto com `Armas`); inimigos ainda não usam armas; até 12 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
 
+## Coletáveis (`Coletavel`)
+
+Componente em qualquer objeto (moeda, poção, munição, página de diário). Todos os campos são opcionais.
+
+```json
+"Coletavel": {"quem": ["jogador"], "modo": ["tocar", "ima"], "distancia": 24, "ima": {"raio": 120, "velocidade": 240},
+              "dar": {"item": "moeda", "quantidade": 1}, "variavel": {"nome": "pontos", "somar": 10},
+              "chamar": [{"comando": "vida.curar", "args": {"valor": 20}}],
+              "som": "moeda", "particulas": "brilho", "some": true}
+```
+- `quem`: etiquetas de quem coleta (padrão `["jogador"]`; `"*"` = qualquer objeto com posição, até inimigos).
+- `modo`: `tocar` (chegar a `distancia` px; padrão), `ima` (o coletável vai até quem está a `ima.raio` px), `tecla` (E, Espaço ou Enter, perto) e `botao` (`"botao": "pegar"`: vale quando a variável `botao_pegar` está verdadeira, perto; no celular, um botão da interface com `"entrada": "pegar"`).
+- Ao coletar, em ordem: `dar` (item de `estado.itens`, respeita o máximo), `variavel` (`somar` ou `definir`), `chamar` (comando de componente em quem coletou; `"alvo": "coletavel"` chama nele mesmo), `som`, `particulas` (emissor que nasce no coletável) e, salvo `"some": false`, o objeto some (`some: false` coleta uma vez só).
+- Sempre sai o evento `coletavel.coletou` para as regras: `a` = o coletável, `b` = quem coletou. Para qualquer outra coisa (diálogo, quest, soltar outro objeto, efeito) use uma regra: `{"quando": {"evento": "componente", "nome": "coletavel.coletou", "a": {"etiqueta": "chave"}}, "fazer": [...]}`.
+- Não há reaparecimento pronto: use uma regra com `clonar` ou um script. Coletável com chave desconhecida, item ou emissor inexistente dá erro na carga.
+
 ## Trocar o sprite ao vivo (`trocar_sprite`, `estado.sprites_extra`)
 
 Um script pode trocar o desenho do próprio objeto (porta aberta/fechada, inimigo ferido, roupa nova):

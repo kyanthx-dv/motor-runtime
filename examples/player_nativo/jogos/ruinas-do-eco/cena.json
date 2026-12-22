@@ -1396,40 +1396,6 @@
       "etiqueta": "jogador"
      },
      "b": {
-      "etiqueta": "moeda"
-     }
-    },
-    "fazer": [
-     {
-      "dar_item": {
-       "item": "moeda"
-      }
-     },
-     {
-      "emitir": {
-       "nome": "moeda"
-      }
-     },
-     {
-      "particulas": {
-       "emissor": "brilho",
-       "em": "b"
-      }
-     },
-     {
-      "destruir": {
-       "alvo": "b"
-      }
-     }
-    ]
-   },
-   {
-    "quando": {
-     "evento": "gatilho",
-     "a": {
-      "etiqueta": "jogador"
-     },
-     "b": {
       "etiqueta": "cristal"
      }
     },
@@ -5163,6 +5129,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5192,6 +5174,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
@@ -5223,6 +5221,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5252,6 +5266,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
@@ -5283,6 +5313,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5312,6 +5358,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
@@ -5343,6 +5405,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5372,6 +5450,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
@@ -5403,6 +5497,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5432,6 +5542,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
@@ -5463,6 +5589,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5492,6 +5634,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
@@ -5523,6 +5681,22 @@
     "massa": 0,
     "sensor": true
    },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
+   },
    "Sprite": {
     "arquivo": "sprites/moeda.png"
    }
@@ -5552,6 +5726,22 @@
     "h": 16,
     "massa": 0,
     "sensor": true
+   },
+   "Coletavel": {
+    "modo": [
+     "tocar",
+     "ima"
+    ],
+    "distancia": 14,
+    "ima": {
+     "raio": 70,
+     "velocidade": 260
+    },
+    "dar": {
+     "item": "moeda"
+    },
+    "som": "moeda",
+    "particulas": "brilho"
    },
    "Sprite": {
     "arquivo": "sprites/moeda.png"

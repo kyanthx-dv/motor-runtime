@@ -244,7 +244,10 @@ for i in range(5):
 for i in range(14):
     c, l = pega(5, usados, 3)
     usados.append((c, l))
-    nova(f"moeda{i + 1}", c, l, [255, 214, 64], 12, 12, ["moeda"], {"w": 16, "h": 16, "massa": 0, "sensor": True})
+    nova(f"moeda{i + 1}", c, l, [255, 214, 64], 12, 12, ["moeda"], {"w": 16, "h": 16, "massa": 0, "sensor": True},
+         # Coletável pronto: o ímã puxa a moeda quando o jogador chega perto; sem regra nenhuma.
+         {"Coletavel": {"modo": ["tocar", "ima"], "distancia": 14, "ima": {"raio": 70, "velocidade": 260},
+                        "dar": {"item": "moeda"}, "som": "moeda", "particulas": "brilho"}})
 for i in range(8):
     c, l = pega(8)
     nova(f"coelho{i + 1}", c, l, [255, 225, 235], 12, 12, ["coelho"], {"w": 16, "h": 16, "massa": 0, "sensor": True},
@@ -585,7 +588,6 @@ def dlg(nome):
 
 regras = [
     dano_visual("lobo"), dano_visual("guarda"),
-    reg(toca("moeda"), [{"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
     reg(toca("cristal"), [{"dar_item": {"item": "cristal"}}, {"emitir": {"nome": "cristal"}}, {"particulas": {"emissor": "brilho", "em": "b"}},
                           {"efeito": {"tipo": "flash", "cor": [120, 255, 240], "alfa": 0.3, "duracao": 0.25}}, {"destruir": {"alvo": "b"}}]),
     reg(toca("cogumelo"), [{"dar_item": {"item": "cogumelo"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),

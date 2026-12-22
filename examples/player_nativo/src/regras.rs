@@ -779,6 +779,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                 && !n.starts_with("animacao.")
                 && !n.starts_with("dialogo.")
                 && !n.starts_with("quest.")
+                && n != "coletavel.coletou"
             {
                 return Err(format!(
                     "{onde}.quando: não existe o gatilho \"{n}\" em estado.componentes"
@@ -1100,7 +1101,9 @@ pub fn aplicar(
                 {
                     continue;
                 }
-                executar(&r.fazer, i, (id, 0), cena, &mut saida, &mut mortos)?;
+                // `b` = o outro objeto do evento, quando há (quem coletou, por exemplo).
+                let outro = dados.get("outro").and_then(Value::as_u64).unwrap_or(0);
+                executar(&r.fazer, i, (id, outro), cena, &mut saida, &mut mortos)?;
             }
             continue;
         }

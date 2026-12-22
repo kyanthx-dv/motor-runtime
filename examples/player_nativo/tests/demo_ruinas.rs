@@ -18,6 +18,7 @@ struct Jogo {
     catalogo: armas::Catalogo,
     armas: armas::Armas,
     sons: Vec<String>,
+    coletaveis: player_nativo::coletaveis::Coletaveis,
     tintas: Vec<(u64, player_nativo::tintas::Pedido)>,
     efeitos: Vec<player_nativo::efeitos::Efeito>,
 }
@@ -34,6 +35,7 @@ impl Jogo {
             catalogo: armas::ler(&pk.cena.estado).expect("armas"),
             armas: armas::Armas::novo(),
             sons: Vec::new(),
+            coletaveis: player_nativo::coletaveis::Coletaveis::novo(),
             tintas: Vec::new(),
             efeitos: Vec::new(),
             cena: pk.cena,
@@ -65,6 +67,19 @@ impl Jogo {
         self.fila.extend(a.chamadas);
         self.sons.extend(a.emitidos);
         evs.extend(a.eventos);
+        let et0 = regras::Etiquetas::de_cena(&self.cena);
+        let c = self.coletaveis.passo(
+            &mut self.cena,
+            &et0,
+            player_nativo::coletaveis::Entrada::default(),
+            pacote::DT_PASSO,
+        );
+        self.erros.extend(c.erros);
+        self.sons.extend(c.emitidos);
+        evs.extend(c.eventos);
+        if c.destruiu {
+            self.cena.flush();
+        }
         if !self.fila.is_empty() {
             let r =
                 componentes::executar(&self.defs, &mut self.cena, std::mem::take(&mut self.fila));
@@ -533,4 +548,17 @@ fn dano_do_lobo_tinge_pisca_e_pede_vinheta() {
         p,
         player_nativo::tintas::Pedido::Piscar { .. }
     )));
+}
+
+#[test]
+fn moeda_e_coletavel_com_ima_e_vira_item() {
+    let mut j = Jogo::novo();
+    assert_eq!(j.var("item_moeda"), 0.0);
+    j.ir_ate("moeda1");
+    for _ in 0..30 {
+        j.passo();
+    }
+    assert_eq!(j.var("item_moeda"), 1.0, "uma moeda, uma vez só");
+    assert!(j.sons.iter().any(|s| s == "moeda"));
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
 }
