@@ -525,7 +525,7 @@ Tudo opcional, em cima do `Animacao` de sempre:
 ```
 
 - **Embutidas** (`esquerda`, `direita`, `cima`, `baixo`, `acao`): se você declarar uma, ela **substitui** as teclas e os botões padrão daquele controle (as que você não declarar seguem como antes: setas/WASD/Espaço, direcional e botão `a`).
-- **Suas ações** (letras minúsculas, números e `_`, até 16): enquanto apertadas, a variável `botao_<nome>` (ex.: `botao_atacar`; declare em `estado.vars`) fica `true`, igual aos botões de toque de mesmo nome. Use em regras (`se`) ou em scripts (`e.ler("botao_atacar")`).
+- **Suas ações** (letras minúsculas, números e `_`, até 16): enquanto apertadas, a variável `botao_<nome>` (ex.: `botao_atacar`; declare em `estado.vars`) fica `true`, igual aos botões de toque de mesmo nome. Um botão da interface com `"entrada": "atacar"` e a ação `atacar` (tecla J) valem os dois juntos: tecla ou toque. Um toque rápido vale pelo menos um passo do jogo. Use em regras (`se`) ou em scripts (`e.ler("botao_atacar")`).
 - `teclas` são nomes de tecla do SDL (`A`, `Space`, `Left`, `Return`, `Left Shift`...); nome desconhecido dá erro na carga. `gamepad`: `a b x y start voltar lb rb lt rt l3 r3 cima baixo esquerda direita`.
 - **Controle (gamepad):** o analógico esquerdo (zona morta de 25%) e o direcional sempre movem o jogador; `start` abre o menu de pausa; nos menus o direcional navega, `a` confirma e `b` volta. Controles ligados depois de abrir o jogo também funcionam.
 - Com um menu aberto, nenhuma ação (sua ou embutida) vale. O jogador remapear teclas dentro do jogo ainda não existe: quem define é o `cena.json`.
