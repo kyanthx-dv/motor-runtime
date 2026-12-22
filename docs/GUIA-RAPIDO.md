@@ -251,7 +251,7 @@ Um jogo pode ter várias cenas (fases). A primeira é o `cena.json`; as outras f
 - **`persistir`**: variáveis de `estado.vars` que passam de uma cena para a outra (a cena nova começa com as variáveis dela, e essas recebem o valor que tinham). Reiniciar a cena (R ou menu) volta a esses valores de quando a cena começou.
 - **Salvar**: com `id_jogo`, o player grava `{cena, variáveis persistidas}` sozinho a cada `ir_para`, e também quando uma regra tem `{"salvar":{}}`. O arquivo fica na pasta de dados do usuário do sistema (no celular, a pasta privada do app). Save ilegível ou de cena que não existe mais é ignorado.
 - **Menus**: `carregar` volta ao progresso salvo (sem save, começa um jogo novo) e `novo_jogo` apaga o save e volta à primeira cena. `reiniciar` recomeça a cena atual.
-- **Só o `cena.json` principal** define `tela`, `controles`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir` e `id_jogo`. As outras cenas trazem entidades, `vars`, `regras`, `hud`, `camera`, `musica` e `gravidade`, e usam os sons e as fontes do jogo (fontes de HUD novas são carregadas com a cena).
+- **Só o `cena.json` principal** define `tela`, `controles`, `acoes`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir`, `id_jogo`, `pausa_padrao`, `esc` e `pausa_congela`. As outras cenas trazem entidades, `vars`, `regras`, `hud`, `camera`, `musica` e `gravidade`, e usam os sons e as fontes do jogo (fontes de HUD novas são carregadas com a cena).
 - Teste sem mão humana: `--pasta-save PASTA` troca a pasta do save.
 
 Exemplo pronto: o Pulo das Moedas tem duas fases (10 moedas levam à fase 2, e mais 8 vencem), com "Continuar" e "Novo jogo" na tela de início.
@@ -513,6 +513,24 @@ Tudo opcional, em cima do `Animacao` de sempre:
 - **`auto`:** a cada passo o player escolhe a animação pela `Velocity`: `subindo` (vy < -30), `caindo` (vy > 60), `andando` (|vx| > 10) ou `parado`. O que faltar no `auto` cai em `parado`. Sem `auto`, nada troca sozinho. Combina com `Sprite.espelhar: "auto"` (vira para o lado em que anda).
 - **`{"animar": {"alvo": "a", "nome": "ataque"}}`** (ação de regra; `alvo` = `a`, `b` ou o nome de uma entidade): toca essa animação por cima do `auto`. Com `"repetir": false` o `auto` volta sozinho ao terminar; se ela repete, vale até `{"animar": {"alvo": "a", "nome": "auto"}}`. Chamar de novo recomeça a animação.
 - **`eventos`** (dentro de uma animação): `{"3": "golpe"}` dispara, ao entrar no quadro 3, o evento `{"evento": "componente", "nome": "animacao.golpe", "a": {"etiqueta": "heroi"}}` (`a` = quem animou). Use para criar o golpe, o som do passo, o tiro no quadro certo.
+
+## Ações com nome e controle (gamepad)
+
+```json
+"acoes": {
+  "acao":     {"teclas": ["Space", "Z"], "gamepad": ["a"]},
+  "esquerda": {"teclas": ["A", "Left"],  "gamepad": ["esquerda"]},
+  "atacar":   {"teclas": ["J"],          "gamepad": ["x", "rb"]}
+}
+```
+
+- **Embutidas** (`esquerda`, `direita`, `cima`, `baixo`, `acao`): se você declarar uma, ela **substitui** as teclas e os botões padrão daquele controle (as que você não declarar seguem como antes: setas/WASD/Espaço, direcional e botão `a`).
+- **Suas ações** (letras minúsculas, números e `_`, até 16): enquanto apertadas, a variável `botao_<nome>` (ex.: `botao_atacar`; declare em `estado.vars`) fica `true`, igual aos botões de toque de mesmo nome. Use em regras (`se`) ou em scripts (`e.ler("botao_atacar")`).
+- `teclas` são nomes de tecla do SDL (`A`, `Space`, `Left`, `Return`, `Left Shift`...); nome desconhecido dá erro na carga. `gamepad`: `a b x y start voltar lb rb lt rt l3 r3 cima baixo esquerda direita`.
+- **Controle (gamepad):** o analógico esquerdo (zona morta de 25%) e o direcional sempre movem o jogador; `start` abre o menu de pausa; nos menus o direcional navega, `a` confirma e `b` volta. Controles ligados depois de abrir o jogo também funcionam.
+- Com um menu aberto, nenhuma ação (sua ou embutida) vale. O jogador remapear teclas dentro do jogo ainda não existe: quem define é o `cena.json`.
+- Só o `cena.json` principal define `acoes` (como `controles`).
+- Detalhe: o jogador do movimento nativo (`estado.tipo`) ganha `Velocity` sozinho se não tiver; sem isso ele não saía do lugar.
 
 ## Tipo de cena e colisão por lados
 

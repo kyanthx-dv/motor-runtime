@@ -118,6 +118,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         )
     })?;
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    garantir_velocity_do_jogador(&mut json);
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
@@ -144,6 +145,30 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
 
 /// `estado.tipo`: "plataforma" ou "rpg". Define a gravidade padrão quando a cena não traz a sua
 /// (plataforma cai, rpg não), sem mexer em quem já declarou `gravidade`.
+/// Com `estado.tipo` (e sem `movimento_nativo: false`), o jogador do movimento nativo anda mudando a `Velocity`; sem
+/// esse componente ele ficaria parado sem nenhum aviso. Então ele ganha `Velocity {0, 0}` se faltar.
+fn garantir_velocity_do_jogador(json: &mut Value) {
+    let nativo = json.get("estado").is_some_and(|e| {
+        e.get("tipo").is_some() && e.get("movimento_nativo") != Some(&Value::Bool(false))
+    });
+    if !nativo {
+        return;
+    }
+    let Some(lista) = json.get_mut("entidades").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for e in lista {
+        let Some(o) = e.as_object_mut() else { continue };
+        let eh_jogador = o.get("nome").and_then(Value::as_str) == Some("jogador")
+            || o.get("Etiquetas")
+                .and_then(Value::as_array)
+                .is_some_and(|a| a.iter().any(|t| t.as_str() == Some("jogador")));
+        if eh_jogador && !o.contains_key("Script") && !o.contains_key("Velocity") {
+            o.insert("Velocity".into(), serde_json::json!({"vx": 0, "vy": 0}));
+        }
+    }
+}
+
 fn aplicar_tipo(cena: &mut Cena) -> Result<(), String> {
     let Some(t) = cena.estado.get("tipo") else {
         return Ok(());
@@ -767,5 +792,30 @@ mod testes {
             };
             assert!(e.contains("Sprite.quadro"), "{ruim}: {e}");
         }
+    }
+
+    #[test]
+    fn jogador_do_movimento_nativo_ganha_velocity() {
+        let cena = |extra: &str, estado: &str| {
+            format!(
+                r#"{{"formato":1,"estado":{estado},"entidades":[{{"id":1,"nome":"jogador","Transform":{{"x":1,"y":1}}{extra}}}]}}"#
+            )
+        };
+        let tem = |p: &Pacote| p.cena.get(1).unwrap().componente("Velocity").is_some();
+        assert!(tem(&carregar_texto(&cena("", r#"{"tipo":"rpg"}"#)).unwrap()));
+        assert!(
+            !tem(&carregar_texto(&cena("", "{}")).unwrap()),
+            "sem tipo: nada muda"
+        );
+        assert!(!tem(&carregar_texto(&cena(
+            "",
+            r#"{"tipo":"rpg","movimento_nativo":false}"#
+        ))
+        .unwrap()));
+        let com_script = cena(
+            r#","Script":{"arquivo":"scripts/x.rhai"}"#,
+            r#"{"tipo":"rpg"}"#,
+        );
+        assert!(!tem(&carregar_texto(&com_script).unwrap()));
     }
 }

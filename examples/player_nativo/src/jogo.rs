@@ -22,7 +22,7 @@ use sdl2::audio::{AudioCallback, AudioSpecDesired};
 use sdl2::event::{Event, WindowEvent};
 use sdl2::keyboard::Keycode;
 use sdl2::mouse::MouseButton;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -335,6 +335,120 @@ fn alinhar_visuais(
     true
 }
 
+/// `estado.acoes` já com os nomes de tecla resolvidos para `Keycode`.
+struct AcaoRes {
+    teclas: Vec<Keycode>,
+    pad: Vec<crate::acoes::Botao>,
+}
+
+impl AcaoRes {
+    fn ativa(&self, teclas: &HashSet<Keycode>, pad: &HashSet<crate::acoes::Botao>) -> bool {
+        self.teclas.iter().any(|k| teclas.contains(k)) || self.pad.iter().any(|b| pad.contains(b))
+    }
+}
+
+fn resolver_acao(nome: &str, a: &crate::acoes::Acao) -> Result<AcaoRes, String> {
+    let teclas = a
+        .teclas
+        .iter()
+        .map(|t| {
+            Keycode::from_name(t)
+                .ok_or_else(|| format!("estado.acoes.{nome}: tecla \"{t}\" desconhecida"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(AcaoRes {
+        teclas,
+        pad: a.pad.clone(),
+    })
+}
+
+fn botao_do_sdl(b: sdl2::controller::Button) -> Option<crate::acoes::Botao> {
+    use crate::acoes::Botao;
+    use sdl2::controller::Button as B;
+    Some(match b {
+        B::A => Botao::A,
+        B::B => Botao::B,
+        B::X => Botao::X,
+        B::Y => Botao::Y,
+        B::Start => Botao::Start,
+        B::Back => Botao::Voltar,
+        B::LeftShoulder => Botao::Lb,
+        B::RightShoulder => Botao::Rb,
+        B::LeftStick => Botao::L3,
+        B::RightStick => Botao::R3,
+        B::DPadUp => Botao::Cima,
+        B::DPadDown => Botao::Baixo,
+        B::DPadLeft => Botao::Esq,
+        B::DPadRight => Botao::Dir,
+        _ => return None,
+    })
+}
+
+/// Um botão do controle foi apertado ou solto: atualiza o conjunto, navega o menu ou liga os padrões do jogo.
+fn reagir_pad(
+    b: crate::acoes::Botao,
+    apertado: bool,
+    cfg: &crate::acoes::Config,
+    entrada: &mut crate::input::Entrada,
+    menu: &mut Option<Controlador>,
+    efeitos: &mut Vec<Efeito>,
+    pad: &mut HashSet<crate::acoes::Botao>,
+) {
+    use crate::acoes::Botao;
+    use crate::input::Direcao;
+    if apertado {
+        pad.insert(b);
+    } else {
+        pad.remove(&b);
+    }
+    let dir = match b {
+        Botao::Esq => Some((Direcao::Esquerda, 0)),
+        Botao::Dir => Some((Direcao::Direita, 1)),
+        Botao::Cima => Some((Direcao::Cima, 2)),
+        Botao::Baixo => Some((Direcao::Baixo, 3)),
+        _ => None,
+    };
+    let aberto = menu.as_ref().is_some_and(Controlador::aberto);
+    if apertado && aberto {
+        let tecla = match b {
+            Botao::Cima => Some(TeclaMenu::Cima),
+            Botao::Baixo => Some(TeclaMenu::Baixo),
+            Botao::A => Some(TeclaMenu::Confirmar),
+            Botao::B | Botao::Start => Some(TeclaMenu::Voltar),
+            _ => None,
+        };
+        if let (Some(t), Some(m)) = (tecla, menu.as_mut()) {
+            efeitos.push(m.tecla(t));
+        }
+        return;
+    }
+    if apertado && b == Botao::Start {
+        if let Some(m) = menu.as_mut().filter(|m| m.tem_pausa()) {
+            entrada.soltar_tudo();
+            m.abrir_pausa();
+        }
+        return;
+    }
+    // Soltar sempre solta; apertar só vale sem menu e se o jogo não trocou esse controle por uma ação sua.
+    if let Some((d, i)) = dir {
+        if cfg.embutidas[i].is_none() {
+            entrada.pad_direcao(d, apertado && !aberto);
+        }
+    } else if b == Botao::A && cfg.embutidas[4].is_none() {
+        entrada.pad_acao(apertado && !aberto);
+    }
+}
+
+/// Analógico: tira a zona morta (25%) e reescala para 0..1.
+fn sem_zona_morta(valor: i16) -> f32 {
+    let v = f32::from(valor) / 32767.0;
+    if v.abs() < 0.25 {
+        0.0
+    } else {
+        v.signum() * ((v.abs() - 0.25) / 0.75).min(1.0)
+    }
+}
+
 fn preparar_sprites(
     render: &mut RendererSdl,
     sprites: &[Option<pacote::SpriteVisual>],
@@ -512,6 +626,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     println!("player: {}", render.descricao());
     let vsync = render.tem_vsync();
     let mut eventos = sdl.event_pump()?;
+    // Controles (gamepad): abre os que já estão ligados; os que chegarem depois entram por evento.
+    let gc_sub = sdl.game_controller().ok();
+    let mut controles_abertos: Vec<sdl2::controller::GameController> = Vec::new();
+    if let Some(gc) = &gc_sub {
+        for i in 0..gc.num_joysticks().unwrap_or(0) {
+            if gc.is_game_controller(i) {
+                if let Ok(c) = gc.open(i) {
+                    controles_abertos.push(c);
+                }
+            }
+        }
+    }
+    let mut teclas_ap: HashSet<Keycode> = HashSet::new();
+    let mut pad_ap: HashSet<crate::acoes::Botao> = HashSet::new();
+    let mut pad_eixo = (0.0f32, 0.0f32);
 
     let mut carga = op.carga;
     let modo_pacote = op.pacote.is_some();
@@ -649,6 +778,17 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         Vec::new()
     };
     let padroes = crate::padroes::ler(&cena.estado)?;
+    let acoes_cfg = crate::acoes::ler(&cena.estado)?;
+    let embutidas_res: Vec<Option<AcaoRes>> = crate::acoes::EMBUTIDAS
+        .iter()
+        .zip(&acoes_cfg.embutidas)
+        .map(|(n, a)| a.as_ref().map(|a| resolver_acao(n, a)).transpose())
+        .collect::<Result<_, _>>()?;
+    let nomeadas_res: Vec<(String, AcaoRes)> = acoes_cfg
+        .nomeadas
+        .iter()
+        .map(|(n, a)| resolver_acao(n, a).map(|r| (n.clone(), r)))
+        .collect::<Result<_, _>>()?;
     let mut viradas = crate::espelho::Viradas::default();
     let mut tempo = crate::tempo::Tempo::default();
     let persistir = progresso::ler_persistir(&cena.estado)?;
@@ -879,7 +1019,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             match &ev {
-                Event::KeyDown { .. } => entrada_fisica = true,
+                Event::KeyDown { keycode, .. } => {
+                    entrada_fisica = true;
+                    if let Some(k) = keycode {
+                        teclas_ap.insert(*k);
+                    }
+                }
+                Event::KeyUp {
+                    keycode: Some(k), ..
+                } => {
+                    teclas_ap.remove(k);
+                }
+                Event::ControllerButtonDown { .. } | Event::ControllerAxisMotion { .. } => {
+                    entrada_fisica = true
+                }
                 Event::MouseMotion { which, .. } if *which != MOUSE_DO_TOQUE => {
                     entrada_fisica = true
                 }
@@ -1104,10 +1257,85 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Space => entrada.acao_tecla(false),
                     _ => {}
                 },
+                Event::ControllerDeviceAdded { which, .. } => {
+                    if let Some(gc) = &gc_sub {
+                        if let Ok(c) = gc.open(which) {
+                            controles_abertos.push(c);
+                        }
+                    }
+                }
+                Event::ControllerDeviceRemoved { which, .. } => {
+                    controles_abertos.retain(|c| c.instance_id() != which);
+                    if controles_abertos.is_empty() {
+                        pad_ap.clear();
+                        pad_eixo = (0.0, 0.0);
+                        entrada.pad_analogico(0.0, 0.0);
+                        entrada.pad_acao(false);
+                        for d in [
+                            Direcao::Esquerda,
+                            Direcao::Direita,
+                            Direcao::Cima,
+                            Direcao::Baixo,
+                        ] {
+                            entrada.pad_direcao(d, false);
+                        }
+                    }
+                }
+                Event::ControllerButtonDown { button, .. } => {
+                    if let Some(b) = botao_do_sdl(button) {
+                        reagir_pad(
+                            b,
+                            true,
+                            &acoes_cfg,
+                            &mut entrada,
+                            &mut menu,
+                            &mut efeitos,
+                            &mut pad_ap,
+                        );
+                    }
+                }
+                Event::ControllerButtonUp { button, .. } => {
+                    if let Some(b) = botao_do_sdl(button) {
+                        reagir_pad(
+                            b,
+                            false,
+                            &acoes_cfg,
+                            &mut entrada,
+                            &mut menu,
+                            &mut efeitos,
+                            &mut pad_ap,
+                        );
+                    }
+                }
+                Event::ControllerAxisMotion { axis, value, .. } => {
+                    use sdl2::controller::Axis;
+                    match axis {
+                        Axis::LeftX => pad_eixo.0 = sem_zona_morta(value),
+                        Axis::LeftY => pad_eixo.1 = sem_zona_morta(value),
+                        Axis::TriggerLeft | Axis::TriggerRight => {
+                            let b = if axis == Axis::TriggerLeft {
+                                crate::acoes::Botao::Lt
+                            } else {
+                                crate::acoes::Botao::Rt
+                            };
+                            if value > 16000 {
+                                pad_ap.insert(b);
+                            } else {
+                                pad_ap.remove(&b);
+                            }
+                        }
+                        _ => {}
+                    }
+                    let livre = !menu_aberto(&menu);
+                    let (x, y) = if livre { pad_eixo } else { (0.0, 0.0) };
+                    entrada.pad_analogico(x, y);
+                }
                 Event::Window {
                     win_event: WindowEvent::FocusLost,
                     ..
                 } => {
+                    teclas_ap.clear();
+                    pad_ap.clear();
                     entrada.soltar_tudo();
                     // Saiu do app (celular) ou trocou de janela: com menu de pausa, o jogo espera por quem volta.
                     if let Some(m) = &mut menu {
@@ -1360,9 +1588,28 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 );
             }
             entrada.definir_ui(dirs, acao, eixo, apertados);
+            // `estado.acoes`: teclas e botões de controle das ações embutidas e das suas (menu aberto: nada vale).
+            let livre = !menu_aberto(&menu);
+            for (i, a) in embutidas_res.iter().enumerate() {
+                let Some(a) = a else { continue };
+                let on = livre && a.ativa(&teclas_ap, &pad_ap);
+                match i {
+                    0 => entrada.tecla(Direcao::Esquerda, on),
+                    1 => entrada.tecla(Direcao::Direita, on),
+                    2 => entrada.tecla(Direcao::Cima, on),
+                    3 => entrada.tecla(Direcao::Baixo, on),
+                    _ => entrada.acao_tecla(on),
+                }
+            }
             cena.entrada = entrada.eixos();
-            // Botões extras de `estado.controles` viram variáveis `botao_<nome>` (se o jogo as declarou).
-            for (nome, apertado) in entrada.estado_dos_botoes() {
+            // Botões extras (toque em `estado.controles` e `estado.acoes`) viram variáveis `botao_<nome>`.
+            let mut botoes_vars: HashMap<String, bool> =
+                entrada.estado_dos_botoes().into_iter().collect();
+            for (nome, a) in &nomeadas_res {
+                let on = livre && a.ativa(&teclas_ap, &pad_ap);
+                *botoes_vars.entry(nome.clone()).or_insert(false) |= on;
+            }
+            for (nome, apertado) in botoes_vars {
                 if nome != "acao" {
                     let _ =
                         cena.var_definir(&format!("botao_{nome}"), &serde_json::json!(apertado));
@@ -1887,4 +2134,94 @@ fn trocar(cena: &mut Cena, relogio: &mut Relogio, n: u32, desde: &mut f64) -> Re
 /// O aviso fica vermelho só por 2 s depois da última saturação (o total continua no console).
 fn recente(ultima: Option<Instant>, agora: Instant) -> bool {
     ultima.is_some_and(|t| agora.duration_since(t).as_secs_f64() < 2.0)
+}
+
+#[cfg(test)]
+mod testes_controle {
+    use super::*;
+    use crate::acoes::Botao;
+    use crate::input::Direcao;
+
+    #[test]
+    fn analogico_tem_zona_morta_e_chega_a_um() {
+        assert_eq!(sem_zona_morta(0), 0.0);
+        assert_eq!(sem_zona_morta(7000), 0.0);
+        assert!(sem_zona_morta(16000) > 0.0 && sem_zona_morta(16000) < 0.5);
+        assert!((sem_zona_morta(32767) - 1.0).abs() < 1e-6);
+        assert!((sem_zona_morta(-32768) + 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn botoes_do_sdl_viram_botoes_nossos() {
+        use sdl2::controller::Button as B;
+        assert_eq!(botao_do_sdl(B::A), Some(Botao::A));
+        assert_eq!(botao_do_sdl(B::DPadLeft), Some(Botao::Esq));
+        assert_eq!(botao_do_sdl(B::Back), Some(Botao::Voltar));
+        assert_eq!(botao_do_sdl(B::Guide), None);
+    }
+
+    #[test]
+    fn direcional_e_a_movem_so_se_o_jogo_nao_trocou_o_controle() {
+        let mut entrada = crate::input::Entrada::default();
+        let (mut menu, mut efeitos, mut pad) = (None, Vec::new(), HashSet::new());
+        let padrao = crate::acoes::Config::default();
+        reagir_pad(
+            Botao::Dir,
+            true,
+            &padrao,
+            &mut entrada,
+            &mut menu,
+            &mut efeitos,
+            &mut pad,
+        );
+        assert_eq!(entrada.eixos().0, 1.0);
+        reagir_pad(
+            Botao::A,
+            true,
+            &padrao,
+            &mut entrada,
+            &mut menu,
+            &mut efeitos,
+            &mut pad,
+        );
+        assert!(entrada.acao());
+        reagir_pad(
+            Botao::Dir,
+            false,
+            &padrao,
+            &mut entrada,
+            &mut menu,
+            &mut efeitos,
+            &mut pad,
+        );
+        assert_eq!(entrada.eixos().0, 0.0);
+
+        // O jogo declarou `direita` e `acao`: o controle não liga mais esses dois sozinho.
+        let mut cfg = crate::acoes::Config::default();
+        cfg.embutidas[1] = Some(crate::acoes::Acao::default());
+        cfg.embutidas[4] = Some(crate::acoes::Acao::default());
+        let mut entrada = crate::input::Entrada::default();
+        reagir_pad(
+            Botao::Dir,
+            true,
+            &cfg,
+            &mut entrada,
+            &mut menu,
+            &mut efeitos,
+            &mut pad,
+        );
+        reagir_pad(
+            Botao::A,
+            true,
+            &cfg,
+            &mut entrada,
+            &mut menu,
+            &mut efeitos,
+            &mut pad,
+        );
+        assert_eq!(entrada.eixos().0, 0.0);
+        assert!(!entrada.acao());
+        assert!(pad.contains(&Botao::Dir) && pad.contains(&Botao::A));
+        let _ = Direcao::Cima;
+    }
 }

@@ -36,6 +36,10 @@ const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "persistir",
     "id_jogo",
     "cursor",
+    "acoes",
+    "pausa_padrao",
+    "esc",
+    "pausa_congela",
 ];
 
 /// Nome de cena ou de jogo: `a-z`, `0-9`, `_`, `-` (e maiúsculas só no id do jogo).
