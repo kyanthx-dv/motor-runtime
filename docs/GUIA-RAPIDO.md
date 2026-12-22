@@ -347,7 +347,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 ```
 
 - **Posição**: `ancora` (`topo_esq`, `topo`, `topo_dir`, `esq`, `centro`, `dir`, `base_esq`, `base`, `base_dir`) liga o mesmo ponto do elemento ao ponto do pai (a tela, na raiz); `x`/`y` deslocam a partir dali.
-- **Estilo**: `cor`, `cor2` + `gradiente` (`vertical`/`horizontal`), `raio` (cantos, até 256), `borda {largura, cor}`, `sombra {x, y, cor, alfa}`.
+- **Estilo**: `cor`, `cor2` + `gradiente` (`vertical`/`horizontal`), `raio` (cantos, até 256), `borda {largura, cor}`, `sombra {x, y, cor, alfa}`, `alfa` (0 a 1: transparência só do preenchimento; a borda e o texto ficam inteiros). As interfaces prontas (caixa de diálogo, mochila, quadro de quests) usam o tema "vidro": preto translúcido (`alfa` 0.6), cantos arredondados e borda branca fina. Jogos que já têm interface própria não mudam; no seu próprio painel use `estilo` com `alfa` para ter o mesmo visual.
 - **Visibilidade**: `visivel`, `se` (condições de `vars`, como no HUD) e `opacidade` (vale também para os filhos).
 - **Recorte**: `recorta: true` corta tudo o que os filhos desenham fora da caixa do pai (úteis para listas e lojas). O corte é retangular; os filhos desenham por cima da borda do pai.
 - **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.

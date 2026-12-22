@@ -157,7 +157,7 @@ fn painel_mochila(defs: &BTreeMap<String, Def>) -> Value {
             let w = if d.icone.is_some() { 64 } else { 24 + 9 * d.nome.chars().count().max(4) as u32 };
             json!({"tipo": "painel", "w": w, "h": 34,
               "se": [{"variavel": v, "op": ">", "valor": 0}],
-              "estilo": {"cor": [20, 22, 44], "raio": 8, "borda": {"largura": 1, "cor": [90, 100, 160]}},
+              "estilo": crate::ui::estilo_vidro(8),
               "filhos": f})
         })
         .collect();
