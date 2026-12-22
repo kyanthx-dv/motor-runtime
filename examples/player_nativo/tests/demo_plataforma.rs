@@ -248,6 +248,7 @@ fn menus_do_jogo_sao_validos_e_cabem_nos_botoes() {
         &menu::Valores {
             tela_cheia: false,
             resolucao: None,
+            volume: 100,
         },
         &fontes,
     );

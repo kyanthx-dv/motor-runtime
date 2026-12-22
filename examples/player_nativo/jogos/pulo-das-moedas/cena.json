@@ -352,6 +352,10 @@
        "acao": "resolucao"
       },
       {
+       "texto": "Volume: {valor}",
+       "acao": "volume"
+      },
+      {
        "texto": "Voltar",
        "acao": "voltar"
       }

@@ -44,6 +44,9 @@ fn iniciar_musica(mixer: &mut Mixer, estado: &serde_json::Value, sons: &HashMap<
     }
 }
 
+/// Volumes (%) pelos quais o botão `volume` do menu passa.
+const NIVEIS_VOLUME: [u8; 5] = [100, 75, 50, 25, 0];
+
 /// Ponte entre o `Mixer` (sem SDL) e o callback de áudio do SDL.
 struct Voz(Mixer);
 
@@ -529,6 +532,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         iniciar_musica(&mut d.lock().0, &cena.estado, &sons);
     }
     let mut relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
+    // Volume geral (botão `volume` do menu), em porcentagem.
+    let mut volume: u8 = 100;
     let mut pausado = false;
     // Botão de ação virtual (`estado.botao_acao: true`): só aparece depois do primeiro toque na tela.
     let botao_acao = modo_pacote
@@ -1075,6 +1080,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         render.definir_tamanho_janela(w, h)?;
                     }
                 }
+                Efeito::Volume => {
+                    // 100% → 75% → 50% → 25% → 0% → 100%.
+                    volume = NIVEIS_VOLUME
+                        .iter()
+                        .position(|n| *n == volume)
+                        .map_or(100, |i| NIVEIS_VOLUME[(i + 1) % NIVEIS_VOLUME.len()]);
+                    if let Some(d) = &mut audio {
+                        d.lock().0.definir_volume(f32::from(volume) / 100.0);
+                    }
+                }
                 Efeito::TelaCheia | Efeito::Resolucao => {}
             }
         }
@@ -1568,6 +1583,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let valores = Valores {
                     tela_cheia,
                     resolucao: cfg_tela.resolucoes.get(resolucao).copied(),
+                    volume,
                 };
                 let d = m.desenhar(tela_viva, &valores, &fontes);
                 textos = d.textos;
