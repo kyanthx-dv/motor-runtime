@@ -5,6 +5,8 @@
 //!   "fazer": [ {"somar":{"variavel":"pontos","valor":1}}, {"definir":{"variavel":"x","valor":0}},
 //!              {"destruir":{"alvo":"a|b"}}, {"emitir":{"nome":"moeda"}} ] }
 //! ```
+//! - `a`/`b` de gatilho e colisão aceitam `{"etiqueta":"x"}`, `{"equipe":"herois"}` (componente `basico`; `""` = sem
+//!   equipe), os dois juntos, ou `{}` (qualquer objeto).
 //! - Alvos só por `Etiquetas` (nunca por nome ou id). A ordem de `a`/`b` não importa: o par que bateu com as
 //!   etiquetas é ligado a `a` e `b`.
 //! - Cada par de entidades dispara cada regra no máximo uma vez por passo (colisão sólida avisa os dois lados).
@@ -115,6 +117,9 @@ pub struct Regra {
     pub evento: Gatilho,
     pub a: String,
     pub b: String,
+    /// Filtro de equipe (componente `basico`) de `a` e `b` em gatilho/colisão; `None` = qualquer equipe.
+    pub ea: Option<String>,
+    pub eb: Option<String>,
     /// Só para `Gatilho::Ui`: (id do elemento, tipo do evento).
     pub ui: Option<(String, String)>,
     /// Só para `Gatilho::Componente`: nome completo do gatilho (`vida.morreu`).
@@ -186,6 +191,41 @@ fn etiqueta_de(v: &Value, onde: &str) -> Result<String, String> {
             format!("{onde}: precisa de {{\"etiqueta\": texto de 1 a {MAX_ETIQUETA} letras}}")
         })?;
     Ok(s.to_string())
+}
+
+/// Seletor de `a`/`b` em gatilho e colisão: `{}` = qualquer objeto; `etiqueta` e/ou `equipe` (do componente `basico`;
+/// `""` = sem equipe) restringem. Chave desconhecida é erro (evita typo silencioso).
+fn seletor_de(v: &Value, onde: &str) -> Result<(String, Option<String>), String> {
+    let formato = format!(
+        "{onde}: precisa ser objeto com `etiqueta` e/ou `equipe` (de 1 a {MAX_ETIQUETA} letras); {{}} = qualquer objeto"
+    );
+    let o = v.as_object().ok_or_else(|| formato.clone())?;
+    if o.keys().any(|k| k != "etiqueta" && k != "equipe") {
+        return Err(formato);
+    }
+    let etq = match o.get("etiqueta") {
+        None => String::new(),
+        Some(_) => etiqueta_de(v, onde)?,
+    };
+    let eq = match o.get("equipe") {
+        None => None,
+        Some(Value::String(t)) if t.chars().count() <= MAX_ETIQUETA => Some(t.clone()),
+        Some(_) => return Err(formato),
+    };
+    Ok((etq, eq))
+}
+
+/// Equipe do objeto (componente `basico`); sem componente ou sem objeto vale "" (sem equipe).
+fn equipe_de(cena: &Cena, id: u64) -> String {
+    cena.get(id)
+        .and_then(|e| e.componente("basico"))
+        .and_then(|b| b.get("equipe").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// O objeto casa com o seletor? (etiqueta vazia = qualquer; equipe `None` = qualquer)
+fn casa(cena: &Cena, et: &Etiquetas, id: u64, etq: &str, eq: &Option<String>) -> bool {
+    (etq.is_empty() || et.tem(id, etq)) && eq.as_ref().is_none_or(|e| equipe_de(cena, id) == *e)
 }
 
 fn nome_var<'a>(a: &'a Value, onde: &str, vars: &Value) -> Result<&'a str, String> {
@@ -510,6 +550,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             }
         };
         let mut comp = None;
+        let (mut ea, mut eb) = (None, None);
         let (a, b, ui) = if evento == Gatilho::Componente {
             let n = q.get("nome").and_then(Value::as_str).ok_or_else(|| {
                 format!("{onde}.quando: evento componente precisa de `nome` (ex.: \"vida.morreu\")")
@@ -550,17 +591,16 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                 Some((id.to_string(), tipo.to_string())),
             )
         } else {
-            (
-                etiqueta_de(
-                    q.get("a").unwrap_or(&Value::Null),
-                    &format!("{onde}.quando.a"),
-                )?,
-                etiqueta_de(
-                    q.get("b").unwrap_or(&Value::Null),
-                    &format!("{onde}.quando.b"),
-                )?,
-                None,
-            )
+            let (a, sa) = seletor_de(
+                q.get("a").unwrap_or(&Value::Null),
+                &format!("{onde}.quando.a"),
+            )?;
+            let (b, sb) = seletor_de(
+                q.get("b").unwrap_or(&Value::Null),
+                &format!("{onde}.quando.b"),
+            )?;
+            (ea, eb) = (sa, sb);
+            (a, b, None)
         };
         let fazer = r
             .get("fazer")
@@ -608,6 +648,8 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             evento,
             a,
             b,
+            ea,
+            eb,
             ui,
             comp,
             fazer,
@@ -776,9 +818,13 @@ pub fn aplicar(
                 break;
             }
             // A ordem não importa: tenta (para, outro) e depois o inverso.
-            let par = if etiquetas.tem(para, &r.a) && etiquetas.tem(outro, &r.b) {
+            let par = if casa(cena, etiquetas, para, &r.a, &r.ea)
+                && casa(cena, etiquetas, outro, &r.b, &r.eb)
+            {
                 (para, outro)
-            } else if etiquetas.tem(outro, &r.a) && etiquetas.tem(para, &r.b) {
+            } else if casa(cena, etiquetas, outro, &r.a, &r.ea)
+                && casa(cena, etiquetas, para, &r.b, &r.eb)
+            {
                 (outro, para)
             } else {
                 continue;
@@ -862,6 +908,77 @@ mod testes {
                 ]
             }]
         })
+    }
+
+    #[test]
+    fn seletor_por_equipe_e_qualquer() {
+        let mk = |a: Value, b: Value| {
+            json!({"vars": {"n": 0}, "regras": [{"quando": {"evento":"colisao","a":a,"b":b},
+                "fazer": [{"somar": {"variavel":"n","valor":1}}]}]})
+        };
+        let rodar = |a: Value, b: Value, ent: Value, para: u64, outro: u64| {
+            let e = mk(a, b);
+            let mut c = Cena::nova();
+            runtime_core::serializador::de_json(
+                &mut c,
+                &json!({"formato":1,"entidades":ent,"estado":e}),
+            )
+            .unwrap();
+            let r = ler(&e).unwrap();
+            let et = Etiquetas::de_cena(&c);
+            aplicar(&r, &mut c, &et, &[ev("colisao", para, outro)]).unwrap();
+            c.var_ler("n").unwrap().as_f64().unwrap()
+        };
+        let ent = json!([
+            {"id":1,"nome":"h","Transform":{"x":0,"y":0},"Etiquetas":["ator"],"basico":{"equipe":"herois"}},
+            {"id":2,"nome":"m","Transform":{"x":0,"y":0},"Etiquetas":["ator"],"basico":{"equipe":"monstros"}},
+            {"id":3,"nome":"s","Transform":{"x":0,"y":0},"Etiquetas":["ator"]}
+        ]);
+        // equipe específica (a ordem do evento não importa)
+        assert_eq!(
+            rodar(
+                json!({"equipe":"herois"}),
+                json!({"equipe":"monstros"}),
+                ent.clone(),
+                2,
+                1
+            ),
+            1.0
+        );
+        assert_eq!(
+            rodar(
+                json!({"equipe":"herois"}),
+                json!({"equipe":"herois"}),
+                ent.clone(),
+                1,
+                2
+            ),
+            0.0
+        );
+        // qualquer objeto + etiqueta, e "sem equipe"
+        assert_eq!(
+            rodar(json!({}), json!({"etiqueta":"ator"}), ent.clone(), 1, 3),
+            1.0
+        );
+        assert_eq!(
+            rodar(
+                json!({"equipe":""}),
+                json!({"equipe":"herois"}),
+                ent.clone(),
+                3,
+                1
+            ),
+            1.0
+        );
+        assert_eq!(
+            rodar(json!({"equipe":""}), json!({"equipe":"herois"}), ent, 2, 1),
+            0.0
+        );
+        // chave desconhecida ou tipo errado é erro de carga
+        let ruim = |a: Value| ler(&mk(a, json!({}))).is_err();
+        assert!(ruim(json!({"equip":"x"})));
+        assert!(ruim(json!({"equipe":3})));
+        assert!(ruim(json!("jogador")));
     }
 
     fn ev(nome: &str, para: u64, outro: u64) -> (String, Value) {
