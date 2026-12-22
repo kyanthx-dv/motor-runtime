@@ -605,6 +605,25 @@ Exemplo completo: `examples/player_nativo/jogos/exemplo-missoes` (velho dá a mi
 - Itens e quests entram sozinhos em `estado.vars` e, na cena principal (com `cenas`) ou numa cena que já tem `persistir`, em `estado.persistir` (vão para o save). Cenas extras precisam repetir as mesmas definições de `itens` e `quests`.
 - Erros (id repetido ou inválido, item/quest que não existe numa regra, variável de objetivo inexistente) aparecem na carga do jogo. Limitação: a mochila não tem grade nem arrastar; é só uma fila de itens.
 
+## Listas e tabelas (`estado.dados`)
+
+Para dados que não cabem numa variável (placar, ondas de inimigos, loja, histórico). Ficam em `estado.dados`, fora de `estado.vars` (que continua só com número, texto e booleano).
+
+```json
+"dados": {"placar": [], "ondas": [{"inimigo": "slime", "qtd": 3}], "loja": {"pocao": 5}},
+"vars": {"placar_tamanho": 0},
+"persistir_dados": ["placar"]
+```
+```json
+{"quando": {"evento": "componente", "nome": "quest.moedas.completa"}, "fazer": [{"dados": {"nome": "placar", "empurrar": 120}}]}
+```
+- Cada entrada é uma **lista** `[]` ou uma **tabela** `{}`, com número, texto, booleano, listas e tabelas dentro (sem `null`).
+- Regra `dados`: `empurrar` (fim da lista), `remover` (posição, começa em 0), `limpar: true`, `definir` (`{"indice": 1, "valor": 5}` na lista; `{"chave": "k", "valor": 5}` na tabela), `apagar` (chave) e `somar` (`{"chave": "kills", "valor": 1}`, tabela numérica).
+- Com a variável numérica `<nome>_tamanho` em `estado.vars`, o jogo a mantém com o tamanho (serve em `se` e em `{...}` na interface).
+- Scripts: leem `dados.placar[0]`, `dados.loja.pocao`, `dados.placar.len()` (também `data`) e escrevem com `e.dados_empurrar("placar", 10)`, `e.dados_remover`, `e.dados_limpar`, `e.dados_definir`, `e.dados_apagar`, `e.dados_somar`. A leitura mostra os dados de quando a função começou (escritas dela mesma só aparecem na próxima chamada); a escrita vale quando a função termina. Valor que não cabe (NaN, posição negativa, chave vazia ou com mais de 40 letras) vai para `--erros`.
+- `persistir_dados` grava essas entradas no save (só vale no cena.json principal; cenas extras precisam ter o mesmo dado, com a mesma forma).
+- Limites: 64 KB no total, 6 níveis, 1024 itens por lista, 256 chaves por tabela, texto de até 256 letras. Operação que não cabe (posição que não existe, passar do limite) não muda nada e vai para o registro de erros (`--erros`); o jogo continua.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.

@@ -80,6 +80,11 @@ pub enum Acao {
         de: Option<f64>,
         para: f64,
     },
+    /// `dados`: muda uma lista ou tabela de `estado.dados` (ver `dados`).
+    Dados {
+        nome: String,
+        op: crate::dados::Op,
+    },
     /// Abre um diálogo de `estado.dialogos` (ver `dialogo`).
     Dialogo(String),
     /// Câmera lenta / aceleração (ver `tempo`).
@@ -168,6 +173,8 @@ pub struct Saida {
     pub parar: bool,
     /// Alguma regra pediu `pausar` (abre o menu de pausa, se o jogo tiver um).
     pub pausar: bool,
+    /// Erros de execução que não devem parar o jogo (ex.: `dados` com posição que não existe).
+    pub erros: Vec<String>,
     /// Alguma regra pediu `dialogo` (nome do diálogo a abrir).
     pub dialogo: Option<String>,
     /// Pedidos de velocidade do jogo e hit-stop, na ordem das regras.
@@ -424,7 +431,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest/dados)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -519,6 +526,10 @@ fn acao(
                 de,
                 para,
             })
+        }
+        "dados" => {
+            let (nome, op) = crate::dados::ler_acao(corpo, onde, &crate::dados::nomes(estado))?;
+            Ok(Acao::Dados { nome, op })
         }
         "dialogo" => {
             let nome = corpo
@@ -915,6 +926,12 @@ fn executar(
                 if de.is_none_or(|d| d == atual) {
                     cena.var_definir(variavel, &serde_json::json!(para))
                         .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
+                }
+            }
+            Acao::Dados { nome, op } => {
+                // Lista cheia ou posição que não existe: o erro vai para o registro, o jogo continua.
+                if let Err(e) = crate::dados::aplicar(cena, nome, op) {
+                    saida.erros.push(format!("regras[{i}]: {e}"));
                 }
             }
             Acao::Pausar => saida.pausar = true,

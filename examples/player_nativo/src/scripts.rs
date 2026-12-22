@@ -70,6 +70,8 @@ pub const MAX_BYTES_SCRIPT: usize = 64 * 1024;
 enum Cmd {
     Definir(String, Value),
     Somar(String, f64),
+    /// Erro pedido pelo script (valor que não cabe nos dados): vai para a lista de erros.
+    Erro(String),
     Emitir(String),
     Destruir,
     Parar,
@@ -85,6 +87,8 @@ enum Cmd {
         y: f64,
         vel: Option<(f64, f64)>,
     },
+    /// Lista/tabela de `estado.dados` (ver `dados`).
+    Dados(String, crate::dados::Op),
 }
 
 struct Dados {
@@ -140,7 +144,60 @@ fn json_para_dyn(v: Option<&Value>) -> Dynamic {
     }
 }
 
-fn criar_engine() -> Engine {
+/// `dados` visto pelos scripts: o valor do começo do passo e a conversão para Rhai (feita só se o script usar).
+type Foto = Rc<RefCell<(Value, Option<Dynamic>)>>;
+
+fn json_para_rhai(v: &Value, prof: usize) -> Dynamic {
+    if prof > 8 {
+        return Dynamic::UNIT;
+    }
+    match v {
+        Value::Bool(b) => Dynamic::from(*b),
+        Value::Number(n) => match n.as_i64() {
+            Some(i) => Dynamic::from(i),
+            None => Dynamic::from(n.as_f64().unwrap_or(0.0)),
+        },
+        Value::String(s) => Dynamic::from(s.clone()),
+        Value::Array(l) => Dynamic::from(
+            l.iter()
+                .map(|x| json_para_rhai(x, prof + 1))
+                .collect::<rhai::Array>(),
+        ),
+        Value::Object(m) => Dynamic::from(
+            m.iter()
+                .map(|(k, x)| (k.as_str().into(), json_para_rhai(x, prof + 1)))
+                .collect::<rhai::Map>(),
+        ),
+        Value::Null => Dynamic::UNIT,
+    }
+}
+
+/// Valor do script para JSON (lista, mapa, número, texto, booleano); `None` se tiver algo que não cabe.
+fn rhai_para_json(v: &Dynamic, prof: usize) -> Option<Value> {
+    if prof > 8 {
+        return None;
+    }
+    if let Some(l) = v.read_lock::<rhai::Array>() {
+        return l
+            .iter()
+            .map(|x| rhai_para_json(x, prof + 1))
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Array);
+    }
+    if let Some(m) = v.read_lock::<rhai::Map>() {
+        return m
+            .iter()
+            .map(|(k, x)| rhai_para_json(x, prof + 1).map(|j| (k.to_string(), j)))
+            .collect::<Option<serde_json::Map<_, _>>>()
+            .map(Value::Object);
+    }
+    if let Ok(i) = v.as_int() {
+        return Some(Value::from(i));
+    }
+    dyn_para_json(v)
+}
+
+fn criar_engine() -> (Engine, Foto) {
     let mut e = Engine::new();
     e.set_max_operations(MAX_OPERACOES);
     e.set_max_call_levels(MAX_CHAMADAS);
@@ -312,7 +369,9 @@ fn criar_engine() -> Engine {
     e.register_fn("parar", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Parar);
     });
-    registrar_math(&mut e);
+    let foto: Foto = Rc::new(RefCell::new((Value::Null, None)));
+    registrar_math(&mut e, &foto);
+    registrar_dados(&mut e);
     e.register_get("time", |e: &mut Ent| e.0.borrow().tempo);
     e.register_get("input_x", |e: &mut Ent| e.0.borrow().entrada.0);
     e.register_get("input_y", |e: &mut Ent| e.0.borrow().entrada.1);
@@ -333,7 +392,85 @@ fn criar_engine() -> Engine {
     e.register_fn("obter", |e: &mut Ent, chave: ImmutableString| -> Dynamic {
         json_para_dyn(e.0.borrow().mem.get(chave.as_str()))
     });
-    e
+    (e, foto)
+}
+
+/// Métodos de escrita em `estado.dados` (a leitura é a variável `dados`, ver `registrar_math`).
+fn registrar_dados(e: &mut Engine) {
+    fn cmd(e: &mut Ent, nome: ImmutableString, op: crate::dados::Op) {
+        e.0.borrow_mut().cmds.push(Cmd::Dados(nome.to_string(), op));
+    }
+    fn erro(e: &mut Ent, msg: &str) {
+        e.0.borrow_mut().cmds.push(Cmd::Erro(msg.to_string()));
+    }
+    fn valor(e: &mut Ent, v: &Dynamic, f: &str) -> Option<Value> {
+        let j = rhai_para_json(v, 0);
+        if j.is_none() {
+            erro(
+                e,
+                &format!("{f}: o valor só pode ser número, texto, booleano, lista ou mapa"),
+            );
+        }
+        j
+    }
+    fn posicao(e: &mut Ent, i: INT, f: &str) -> Option<usize> {
+        let p = usize::try_from(i).ok();
+        if p.is_none() {
+            erro(e, &format!("{f}: a posição não pode ser negativa"));
+        }
+        p
+    }
+    e.register_fn(
+        "dados_empurrar",
+        |e: &mut Ent, n: ImmutableString, v: Dynamic| {
+            if let Some(j) = valor(e, &v, "dados_empurrar") {
+                cmd(e, n, crate::dados::Op::Empurrar(j));
+            }
+        },
+    );
+    e.register_fn(
+        "dados_remover",
+        |e: &mut Ent, n: ImmutableString, i: INT| {
+            if let Some(p) = posicao(e, i, "dados_remover") {
+                cmd(e, n, crate::dados::Op::Remover(p));
+            }
+        },
+    );
+    e.register_fn("dados_limpar", |e: &mut Ent, n: ImmutableString| {
+        cmd(e, n, crate::dados::Op::Limpar);
+    });
+    e.register_fn(
+        "dados_definir",
+        |e: &mut Ent, n: ImmutableString, i: INT, v: Dynamic| {
+            if let (Some(p), Some(j)) = (
+                posicao(e, i, "dados_definir"),
+                valor(e, &v, "dados_definir"),
+            ) {
+                cmd(e, n, crate::dados::Op::DefinirIndice(p, j));
+            }
+        },
+    );
+    e.register_fn(
+        "dados_definir",
+        |e: &mut Ent, n: ImmutableString, k: ImmutableString, v: Dynamic| {
+            if let Some(j) = valor(e, &v, "dados_definir") {
+                cmd(e, n, crate::dados::Op::DefinirChave(k.to_string(), j));
+            }
+        },
+    );
+    e.register_fn(
+        "dados_apagar",
+        |e: &mut Ent, n: ImmutableString, k: ImmutableString| {
+            cmd(e, n, crate::dados::Op::Apagar(k.to_string()));
+        },
+    );
+    e.register_fn(
+        "dados_somar",
+        |e: &mut Ent, n: ImmutableString, k: ImmutableString, v: Dynamic| match numero(&v) {
+            Some(x) => cmd(e, n, crate::dados::Op::Somar(k.to_string(), x)),
+            None => erro(e, "dados_somar: o valor precisa ser número"),
+        },
+    );
 }
 
 /// Nomes em inglês para os métodos de `e` (os nomes em português continuam valendo).
@@ -361,7 +498,7 @@ struct Math {
     ruido: crate::matematica::Ruido,
 }
 
-fn registrar_math(e: &mut Engine) {
+fn registrar_math(e: &mut Engine, foto: &Foto) {
     use crate::matematica::{lerp, Aleatorio, Ruido};
     let m = Math {
         rnd: Aleatorio::novo(),
@@ -370,13 +507,25 @@ fn registrar_math(e: &mut Engine) {
     e.register_type_with_name::<Math>("math");
     // `math` fica visível também dentro das funções do script (que não enxergam variáveis de fora).
     // API "volátil" do Rhai (marcada deprecated só como aviso); a versão fica travada no Cargo.lock e os testes cobrem.
+    let foto = Rc::clone(foto);
     #[allow(deprecated)]
     e.on_var(move |nome, indice, _| {
-        // `indice > 0`: o script declarou o próprio `math`; esse vence.
-        Ok(if nome == "math" && indice == 0 {
-            Some(Dynamic::from(m.clone()))
-        } else {
-            None
+        // `indice > 0`: o script declarou uma variável com o mesmo nome; essa vence.
+        if indice != 0 {
+            return Ok(None);
+        }
+        Ok(match nome {
+            "math" => Some(Dynamic::from(m.clone())),
+            // `dados`/`data`: lista/tabela de `estado.dados`, convertida só na primeira vez que o script usa.
+            "dados" | "data" => {
+                let mut f = foto.borrow_mut();
+                if f.1.is_none() {
+                    let d = json_para_rhai(&f.0, 0);
+                    f.1 = Some(d);
+                }
+                f.1.clone()
+            }
+            _ => None,
         })
     });
     let n = |v: &Dynamic| numero(v).unwrap_or(0.0);
@@ -474,12 +623,22 @@ pub struct Scripts {
     nomes_comp: Vec<String>,
     outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
     engine: Engine,
+    /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
+    foto: Foto,
     scripts: Vec<Compilado>,
     instancias: BTreeMap<u64, Instancia>,
     indice: HashMap<String, usize>,
     rng: u64,
     acao: bool,
     tempo: f64,
+}
+
+/// Cópia de `estado.dados` para os scripts (`{}` quando o jogo não tem).
+fn foto_dados(cena: &Cena) -> Value {
+    cena.estado
+        .get("dados")
+        .cloned()
+        .unwrap_or_else(|| Value::Object(serde_json::Map::new()))
 }
 
 fn tem_funcao(ast: &AST, nome: &str, params: usize) -> bool {
@@ -490,7 +649,7 @@ fn tem_funcao(ast: &AST, nome: &str, params: usize) -> bool {
 impl Scripts {
     /// `fontes`: `(caminho, texto)` de cada script do pacote. Erro de sintaxe falha já aqui, com o caminho.
     pub fn novo(fontes: &[(String, String)], cena: &Cena) -> Result<Scripts, String> {
-        let engine = criar_engine();
+        let (engine, foto) = criar_engine();
         let mut scripts = Vec::new();
         let mut indice: HashMap<String, usize> = HashMap::new();
         // Movimento nativo: `estado.tipo` ("plataforma" ou "rpg") liga um script pronto na entidade "jogador" que
@@ -565,6 +724,7 @@ impl Scripts {
                 .map(|d| d.nomes())
                 .unwrap_or_default(),
             engine,
+            foto,
             scripts,
             instancias,
             indice,
@@ -607,6 +767,7 @@ impl Scripts {
             }
         }
         self.outros = Rc::new(outros);
+        *self.foto.borrow_mut() = (foto_dados(cena), None);
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {
@@ -818,6 +979,11 @@ impl Scripts {
                         });
                     }
                 }
+                Cmd::Erro(msg) => saida.erros.push(format!("script: {msg}")),
+                Cmd::Dados(nome, op) => match crate::dados::aplicar(cena, &nome, &op) {
+                    Ok(()) => *self.foto.borrow_mut() = (foto_dados(cena), None),
+                    Err(e) => saida.erros.push(format!("script: {e}")),
+                },
                 Cmd::Clonar { modelo, x, y, vel } => {
                     if saida.criados.len() >= MAX_CRIADOS_PASSO || cena.len() >= MAX_ENTIDADES {
                         saida.erros.push(format!(
@@ -1018,6 +1184,54 @@ mod testes {
         let saida = s.passo(&mut c, 0.1, &[], false);
         assert!(saida.erros.is_empty(), "{:?}", saida.erros);
         assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(20.0));
+    }
+
+    #[test]
+    fn scripts_leem_e_escrevem_listas_e_tabelas() {
+        let mut c = cena();
+        c.estado["dados"] =
+            json!({"placar": [10, 20], "loja": {"pocao": 5, "nome": "Zé"}, "vazio": []});
+        c.estado["vars"]["placar_tamanho"] = json!(2);
+        let src = r#"
+            fn a_cada_passo(e, dt) {
+                e.x = dados.placar[1] + dados.loja.pocao;
+                e.y = dados.placar.len();
+                e.vx = data.loja.pocao * 2;
+                e.dados_empurrar("placar", 30);
+                e.dados_somar("loja", "pocao", 1);
+                e.dados_definir("loja", "ouro", 9);
+                e.dados_remover("placar", 0);
+            }"#;
+        let mut s = scripts(src, &c);
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.numero(1, "Transform", "x"), Some(25.0));
+        assert_eq!(c.numero(1, "Transform", "y"), Some(2.0));
+        assert_eq!(c.numero(1, "Velocity", "vx"), Some(10.0));
+        assert_eq!(c.estado["dados"]["placar"], json!([20, 30]));
+        assert_eq!(c.estado["dados"]["loja"]["pocao"].as_f64(), Some(6.0));
+        assert_eq!(c.estado["dados"]["loja"]["ouro"], json!(9));
+        assert_eq!(c.var_ler("placar_tamanho").unwrap().as_f64(), Some(2.0));
+        // No passo seguinte o script enxerga o que foi escrito.
+        let mut s2 = scripts(
+            "fn a_cada_passo(e, dt) { e.x = dados.placar[0] + dados.loja.ouro; }",
+            &c,
+        );
+        s2.passo(&mut c, 0.1, &[], false);
+        assert_eq!(c.numero(1, "Transform", "x"), Some(29.0));
+    }
+
+    #[test]
+    fn escrita_invalida_nos_dados_vira_erro_sem_derrubar_o_jogo() {
+        let mut c = cena();
+        c.estado["dados"] = json!({"placar": []});
+        let mut s = scripts(
+            "fn a_cada_passo(e, dt) { e.dados_remover(\"placar\", 5); e.dados_limpar(\"nada\"); }",
+            &c,
+        );
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert_eq!(saida.erros.len(), 2, "{:?}", saida.erros);
+        assert!(saida.erros[0].contains("posição 5"));
     }
 
     #[test]

@@ -9,6 +9,7 @@ pub mod camadas;
 pub mod camera_vista;
 pub mod componentes;
 pub mod cursor;
+pub mod dados;
 pub mod dialogo;
 pub mod efeitos;
 pub mod empacotar;

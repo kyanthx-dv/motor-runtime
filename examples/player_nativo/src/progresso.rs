@@ -25,7 +25,8 @@ use std::path::{Path, PathBuf};
 pub const MAX_CENAS: usize = 32;
 pub const MAX_NOME: usize = 40;
 pub const MAX_PERSISTIR: usize = 32;
-const MAX_SAVE: u64 = 64 * 1024;
+const MAX_SAVE: u64 = 128 * 1024;
+const PREFIXO_DADOS: &str = "dados:";
 const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "tela",
     "controles",
@@ -40,6 +41,7 @@ const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "pausa_padrao",
     "esc",
     "pausa_congela",
+    "persistir_dados",
 ];
 
 /// Nome de cena ou de jogo: `a-z`, `0-9`, `_`, `-` (e maiúsculas só no id do jogo).
@@ -102,7 +104,7 @@ pub fn ler_cenas(estado: &Value) -> Result<Vec<String>, String> {
 
 /// `estado.persistir`: cada nome precisa ser uma variável de `estado.vars` (número, texto ou booleano).
 pub fn ler_persistir(estado: &Value) -> Result<Vec<String>, String> {
-    let l = lista_de_nomes(estado, "persistir", MAX_PERSISTIR)?;
+    let mut l = lista_de_nomes(estado, "persistir", MAX_PERSISTIR)?;
     for (i, n) in l.iter().enumerate() {
         let v = estado.get("vars").and_then(|v| v.get(n)).ok_or_else(|| {
             format!("estado.persistir[{i}]: variável \"{n}\" não existe em estado.vars")
@@ -112,6 +114,25 @@ pub fn ler_persistir(estado: &Value) -> Result<Vec<String>, String> {
                 "estado.persistir[{i}]: \"{n}\" precisa ser número, texto ou booleano"
             ));
         }
+    }
+    // `persistir_dados`: entradas de `estado.dados` guardadas no mesmo save, com o prefixo `dados:`.
+    crate::dados::ler(estado)?;
+    if estado.get("persistir_dados").is_some() {
+        lista_de_nomes(estado, "persistir_dados", MAX_PERSISTIR)?;
+    }
+    if crate::dados::bytes_persistidos(estado) > 32 * 1024 {
+        return Err(
+            "estado.persistir_dados: as entradas persistidas passam de 32 KB (o save tem limite)"
+                .into(),
+        );
+    }
+    for n in crate::dados::nomes_persistidos(estado) {
+        l.push(format!("{PREFIXO_DADOS}{n}"));
+    }
+    if l.len() > MAX_PERSISTIR {
+        return Err(format!(
+            "persistir + persistir_dados: no máximo {MAX_PERSISTIR} nomes"
+        ));
     }
     Ok(l)
 }
@@ -150,6 +171,15 @@ pub fn conferir_persistidas(
     principal: &Value,
 ) -> Result<(), String> {
     for n in nomes {
+        if let Some(d) = n.strip_prefix(PREFIXO_DADOS) {
+            let forma = |e: &Value| e.get("dados").and_then(|x| x.get(d)).map(|v| v.is_array());
+            if forma(estado_extra) != forma(principal) {
+                return Err(format!(
+                    "cena \"{cena}\": o dado persistido \"{d}\" precisa existir em estado.dados, com a mesma forma (lista ou tabela) do cena.json principal"
+                ));
+            }
+            continue;
+        }
         let esperado = principal.get("vars").and_then(|v| v.get(n)).map(tipo);
         let achado = estado_extra.get("vars").and_then(|v| v.get(n)).map(tipo);
         if achado != esperado {
@@ -165,7 +195,11 @@ pub fn conferir_persistidas(
 pub fn capturar(cena: &Cena, nomes: &[String]) -> Map<String, Value> {
     let mut m = Map::new();
     for n in nomes {
-        if let Some(v) = cena.estado.get("vars").and_then(|v| v.get(n)) {
+        let fonte = match n.strip_prefix(PREFIXO_DADOS) {
+            Some(d) => cena.estado.get("dados").and_then(|v| v.get(d)),
+            None => cena.estado.get("vars").and_then(|v| v.get(n)),
+        };
+        if let Some(v) = fonte {
             m.insert(n.clone(), v.clone());
         }
     }
@@ -177,6 +211,27 @@ pub fn capturar(cena: &Cena, nomes: &[String]) -> Map<String, Value> {
 pub fn aplicar(cena: &mut Cena, nomes: &[String], vars: &Map<String, Value>) {
     for n in nomes {
         let Some(novo) = vars.get(n) else { continue };
+        if let Some(d) = n.strip_prefix(PREFIXO_DADOS) {
+            // Só entra se a cena tem o dado, com a mesma forma (lista ou tabela) e dentro dos limites.
+            let mesma = cena
+                .estado
+                .get("dados")
+                .and_then(|x| x.get(d))
+                .is_some_and(|a| {
+                    a.is_array() == novo.is_array() && a.is_object() == novo.is_object()
+                });
+            if mesma && crate::dados::validar(novo, d).is_ok() {
+                let anterior = cena.estado["dados"][d].clone();
+                cena.estado["dados"][d] = novo.clone();
+                // O conjunto também precisa caber: se o save inflou os dados, a entrada fica como a cena trouxe.
+                let total =
+                    serde_json::to_string(&cena.estado["dados"]).map_or(usize::MAX, |t| t.len());
+                if total > crate::dados::MAX_BYTES {
+                    cena.estado["dados"][d] = anterior;
+                }
+            }
+            continue;
+        }
         let Some(atual) = cena.estado.get("vars").and_then(|v| v.get(n)) else {
             continue;
         };
@@ -186,6 +241,7 @@ pub fn aplicar(cena: &mut Cena, nomes: &[String], vars: &Map<String, Value>) {
         let novo = novo.clone();
         let _ = cena.var_definir(n, &novo);
     }
+    crate::dados::sincronizar_tamanhos(cena);
 }
 
 /// Progresso gravado.
@@ -222,10 +278,18 @@ pub fn gravar(dir: &Path, id: &str, s: &Save) -> Result<(), String> {
     if !nome_valido(id, true) {
         return Err("id do jogo inválido".into());
     }
+    let texto = s.para_json();
+    if texto.len() as u64 > MAX_SAVE {
+        return Err(format!(
+            "save de {} KB passa do limite de {} KB (reduza os dados persistidos)",
+            texto.len() / 1024,
+            MAX_SAVE / 1024
+        ));
+    }
     std::fs::create_dir_all(dir).map_err(|e| format!("pasta de save {}: {e}", dir.display()))?;
     let destino = arquivo(dir, id);
     let tmp = dir.join(format!("{id}.save.tmp"));
-    std::fs::write(&tmp, s.para_json()).map_err(|e| format!("save {}: {e}", tmp.display()))?;
+    std::fs::write(&tmp, texto).map_err(|e| format!("save {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, &destino).map_err(|e| format!("save {}: {e}", destino.display()))
 }
 
@@ -379,5 +443,30 @@ mod testes {
         std::fs::write(d.join("j.save.json"), vec![b'x'; 70_000]).unwrap();
         assert!(ler_save(&d, "j", &cenas).is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dados_persistidos_vao_e_voltam_pelo_save_e_so_na_mesma_forma() {
+        let estado = json!({"vars": {"placar_tamanho": 0}, "dados": {"placar": [1, 2], "loja": {"a": 1}},
+                            "persistir_dados": ["placar"]});
+        let nomes = ler_persistir(&estado).unwrap();
+        assert_eq!(nomes, vec!["dados:placar"]);
+        let c = cena(estado.clone());
+        let m = capturar(&c, &nomes);
+        assert_eq!(m["dados:placar"], json!([1, 2]));
+        let mut nova = cena(json!({"vars": {"placar_tamanho": 0}, "dados": {"placar": []}}));
+        aplicar(&mut nova, &nomes, &m);
+        assert_eq!(nova.estado["dados"]["placar"], json!([1, 2]));
+        assert_eq!(nova.var_ler("placar_tamanho").unwrap().as_f64(), Some(2.0));
+        // Forma diferente (tabela no lugar da lista) ou valor inválido no save: ignorado.
+        let mut outra = cena(json!({"dados": {"placar": {}}}));
+        aplicar(&mut outra, &nomes, &m);
+        assert_eq!(outra.estado["dados"]["placar"], json!({}));
+        let mut ruim = Map::new();
+        ruim.insert("dados:placar".into(), json!([null]));
+        let mut c3 = cena(json!({"dados": {"placar": [9]}}));
+        aplicar(&mut c3, &nomes, &ruim);
+        assert_eq!(c3.estado["dados"]["placar"], json!([9]));
+        assert!(ler_persistir(&json!({"dados": {}, "persistir_dados": ["x"]})).is_err());
     }
 }
