@@ -44,7 +44,7 @@ Instruções fixas para qualquer sessão do Claude neste repositório. Leia ante
 
 ## O que já existe (resumo)
 
-Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`), colisão por equipe (`a`/`b` com `equipe` ou `{}`), botão de menu `volume`. A hitbox é o `Body` do objeto (círculo, retângulo ou polígono) e sensores já aparecem com outra cor no F3/`--hitboxes`. Detalhes em `docs/GUIA-RAPIDO.md`.
+Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`), colisão por equipe (`a`/`b` com `equipe` ou `{}`), botão de menu `volume`, componente pronto `vida`, `icone` em botão da UI. A hitbox é o `Body` do objeto (círculo, retângulo ou polígono) e sensores já aparecem com outra cor no F3/`--hitboxes`. Detalhes em `docs/GUIA-RAPIDO.md`.
 
 ## Ainda não feito
 
