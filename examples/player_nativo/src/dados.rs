@@ -48,13 +48,21 @@ pub fn validar(v: &Value, onde: &str) -> Result<(), String> {
             Value::Number(n) if n.as_f64().is_some_and(f64::is_finite) => Ok(()),
             Value::String(s) if s.chars().count() <= MAX_TEXTO => Ok(()),
             Value::String(_) => Err(format!("{onde}: texto com mais de {MAX_TEXTO} letras")),
+            Value::Array(_) | Value::Object(_) if prof >= MAX_PROF => {
+                Err(format!("{onde}: mais de {MAX_PROF} níveis de profundidade"))
+            }
             Value::Array(l) if l.len() <= MAX_LISTA => {
                 l.iter().try_for_each(|x| rec(x, prof + 1, onde))
             }
             Value::Array(_) => Err(format!("{onde}: lista com mais de {MAX_LISTA} itens")),
-            Value::Object(m) if m.len() <= MAX_CHAVES => {
-                m.values().try_for_each(|x| rec(x, prof + 1, onde))
-            }
+            Value::Object(m) if m.len() <= MAX_CHAVES => m.iter().try_for_each(|(k, x)| {
+                if !chave_ok(k) {
+                    return Err(format!(
+                        "{onde}: chave \"{k}\" precisa ter de 1 a 40 letras"
+                    ));
+                }
+                rec(x, prof + 1, onde)
+            }),
             Value::Object(_) => Err(format!("{onde}: tabela com mais de {MAX_CHAVES} chaves")),
             _ => Err(format!(
                 "{onde}: só vale número, texto, booleano, lista e tabela"
@@ -100,6 +108,10 @@ pub fn ler(estado: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn chave_ok(k: &str) -> bool {
+    !k.is_empty() && k.chars().count() <= 40
+}
+
 pub fn nome_valido(n: &str) -> bool {
     !n.is_empty()
         && n.len() <= 30
@@ -113,6 +125,15 @@ pub fn nomes(estado: &Value) -> Vec<String> {
         .and_then(Value::as_object)
         .map(|o| o.keys().cloned().collect())
         .unwrap_or_default()
+}
+
+/// Bytes do JSON das entradas persistidas (o save inteiro precisa caber no limite do save).
+pub fn bytes_persistidos(estado: &Value) -> usize {
+    nomes_persistidos(estado)
+        .iter()
+        .filter_map(|n| estado.get("dados").and_then(|d| d.get(n)))
+        .map(|v| serde_json::to_string(v).map_or(0, |s| s.len()))
+        .sum()
 }
 
 pub fn nomes_persistidos(estado: &Value) -> Vec<String> {
@@ -160,6 +181,11 @@ pub fn aplicar(cena: &mut Cena, nome: &str, op: &Op) -> Result<(), String> {
         }
         (Value::Object(m), Op::Limpar) => m.clear(),
         (Value::Object(m), Op::DefinirChave(k, v)) => {
+            if !chave_ok(k) {
+                return Err(format!(
+                    "dados.{nome}: a chave precisa ter de 1 a 40 letras"
+                ));
+            }
             validar(v, nome)?;
             m.insert(k.clone(), v.clone());
         }
@@ -179,13 +205,22 @@ pub fn aplicar(cena: &mut Cena, nome: &str, op: &Op) -> Result<(), String> {
                     .as_f64()
                     .ok_or_else(|| format!("dados.{nome}: \"{k}\" não é número"))?,
             };
+            if !chave_ok(k) {
+                return Err(format!(
+                    "dados.{nome}: a chave precisa ter de 1 a 40 letras"
+                ));
+            }
             let r = base + n;
-            m.insert(
-                k.clone(),
+            // Inteiro continua inteiro (o script usa como posição de lista sem virar decimal).
+            let inteiro = base.fract() == 0.0 && n.fract() == 0.0 && r.abs() < 9.0e15;
+            let novo = if inteiro {
+                Value::from(r as i64)
+            } else {
                 serde_json::Number::from_f64(r)
                     .map(Value::Number)
-                    .ok_or_else(|| format!("dados.{nome}: a soma deu um número inválido"))?,
-            );
+                    .ok_or_else(|| format!("dados.{nome}: a soma deu um número inválido"))?
+            };
+            m.insert(k.clone(), novo);
         }
         (Value::Array(l), Op::Remover(i) | Op::DefinirIndice(i, _)) => {
             return Err(format!(
@@ -208,7 +243,10 @@ pub fn aplicar(cena: &mut Cena, nome: &str, op: &Op) -> Result<(), String> {
     let n = tamanho(&novo);
     let mut dados = cena.estado.get("dados").cloned().unwrap_or(Value::Null);
     dados[nome] = novo;
-    if serde_json::to_string(&dados).map_or(true, |s| s.len() > MAX_BYTES) {
+    let bytes = |v: &Value| serde_json::to_string(v).map_or(usize::MAX, |s| s.len());
+    // Passar do limite só barra quem faz crescer: encolher sempre vale (assim dá para sair de um excesso).
+    let antes = bytes(cena.estado.get("dados").unwrap_or(&Value::Null));
+    if bytes(&dados) > MAX_BYTES && bytes(&dados) > antes {
         return Err(format!("dados: passaria de {} KB", MAX_BYTES / 1024));
     }
     cena.estado["dados"] = dados;
@@ -257,7 +295,7 @@ pub fn ler_acao(corpo: &Value, onde: &str, existentes: &[String]) -> Result<(Str
     };
     let indice = |v: &Value| {
         v.as_u64()
-            .map(|n| n as usize)
+            .and_then(|n| usize::try_from(n).ok())
             .ok_or_else(|| format!("{onde}: a posição é um inteiro >= 0"))
     };
     let op = match k.as_str() {
@@ -267,6 +305,7 @@ pub fn ler_acao(corpo: &Value, onde: &str, existentes: &[String]) -> Result<(Str
         }
         "remover" => Op::Remover(indice(v)?),
         "limpar" if v == &Value::Bool(true) => Op::Limpar,
+        "limpar" => return Err(format!("{onde}: limpar precisa ser true")),
         "apagar" => Op::Apagar(
             v.as_str()
                 .ok_or_else(|| format!("{onde}: apagar é o nome de uma chave"))?
@@ -383,6 +422,27 @@ mod testes {
     }
 
     #[test]
+    fn somar_mantem_inteiro_e_chave_ruim_e_recusada() {
+        let mut c = cena();
+        aplicar(&mut c, "loja", &Op::Somar("pocao".into(), 1.0)).unwrap();
+        assert!(c.estado["dados"]["loja"]["pocao"].is_i64());
+        aplicar(&mut c, "loja", &Op::Somar("pocao".into(), 0.5)).unwrap();
+        assert_eq!(c.estado["dados"]["loja"]["pocao"].as_f64(), Some(6.5));
+        assert!(aplicar(&mut c, "loja", &Op::Somar("".into(), 1.0)).is_err());
+        assert!(aplicar(&mut c, "loja", &Op::DefinirChave("k".repeat(41), json!(1))).is_err());
+    }
+
+    #[test]
+    fn encolher_vale_mesmo_acima_do_limite() {
+        let mut c = cena();
+        let grande: Vec<Value> = (0..300).map(|_| json!("a".repeat(250))).collect();
+        c.estado["dados"]["placar"] = json!(grande);
+        assert!(aplicar(&mut c, "placar", &Op::Empurrar(json!(1))).is_err());
+        aplicar(&mut c, "placar", &Op::Remover(0)).unwrap();
+        aplicar(&mut c, "placar", &Op::Limpar).unwrap();
+    }
+
+    #[test]
     fn limites_de_lista_e_de_bytes() {
         let mut c = cena();
         for i in 0..MAX_LISTA {
@@ -405,6 +465,16 @@ mod testes {
 
     #[test]
     fn ler_confere_estado_e_persistidos() {
+        assert!(
+            ler(&json!({"dados": {"a": [[[[[[]]]]]]}})).is_ok(),
+            "6 níveis valem"
+        );
+        assert!(ler(&json!({"dados": {"a": [[[[[[[]]]]]]]}}))
+            .unwrap_err()
+            .contains("níveis"));
+        assert!(ler(&json!({"dados": {"a": {"": 1}}}))
+            .unwrap_err()
+            .contains("chave"));
         assert!(ler(&cena().estado).is_ok());
         assert!(ler(&json!({"dados": {"a": 3}}))
             .unwrap_err()
@@ -444,7 +514,7 @@ mod testes {
         let e = |v: Value| ler_acao(&v, "r", &ex).unwrap_err();
         assert!(e(json!({"nome": "x", "limpar": true})).contains("\"x\""));
         assert!(e(json!({"nome": "loja"})).contains("operação"));
-        assert!(e(json!({"nome": "loja", "limpar": false})).contains("desconhecida"));
+        assert!(e(json!({"nome": "loja", "limpar": false})).contains("limpar precisa"));
         assert!(e(json!({"nome": "loja", "empurrar": 1, "limpar": true})).contains("operação"));
         assert!(e(json!({"nome": "loja", "somar": {"valor": 1}})).contains("um dos dois"));
         assert!(e(json!({"nome": "loja", "voar": 1})).contains("desconhecida"));

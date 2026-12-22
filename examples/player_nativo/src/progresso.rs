@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 pub const MAX_CENAS: usize = 32;
 pub const MAX_NOME: usize = 40;
 pub const MAX_PERSISTIR: usize = 32;
-const MAX_SAVE: u64 = 64 * 1024;
+const MAX_SAVE: u64 = 128 * 1024;
 const PREFIXO_DADOS: &str = "dados:";
 const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "tela",
@@ -117,6 +117,15 @@ pub fn ler_persistir(estado: &Value) -> Result<Vec<String>, String> {
     }
     // `persistir_dados`: entradas de `estado.dados` guardadas no mesmo save, com o prefixo `dados:`.
     crate::dados::ler(estado)?;
+    if estado.get("persistir_dados").is_some() {
+        lista_de_nomes(estado, "persistir_dados", MAX_PERSISTIR)?;
+    }
+    if crate::dados::bytes_persistidos(estado) > 32 * 1024 {
+        return Err(
+            "estado.persistir_dados: as entradas persistidas passam de 32 KB (o save tem limite)"
+                .into(),
+        );
+    }
     for n in crate::dados::nomes_persistidos(estado) {
         l.push(format!("{PREFIXO_DADOS}{n}"));
     }
@@ -212,7 +221,14 @@ pub fn aplicar(cena: &mut Cena, nomes: &[String], vars: &Map<String, Value>) {
                     a.is_array() == novo.is_array() && a.is_object() == novo.is_object()
                 });
             if mesma && crate::dados::validar(novo, d).is_ok() {
+                let anterior = cena.estado["dados"][d].clone();
                 cena.estado["dados"][d] = novo.clone();
+                // O conjunto também precisa caber: se o save inflou os dados, a entrada fica como a cena trouxe.
+                let total =
+                    serde_json::to_string(&cena.estado["dados"]).map_or(usize::MAX, |t| t.len());
+                if total > crate::dados::MAX_BYTES {
+                    cena.estado["dados"][d] = anterior;
+                }
             }
             continue;
         }
@@ -262,10 +278,18 @@ pub fn gravar(dir: &Path, id: &str, s: &Save) -> Result<(), String> {
     if !nome_valido(id, true) {
         return Err("id do jogo inválido".into());
     }
+    let texto = s.para_json();
+    if texto.len() as u64 > MAX_SAVE {
+        return Err(format!(
+            "save de {} KB passa do limite de {} KB (reduza os dados persistidos)",
+            texto.len() / 1024,
+            MAX_SAVE / 1024
+        ));
+    }
     std::fs::create_dir_all(dir).map_err(|e| format!("pasta de save {}: {e}", dir.display()))?;
     let destino = arquivo(dir, id);
     let tmp = dir.join(format!("{id}.save.tmp"));
-    std::fs::write(&tmp, s.para_json()).map_err(|e| format!("save {}: {e}", tmp.display()))?;
+    std::fs::write(&tmp, texto).map_err(|e| format!("save {}: {e}", tmp.display()))?;
     std::fs::rename(&tmp, &destino).map_err(|e| format!("save {}: {e}", destino.display()))
 }
 

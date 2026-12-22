@@ -70,6 +70,8 @@ pub const MAX_BYTES_SCRIPT: usize = 64 * 1024;
 enum Cmd {
     Definir(String, Value),
     Somar(String, f64),
+    /// Erro pedido pelo script (valor que não cabe nos dados): vai para a lista de erros.
+    Erro(String),
     Emitir(String),
     Destruir,
     Parar,
@@ -395,56 +397,78 @@ fn criar_engine() -> (Engine, Foto) {
 
 /// Métodos de escrita em `estado.dados` (a leitura é a variável `dados`, ver `registrar_math`).
 fn registrar_dados(e: &mut Engine) {
-    let cmd = |e: &mut Ent, nome: ImmutableString, op: crate::dados::Op| {
+    fn cmd(e: &mut Ent, nome: ImmutableString, op: crate::dados::Op) {
         e.0.borrow_mut().cmds.push(Cmd::Dados(nome.to_string(), op));
-    };
+    }
+    fn erro(e: &mut Ent, msg: &str) {
+        e.0.borrow_mut().cmds.push(Cmd::Erro(msg.to_string()));
+    }
+    fn valor(e: &mut Ent, v: &Dynamic, f: &str) -> Option<Value> {
+        let j = rhai_para_json(v, 0);
+        if j.is_none() {
+            erro(
+                e,
+                &format!("{f}: o valor só pode ser número, texto, booleano, lista ou mapa"),
+            );
+        }
+        j
+    }
+    fn posicao(e: &mut Ent, i: INT, f: &str) -> Option<usize> {
+        let p = usize::try_from(i).ok();
+        if p.is_none() {
+            erro(e, &format!("{f}: a posição não pode ser negativa"));
+        }
+        p
+    }
     e.register_fn(
         "dados_empurrar",
-        move |e: &mut Ent, n: ImmutableString, v: Dynamic| {
-            if let Some(j) = rhai_para_json(&v, 0) {
+        |e: &mut Ent, n: ImmutableString, v: Dynamic| {
+            if let Some(j) = valor(e, &v, "dados_empurrar") {
                 cmd(e, n, crate::dados::Op::Empurrar(j));
             }
         },
     );
     e.register_fn(
         "dados_remover",
-        move |e: &mut Ent, n: ImmutableString, i: INT| {
-            if i >= 0 {
-                cmd(e, n, crate::dados::Op::Remover(i as usize));
+        |e: &mut Ent, n: ImmutableString, i: INT| {
+            if let Some(p) = posicao(e, i, "dados_remover") {
+                cmd(e, n, crate::dados::Op::Remover(p));
             }
         },
     );
-    e.register_fn("dados_limpar", move |e: &mut Ent, n: ImmutableString| {
+    e.register_fn("dados_limpar", |e: &mut Ent, n: ImmutableString| {
         cmd(e, n, crate::dados::Op::Limpar);
     });
     e.register_fn(
         "dados_definir",
-        move |e: &mut Ent, n: ImmutableString, i: INT, v: Dynamic| {
-            if let (true, Some(j)) = (i >= 0, rhai_para_json(&v, 0)) {
-                cmd(e, n, crate::dados::Op::DefinirIndice(i as usize, j));
+        |e: &mut Ent, n: ImmutableString, i: INT, v: Dynamic| {
+            if let (Some(p), Some(j)) = (
+                posicao(e, i, "dados_definir"),
+                valor(e, &v, "dados_definir"),
+            ) {
+                cmd(e, n, crate::dados::Op::DefinirIndice(p, j));
             }
         },
     );
     e.register_fn(
         "dados_definir",
-        move |e: &mut Ent, n: ImmutableString, k: ImmutableString, v: Dynamic| {
-            if let Some(j) = rhai_para_json(&v, 0) {
+        |e: &mut Ent, n: ImmutableString, k: ImmutableString, v: Dynamic| {
+            if let Some(j) = valor(e, &v, "dados_definir") {
                 cmd(e, n, crate::dados::Op::DefinirChave(k.to_string(), j));
             }
         },
     );
     e.register_fn(
         "dados_apagar",
-        move |e: &mut Ent, n: ImmutableString, k: ImmutableString| {
+        |e: &mut Ent, n: ImmutableString, k: ImmutableString| {
             cmd(e, n, crate::dados::Op::Apagar(k.to_string()));
         },
     );
     e.register_fn(
         "dados_somar",
-        move |e: &mut Ent, n: ImmutableString, k: ImmutableString, v: Dynamic| {
-            if let Some(x) = numero(&v) {
-                cmd(e, n, crate::dados::Op::Somar(k.to_string(), x));
-            }
+        |e: &mut Ent, n: ImmutableString, k: ImmutableString, v: Dynamic| match numero(&v) {
+            Some(x) => cmd(e, n, crate::dados::Op::Somar(k.to_string(), x)),
+            None => erro(e, "dados_somar: o valor precisa ser número"),
         },
     );
 }
@@ -955,6 +979,7 @@ impl Scripts {
                         });
                     }
                 }
+                Cmd::Erro(msg) => saida.erros.push(format!("script: {msg}")),
                 Cmd::Dados(nome, op) => match crate::dados::aplicar(cena, &nome, &op) {
                     Ok(()) => *self.foto.borrow_mut() = (foto_dados(cena), None),
                     Err(e) => saida.erros.push(format!("script: {e}")),
