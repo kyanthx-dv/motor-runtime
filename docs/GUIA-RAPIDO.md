@@ -551,6 +551,33 @@ Sem script: o inimigo persegue, foge ou patrulha sozinho. Exemplo completo: `exa
 - Erros de escrita (modo desconhecido, `patrulhar` sem `pontos`, etc.) aparecem na carga do jogo.
 - Combina com `Animacao.auto` e `Sprite.espelhar: "auto"`: anda, anima e vira sem script.
 
+## Diálogos prontos (`estado.dialogos`)
+
+Caixa de fala com texto que aparece letra por letra, nome de quem fala e até 4 escolhas. Exemplo: `examples/player_nativo/jogos/exemplo-dialogo`.
+
+```json
+"dialogos": {
+  "fonte": "fontes/X.ttf", "velocidade": 45, "congela": true, "colunas": 56,
+  "falas": {"velho": [
+    {"quem": "Velho", "texto": "Olá, viajante!"},
+    {"quem": "Velho", "texto": "Quer uma missão?", "escolhas": [
+      {"texto": "Sim", "ir": "aceitou", "emitir": "aceitou"},
+      {"texto": "Não", "ir": "fim"}]},
+    {"id": "aceitou", "quem": "Velho", "texto": "Ótimo!", "ir": "fim"}]}}
+```
+```json
+{"quando": {"evento": "gatilho", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "velho"}},
+ "fazer": [{"dialogo": {"nome": "velho"}}]}
+{"quando": {"evento": "componente", "nome": "dialogo.aceitou"}, "fazer": [{"definir": {"variavel": "missao", "valor": 1}}]}
+```
+- As falas seguem em ordem. `id` dá nome a uma fala; `ir` (na fala ou na escolha) pula para esse `id` ou para `"fim"`. Sem `ir`, vai para a próxima; depois da última, fecha.
+- `emitir: "x"` (na fala ou na escolha) dispara a regra `componente` com nome `dialogo.x`. Ao fechar sempre sai `dialogo.fim`.
+- Teclas: Espaço, Enter ou E avançam (e completam o texto que ainda aparece); setas ou W/S escolhem; 1 a 4 escolhem direto. Clique ou toque na caixa avança; nas opções, escolhe.
+- `velocidade`: letras por segundo (padrão 45; 0 = tudo de uma vez). `congela`: o jogo para enquanto a caixa está aberta (padrão `true`). `colunas`: letras por linha (padrão 56). Cada fala cabe em 3 linhas; texto maior dá erro na carga (divida em duas falas).
+- A fonte de pixels padrão **não tem letras acentuadas**: para português, use `fonte` (TTF da pasta `assets/fontes`) e `tamanho` (padrão 16).
+- A caixa padrão entra sozinha na interface. Para desenhar a sua, use `"interface": "propria"` e as variáveis `dialogo_aberto`, `dialogo_quem`, `dialogo_l1`..`dialogo_l3`, `dialogo_op1`..`dialogo_op4`, `dialogo_sel` (opção marcada) e `dialogo_n` (quantas opções). Para receber clique, dê aos elementos os ids `dialogo_caixa` e `dialogo_op1`..`dialogo_op4`.
+- Erros (id de `ir` que não existe, texto grande, nome de diálogo errado na regra) aparecem na carga do jogo.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.
