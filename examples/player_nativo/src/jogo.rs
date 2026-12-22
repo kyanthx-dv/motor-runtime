@@ -1304,6 +1304,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     fim = true;
                     entrada.soltar_tudo();
                 }
+                if saida.pausar {
+                    entrada.soltar_tudo();
+                    if let Some(m) = &mut menu {
+                        m.abrir_pausa();
+                    }
+                }
                 if saida.salvar || saida.ir_para.is_some() {
                     if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
                         // `ir_para` grava a cena de destino (voltar ao jogo recomeça nela); `salvar`, a atual.

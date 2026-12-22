@@ -44,10 +44,10 @@ Instruções fixas para qualquer sessão do Claude neste repositório. Leia ante
 
 ## O que já existe (resumo)
 
-Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`), colisão por equipe (`a`/`b` com `equipe` ou `{}`), botão de menu `volume`, componente pronto `vida`, `icone` em botão da UI. A hitbox é o `Body` do objeto (círculo, retângulo ou polígono) e sensores já aparecem com outra cor no F3/`--hitboxes`. Detalhes em `docs/GUIA-RAPIDO.md`.
+Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`), colisão por equipe (`a`/`b` com `equipe` ou `{}`), botão de menu `volume`, componente pronto `vida`, `icone` em botão da UI, layout automático (`coluna`/`linha`), `conteudo: "auto"` e ação `pausar`. A hitbox é o `Body` do objeto (círculo, retângulo ou polígono) e sensores já aparecem com outra cor no F3/`--hitboxes`. Detalhes em `docs/GUIA-RAPIDO.md`.
 
 ## Ainda não feito
 
 - Componentes fase 2: chamadas síncronas com valor de retorno e limites de profundidade (arriscado; PR próprio, testes pesados, não fazer merge sem revisão).
-- Variáveis complexas (listas/tabelas); suporte a gamepad; botão de pausa como elemento normal da UI.
+- Variáveis complexas (listas/tabelas); suporte a gamepad.
 - Editor Flutter (alternar mapa/UI, paleta por tipo, botão de erros com contador, `solido`/`lados` por tile): não compila aqui, precisa de capturas do usuário.

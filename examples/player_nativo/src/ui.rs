@@ -166,11 +166,25 @@ pub struct Elemento {
     pub pressionado: Option<Variante>,
     /// Altura do conteúdo, se o elemento rola (mouse, roda e arrastar): os filhos andam dentro da caixa, cortados por ela.
     pub conteudo: Option<f32>,
+    /// `conteudo: "auto"`: a altura do conteúdo vem da soma dos filhos (precisa de `layout: "coluna"`).
+    pub conteudo_auto: bool,
+    /// Layout automático dos filhos (`layout: "coluna"` ou `"linha"`).
+    pub layout: Option<Layout>,
     /// Controle de jogo: enquanto apertado vale como `esquerda`, `direita`, `cima`, `baixo`, `acao` ou um nome livre
     /// (vira a variável `botao_<nome>`).
     pub entrada: Option<String>,
     /// Controle que some quando o jogador usa teclado/mouse (os do dev ficam por padrão; só os padrão do motor somem).
     pub some_com_teclado: bool,
+}
+
+/// Filhos em fila: `coluna` (de cima para baixo) ou `linha` (da esquerda para a direita), com `espaco` entre eles e
+/// `margem` nas pontas. No eixo da fila a posição é automática (`x`/`y` e âncora desse eixo não valem); no outro eixo
+/// a âncora e o `x`/`y` valem como sempre.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Layout {
+    pub coluna: bool,
+    pub espaco: f32,
+    pub margem: f32,
 }
 
 /// Mudanças de aparência enquanto o mouse está em cima (`hover`) ou apertando (`pressionado`).
@@ -220,6 +234,9 @@ const CHAVES: &[&str] = &[
     "cor_botao",
     "rolagem",
     "conteudo",
+    "layout",
+    "espaco",
+    "margem",
     "clicavel",
     "hover",
     "pressionado",
@@ -1054,18 +1071,51 @@ fn elemento(
             .as_bool()
             .ok_or_else(|| format!("{onde}: `rolagem` é true ou false"))?,
     };
+    let layout = match m.get("layout") {
+        None => {
+            if m.contains_key("espaco") || m.contains_key("margem") {
+                return Err(format!("{onde}: `espaco` e `margem` só valem com `layout`"));
+            }
+            None
+        }
+        Some(l) => {
+            let coluna = match l.as_str() {
+                Some("coluna") => true,
+                Some("linha") => false,
+                _ => return Err(format!("{onde}: `layout` é \"coluna\" ou \"linha\"")),
+            };
+            Some(Layout {
+                coluna,
+                espaco: g("espaco", 0.0, 1000.0, 8.0)?,
+                margem: g("margem", 0.0, 1000.0, 0.0)?,
+            })
+        }
+    };
+    let mut conteudo_auto = false;
     let conteudo = if rola {
         if m.get("recorta").and_then(Value::as_bool) != Some(true) {
             return Err(format!("{onde}: `rolagem` precisa de `recorta: true`"));
         }
-        Some(
-            m.get("conteudo")
-                .map(|v| num(v, &onde, "conteudo", 1.0, 100000.0))
-                .transpose()?
-                .ok_or_else(|| {
-                    format!("{onde}: `rolagem` precisa de `conteudo` (altura total em pixels)")
-                })?,
-        )
+        if m.get("conteudo").and_then(Value::as_str) == Some("auto") {
+            if !layout.is_some_and(|l| l.coluna) {
+                return Err(format!(
+                    "{onde}: `conteudo: \"auto\"` precisa de `layout: \"coluna\"`"
+                ));
+            }
+            conteudo_auto = true;
+            Some(1.0)
+        } else {
+            Some(
+                m.get("conteudo")
+                    .map(|v| num(v, &onde, "conteudo", 1.0, 100000.0))
+                    .transpose()?
+                    .ok_or_else(|| {
+                        format!(
+                            "{onde}: `rolagem` precisa de `conteudo` (altura total em pixels, ou \"auto\")"
+                        )
+                    })?,
+            )
+        }
     } else {
         if m.contains_key("conteudo") {
             return Err(format!("{onde}: `conteudo` só vale com `rolagem: true`"));
@@ -1124,6 +1174,8 @@ fn elemento(
         hover,
         pressionado,
         conteudo,
+        conteudo_auto,
+        layout,
         entrada,
         some_com_teclado,
     })
@@ -1439,34 +1491,56 @@ fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
     }
 }
 
+/// Largura e altura de um elemento dentro de `pai` (sem `w`/`h`: o texto abraça o conteúdo, o resto enche o pai).
+fn dimensoes(e: &Elemento, pai: RetF, ctx: &Contexto) -> (f32, f32) {
+    let (altura_padrao, w_padrao) = match &e.tipo {
+        // Texto sem `w`: a caixa abraça o texto, para a âncora posicionar o texto de verdade.
+        Tipo::Texto(t) => (
+            if t.fonte.is_some() {
+                t.tamanho * 1.3
+            } else {
+                (crate::fonte::ALTURA_LINHA * t.escala) as f32
+            },
+            largura_texto(t, ctx).unwrap_or(pai.w),
+        ),
+        _ => (pai.h, pai.w),
+    };
+    (e.w.unwrap_or(w_padrao), e.h.unwrap_or(altura_padrao))
+}
+
+fn aparece(e: &Elemento, passo: &Passo) -> bool {
+    e.visivel
+        && !(passo.inter.teclado && e.some_com_teclado)
+        && regras::avaliar(&e.se, passo.ctx.estado)
+}
+
+/// Tamanho total (no eixo da fila) dos filhos que aparecem, com margens e espaços.
+fn medir_layout(filhos: &[Elemento], l: Layout, pai: RetF, passo: &Passo) -> f32 {
+    let mut total = 2.0 * l.margem;
+    let mut n = 0;
+    for e in filhos.iter().filter(|e| aparece(e, passo)) {
+        let (w, h) = dimensoes(e, pai, passo.ctx);
+        total += if l.coluna { h } else { w };
+        n += 1;
+    }
+    total + l.espaco * (n.max(1) - 1) as f32
+}
+
 fn percorrer(
     elementos: &[Elemento],
     pai: RetF,
     opac_pai: f32,
     recorte: Option<RetF>,
+    layout: Option<Layout>,
     passo: &mut Passo,
     saida: &mut Vec<Cmd>,
 ) {
     let ctx = passo.ctx;
     let invertido = ctx.estado.get("controles_lado").and_then(Value::as_str) == Some("invertido");
-    for e in elementos.iter().filter(|e| {
-        e.visivel
-            && !(passo.inter.teclado && e.some_com_teclado)
-            && regras::avaliar(&e.se, ctx.estado)
-    }) {
-        let (altura_padrao, w_padrao) = match &e.tipo {
-            // Texto sem `w`: a caixa abraça o texto, para a âncora posicionar o texto de verdade.
-            Tipo::Texto(t) => (
-                if t.fonte.is_some() {
-                    t.tamanho * 1.3
-                } else {
-                    (crate::fonte::ALTURA_LINHA * t.escala) as f32
-                },
-                largura_texto(t, ctx).unwrap_or(pai.w),
-            ),
-            _ => (pai.h, pai.w),
-        };
-        let (w, h) = (e.w.unwrap_or(w_padrao), e.h.unwrap_or(altura_padrao));
+    let mut cursor = layout.map_or(0.0, |l| l.margem);
+    let visiveis: Vec<&Elemento> = elementos.iter().filter(|e| aparece(e, passo)).collect();
+    for e in visiveis {
+        let (w, h) = dimensoes(e, pai, ctx);
         // `estado.controles_lado: "invertido"` (canhoto): controles de jogo trocam de lado da tela.
         let (ax, ex) = if invertido && (e.entrada.is_some() || matches!(e.tipo, Tipo::Joystick(_)))
         {
@@ -1474,12 +1548,22 @@ fn percorrer(
         } else {
             (e.ancora.0, e.x)
         };
-        let caixa = RetF {
+        let mut caixa = RetF {
             x: pai.x + ax * (pai.w - w) + ex,
             y: pai.y + e.ancora.1 * (pai.h - h) + e.y,
             w,
             h,
         };
+        if let Some(l) = layout {
+            // Eixo da fila: posição automática; o outro eixo segue a âncora.
+            if l.coluna {
+                caixa.y = pai.y + cursor;
+                cursor += h + l.espaco;
+            } else {
+                caixa.x = pai.x + cursor;
+                cursor += w + l.espaco;
+            }
+        }
         // Hover e clique trocam estilo e opacidade só deste elemento (os filhos seguem o estilo deles).
         let sobre = passo.inter.sobre == Some(e.indice);
         let variante = if sobre && passo.inter.pressionado == Some(e.indice) {
@@ -1654,6 +1738,10 @@ fn percorrer(
             // Rolagem: os filhos andam para cima dentro da caixa (que continua a cortá-los).
             let mut origem = caixa;
             if let Some(ch) = e.conteudo {
+                let ch = match (e.conteudo_auto, e.layout) {
+                    (true, Some(l)) => medir_layout(&e.filhos, l, caixa, passo),
+                    _ => ch,
+                };
                 let max = (ch - caixa.h).max(0.0);
                 let off = passo
                     .rolagem
@@ -1669,10 +1757,10 @@ fn percorrer(
                 });
             }
             saida.push(Cmd::Recorte(Some(novo)));
-            percorrer(&e.filhos, origem, opac, Some(novo), passo, saida);
+            percorrer(&e.filhos, origem, opac, Some(novo), e.layout, passo, saida);
             saida.push(Cmd::Recorte(recorte));
         } else {
-            percorrer(&e.filhos, caixa, opac, recorte, passo, saida);
+            percorrer(&e.filhos, caixa, opac, recorte, e.layout, passo, saida);
         }
     }
 }
@@ -1728,7 +1816,7 @@ pub fn montar(
         alvos: Vec::new(),
         areas: Vec::new(),
     };
-    percorrer(elementos, tela, 1.0, None, &mut passo, &mut cmds);
+    percorrer(elementos, tela, 1.0, None, None, &mut passo, &mut cmds);
     Montagem {
         cmds,
         alvos: passo.alvos,
@@ -2632,6 +2720,70 @@ mod testes {
         .unwrap();
         let f = &g[0].filhos;
         assert_eq!((f[1].x, f[1].y, f[2].x, f[2].y), (116.0, 8.0, 8.0, 66.0));
+    }
+
+    fn pos(m: &Montagem, id: &str) -> (f32, f32) {
+        let a = m.alvos.iter().find(|a| a.id == id).unwrap();
+        (a.area.x, a.area.y)
+    }
+
+    #[test]
+    fn layout_coluna_e_linha_posicionam_sozinhos() {
+        let filho = |id: &str, extra: Value| {
+            let mut f = json!({"id": id, "tipo":"botao", "w": 50, "h": 40});
+            for (k, v) in extra.as_object().unwrap() {
+                f[k] = v.clone();
+            }
+            f
+        };
+        // Coluna: y automático (margem 5, espaço 10); x pela âncora (padrão: esquerda).
+        let col = estado(json!([{"tipo":"painel","x":10,"y":20,"w":200,"h":300,
+            "layout":"coluna","espaco":10,"margem":5,
+            "filhos":[filho("a", json!({})), filho("b", json!({"visivel": false})),
+                      filho("c", json!({"ancora":"topo"})), filho("d", json!({"x": 7}))]}]));
+        let m = montar_com(&col, Interacao::default());
+        assert_eq!(pos(&m, "a"), (10.0, 25.0));
+        // `b` invisível não ocupa lugar; `c` centraliza no eixo de cruzamento (10 + (200-50)/2).
+        assert_eq!(pos(&m, "c"), (85.0, 75.0));
+        assert_eq!(pos(&m, "d"), (17.0, 125.0));
+        // Linha: x automático; y pela âncora.
+        let lin = estado(json!([{"tipo":"painel","x":10,"y":20,"w":300,"h":100,
+            "layout":"linha","espaco":4,
+            "filhos":[filho("a", json!({})), filho("b", json!({"ancora":"esq"}))]}]));
+        let m = montar_com(&lin, Interacao::default());
+        assert_eq!(pos(&m, "a"), (10.0, 20.0));
+        assert_eq!(pos(&m, "b"), (64.0, 50.0)); // 10 + 50 + 4; y centrado: 20 + (100-40)/2
+    }
+
+    #[test]
+    fn conteudo_auto_mede_os_filhos_e_define_o_quanto_rola() {
+        let e = estado(
+            json!([{"tipo":"painel","x":0,"y":0,"w":200,"h":100,"recorta":true,
+            "rolagem":true,"conteudo":"auto","layout":"coluna","espaco":10,"margem":5,
+            "filhos":[{"id":"a","tipo":"botao","w":50,"h":40},{"id":"b","tipo":"botao","w":50,"h":40},
+                      {"id":"c","tipo":"botao","w":50,"h":40}]}]),
+        );
+        let m = montar_com(&e, Interacao::default());
+        // 5 + 40 + 10 + 40 + 10 + 40 + 5 = 150 de conteúdo numa caixa de 100.
+        assert_eq!(m.areas.len(), 1);
+        assert_eq!(m.areas[0].max, 50.0);
+        // Contrato: auto exige layout em coluna; layout e espaco/margem têm valores válidos.
+        let ruim = |v: Value| ler(&estado(json!([v]))).unwrap_err();
+        let e = ruim(
+            json!({"tipo":"painel","w":9,"h":9,"recorta":true,"rolagem":true,"conteudo":"auto"}),
+        );
+        assert!(e.contains("layout"), "{e}");
+        let e = ruim(
+            json!({"tipo":"painel","w":9,"h":9,"recorta":true,"rolagem":true,
+            "conteudo":"auto","layout":"linha"}),
+        );
+        assert!(e.contains("coluna"), "{e}");
+        assert!(ruim(json!({"tipo":"painel","w":9,"h":9,"layout":"grade"})).contains("layout"));
+        assert!(ruim(json!({"tipo":"painel","w":9,"h":9,"espaco":3})).contains("layout"));
+        assert!(
+            ruim(json!({"tipo":"painel","w":9,"h":9,"layout":"coluna","espaco":-1}))
+                .contains("espaco")
+        );
     }
 
     #[test]
