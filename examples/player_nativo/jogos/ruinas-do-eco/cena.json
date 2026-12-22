@@ -20,7 +20,9 @@
    "anc_cd": 0,
    "mer_cd": 0,
    "curar_prev": 0,
-   "botao_curar": false
+   "botao_curar": false,
+   "botao_falar": false,
+   "perto": 0
   },
   "camera": {
    "x": 400,
@@ -43,6 +45,15 @@
     ],
     "gamepad": [
      "y"
+    ]
+   },
+   "falar": {
+    "teclas": [
+     "E",
+     "Space"
+    ],
+    "gamepad": [
+     "a"
     ]
    }
   },
@@ -84,6 +95,7 @@
   },
   "dialogos": {
    "fonte": "fontes/LiberationSans-Bold.ttf",
+   "congela": false,
    "falas": {
     "anciao": [
      {
@@ -569,6 +581,60 @@
     ]
    },
    {
+    "id": "falar_dica",
+    "tipo": "painel",
+    "ancora": "base",
+    "x": 0,
+    "y": -70,
+    "w": 150,
+    "h": 34,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "[E] Falar",
+      "x": 0,
+      "y": 0,
+      "tamanho": 15,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       240,
+       170
+      ],
+      "ancora": "centro"
+     }
+    ],
+    "se": [
+     {
+      "variavel": "perto",
+      "op": "==",
+      "valor": 1
+     },
+     {
+      "variavel": "dialogo_aberto",
+      "op": "==",
+      "valor": false
+     }
+    ]
+   },
+   {
     "id": "aviso",
     "tipo": "painel",
     "ancora": "centro",
@@ -928,6 +994,11 @@
     ],
     "se": [
      {
+      "variavel": "botao_falar",
+      "op": "==",
+      "valor": true
+     },
+     {
       "variavel": "anc_cd",
       "op": "==",
       "valor": 0
@@ -964,6 +1035,11 @@
     ],
     "se": [
      {
+      "variavel": "botao_falar",
+      "op": "==",
+      "valor": true
+     },
+     {
       "variavel": "anc_cd",
       "op": "==",
       "valor": 0
@@ -999,6 +1075,11 @@
      }
     ],
     "se": [
+     {
+      "variavel": "botao_falar",
+      "op": "==",
+      "valor": true
+     },
      {
       "variavel": "anc_cd",
       "op": "==",
@@ -1053,6 +1134,11 @@
      }
     ],
     "se": [
+     {
+      "variavel": "botao_falar",
+      "op": "==",
+      "valor": true
+     },
      {
       "variavel": "mer_cd",
       "op": "==",

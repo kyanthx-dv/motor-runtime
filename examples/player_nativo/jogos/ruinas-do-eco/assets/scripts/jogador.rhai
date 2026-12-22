@@ -6,9 +6,13 @@ fn a_cada_passo(e, dt) {
     if n > 1.0 { ix = ix / n; iy = iy / n; }
     e.vx = ix * 150.0; e.vy = iy * 150.0;
 
-    // diálogos só reabrem depois que o jogador se afasta
-    if math.dist(e.x, e.y, 272.0, 560.0) > 100.0 { e.set("anc_cd", 0); }
-    if math.dist(e.x, e.y, 272.0, 688.0) > 100.0 { e.set("mer_cd", 0); }
+    // falar: só com a tecla (E/Espaço) e perto do NPC; o diálogo reabre quando a tecla é solta
+    let da = math.dist(e.x, e.y, 272.0, 560.0);
+    let dm = math.dist(e.x, e.y, 272.0, 688.0);
+    let aberto = e.get("dialogo_aberto");
+    if da < 70.0 || dm < 70.0 { if !aberto { e.set("perto", 1); } else { e.set("perto", 0); } } else { e.set("perto", 0); }
+    if !e.get("botao_falar") && !aberto { e.set("anc_cd", 0); e.set("mer_cd", 0); }
+    if aberto { e.vx = 0.0; e.vy = 0.0; }
 
     let fim = e.get("fim").to_float();
     if fim == 0.0 { e.add("tempo", dt); }

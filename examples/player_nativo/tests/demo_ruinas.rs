@@ -195,3 +195,23 @@ fn o_jogador_anda_de_verdade_e_na_diagonal_nao_corre_mais() {
         "diagonal rápida demais: {dx} {dy}"
     );
 }
+
+#[test]
+fn dialogo_so_abre_apertando_a_tecla_de_falar_perto_do_npc() {
+    let mut j = Jogo::novo();
+    j.ir_ate("anciao");
+    for _ in 0..10 {
+        j.passo();
+    }
+    assert_eq!(j.var("anc_cd"), 0.0, "só chegar perto não abre");
+    assert_eq!(j.var("perto"), 1.0, "mostra a dica [E] Falar");
+    j.cena.var_definir("botao_falar", &json!(true)).unwrap();
+    j.passo();
+    j.passo();
+    assert_eq!(j.var("anc_cd"), 1.0, "com E abre");
+    // segurando E ele não reabre; solto, volta a poder falar
+    j.cena.var_definir("botao_falar", &json!(false)).unwrap();
+    j.passo();
+    j.passo();
+    assert_eq!(j.var("anc_cd"), 0.0);
+}
