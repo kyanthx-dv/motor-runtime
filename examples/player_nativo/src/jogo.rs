@@ -629,6 +629,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut cursores_sdl: HashMap<String, sdl2::mouse::Cursor> = HashMap::new();
     let mut cursor_no_menu: Option<u8> = None;
     let mut cursor_cena_menu = cursor::cena_usa_menu(&cena.estado)?;
+    // `estado.cursor.liberar`: tecla que liga/desliga o cursor livre quando o cursor de jogo é `escondido`.
+    let tecla_liberar = match cursores.as_ref().and_then(|c| c.liberar.as_deref()) {
+        None => None,
+        Some(n) => Some(Keycode::from_name(n).ok_or_else(|| {
+            format!("estado.cursor.liberar: tecla \"{n}\" desconhecida (nome do SDL, ex.: Tab)")
+        })?),
+    };
+    let mut cursor_livre = false;
     let mut cena_atual: Option<String> = None;
     // Mouse e toque sobre a interface: `ui_eventos` espera o próximo passo para virar regras.
     let mut ponteiro_ui = crate::ui::Ponteiro::default();
@@ -779,7 +787,29 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 });
             }
         }
+        // Cursor de jogo escondido (e não liberado): o mouse não age sobre a interface.
+        let mouse_oculto = !cursor_livre
+            && !cursor_cena_menu
+            && matches!(
+                cursores.as_ref().and_then(|c| c.jogo.as_ref()),
+                Some(Forma::Escondido)
+            );
         for ev in recebidos {
+            if let (
+                Event::KeyDown {
+                    keycode: Some(k),
+                    repeat: false,
+                    ..
+                },
+                Some(lib),
+            ) = (&ev, tecla_liberar)
+            {
+                if *k == lib {
+                    cursor_livre = !cursor_livre;
+                    ponteiro_ui.limpar();
+                    cursor_no_menu = None;
+                }
+            }
             match &ev {
                 Event::KeyDown { .. } => entrada_fisica = true,
                 Event::MouseMotion { which, .. } if *which != MOUSE_DO_TOQUE => {
@@ -791,7 +821,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
             if modo_pacote && !menu_aberto(&menu) && !interface.is_empty() {
                 match &ev {
-                    Event::MouseMotion { x, y, which, .. } if *which != MOUSE_DO_TOQUE => {
+                    Event::MouseMotion { x, y, which, .. }
+                        if *which != MOUSE_DO_TOQUE && !mouse_oculto =>
+                    {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         if controles_ui.mover(-1, p) {
                             continue;
@@ -804,7 +836,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         y,
                         which,
                         ..
-                    } if *which != MOUSE_DO_TOQUE => {
+                    } if *which != MOUSE_DO_TOQUE && !mouse_oculto => {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         if controles_ui.baixo(-1, p) {
                             continue;
@@ -817,14 +849,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         y,
                         which,
                         ..
-                    } if *which != MOUSE_DO_TOQUE => {
+                    } if *which != MOUSE_DO_TOQUE && !mouse_oculto => {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         if controles_ui.cima(-1) {
                             continue;
                         }
                         ui_eventos.extend(ponteiro_ui.soltar(p));
                     }
-                    Event::MouseWheel { y, .. } => ponteiro_ui.roda(-(*y as f32) * 40.0),
+                    Event::MouseWheel { y, .. } if !mouse_oculto => {
+                        ponteiro_ui.roda(-(*y as f32) * 40.0)
+                    }
                     Event::FingerDown {
                         finger_id, x, y, ..
                     } => {
@@ -1192,7 +1226,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 1
             } else if ponteiro_ui.sobre_algo() {
                 2
-            } else if cursor_cena_menu {
+            } else if cursor_cena_menu || cursor_livre {
                 1
             } else {
                 0

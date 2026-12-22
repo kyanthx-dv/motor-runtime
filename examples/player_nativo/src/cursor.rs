@@ -16,6 +16,9 @@
 //!   `[0, 0]`, o canto de cima à esquerda). O cursor de sprite é do próprio sistema: não atrasa e vale em qualquer
 //!   modo de tela. No celular não existe cursor e `estado.cursor` é ignorado.
 //! - Só o `cena.json` principal pode definir `cursor`.
+//! - `jogo: escondido` esconde de verdade: o mouse não age sobre a interface (nem a mãozinha aparece sobre os botões).
+//!   `liberar` (nome de tecla do SDL, ex.: `"Tab"`) liga e desliga o cursor livre: aparece o cursor de `menu` e a
+//!   interface volta a responder ao mouse.
 //! - `estado.cursor_cena` (em qualquer cena): `"menu"` faz a cena inteira usar o cursor de `menu` em vez do de `jogo`
 //!   (ex.: uma loja, com `jogo: escondido` no resto do jogo); `"jogo"` é o padrão.
 use serde_json::Value;
@@ -48,6 +51,8 @@ pub struct Cursores {
     pub menu: Option<Forma>,
     /// Sobre elementos clicáveis da interface (padrão: a mãozinha do sistema).
     pub botao: Option<Forma>,
+    /// Tecla (nome do SDL, ex.: "Tab") que liga e desliga o cursor livre quando `jogo` é `escondido`.
+    pub liberar: Option<String>,
 }
 
 impl Cursores {
@@ -144,9 +149,9 @@ pub fn ler(estado: &Value) -> Result<Option<Cursores>, String> {
         .as_object()
         .ok_or_else(|| "estado.cursor: precisa ser um objeto com `jogo` e/ou `menu`".to_string())?;
     for k in m.keys() {
-        if k != "jogo" && k != "menu" && k != "botao" {
+        if k != "jogo" && k != "menu" && k != "botao" && k != "liberar" {
             return Err(format!(
-                "estado.cursor: chave desconhecida \"{k}\" (use jogo, menu e botao)"
+                "estado.cursor: chave desconhecida \"{k}\" (use jogo, menu, botao e liberar)"
             ));
         }
     }
@@ -159,6 +164,13 @@ pub fn ler(estado: &Value) -> Result<Option<Cursores>, String> {
     }
     if let Some(x) = m.get("botao") {
         c.botao = Some(forma(x, "estado.cursor.botao")?);
+    }
+    if let Some(x) = m.get("liberar") {
+        let t = x
+            .as_str()
+            .filter(|t| !t.is_empty() && t.chars().count() <= 20)
+            .ok_or("estado.cursor.liberar: nome de uma tecla (ex.: \"Tab\")")?;
+        c.liberar = Some(t.to_string());
     }
     Ok(Some(c))
 }
@@ -238,6 +250,17 @@ mod testes {
         assert_eq!(cena_usa_menu(&json!({"cursor_cena": "menu"})), Ok(true));
         assert!(cena_usa_menu(&json!({"cursor_cena": "loja"})).is_err());
         assert!(cena_usa_menu(&json!({"cursor_cena": true})).is_err());
+    }
+
+    #[test]
+    fn liberar_e_o_nome_de_uma_tecla() {
+        let l = |v: Value| ler(&json!({"cursor": v}));
+        let c = l(json!({"jogo": {"tipo": "escondido"}, "liberar": "Tab"}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(c.liberar.as_deref(), Some("Tab"));
+        assert!(l(json!({"liberar": 3})).is_err());
+        assert!(l(json!({"liberar": ""})).is_err());
     }
 
     fn png_rgba(w: u32, h: u32) -> Vec<u8> {
