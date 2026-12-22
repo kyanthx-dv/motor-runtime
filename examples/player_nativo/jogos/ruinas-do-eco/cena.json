@@ -1378,6 +1378,16 @@
       }
      },
      {
+      "interpolar": {
+       "alvo": "a",
+       "prop": "Sprite.escala",
+       "de": 1.3,
+       "para": 1,
+       "duracao": 0.35,
+       "curva": "quica"
+      }
+     },
+     {
       "particulas": {
        "emissor": "sangue",
        "em": "a"
@@ -1403,6 +1413,16 @@
         60
        ],
        "duracao": 0.3
+      }
+     },
+     {
+      "interpolar": {
+       "alvo": "a",
+       "prop": "Sprite.escala",
+       "de": 1.3,
+       "para": 1,
+       "duracao": 0.35,
+       "curva": "quica"
       }
      },
      {

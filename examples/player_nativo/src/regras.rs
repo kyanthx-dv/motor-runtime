@@ -94,6 +94,11 @@ pub enum Acao {
         alvo: AlvoChamada,
         pedido: crate::tintas::Pedido,
     },
+    /// Muda uma propriedade aos poucos ou de uma vez (ver `transicoes`).
+    Interpolar {
+        alvo: Option<AlvoChamada>,
+        pedido: Box<crate::transicoes::Pedido>,
+    },
     /// Toca uma animação por cima do `auto` (ver `animacao_auto`).
     Animar {
         alvo: AlvoChamada,
@@ -192,6 +197,8 @@ pub struct Saida {
     pub efeitos: Vec<crate::efeitos::Efeito>,
     /// Efeitos no desenho dos objetos (`tingir`, `piscar`): (objeto, pedido).
     pub tintas: Vec<(u64, crate::tintas::Pedido)>,
+    /// Propriedades pedidas por `interpolar`: (objeto, pedido).
+    pub props: Vec<(Option<u64>, crate::transicoes::Pedido)>,
     /// Disparos de partículas: (emissor, x, y) no mundo.
     pub particulas: Vec<(String, f64, f64)>,
     /// Alguma regra pediu `salvar`.
@@ -656,6 +663,28 @@ fn acao(
                 nome: nome.to_string(),
             })
         }
+        "interpolar" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: interpolar precisa ser um objeto"))?;
+            let pedido = crate::transicoes::ler(m, onde)?;
+            let alvo = match m.get("alvo").and_then(Value::as_str) {
+                Some("a") => Some(AlvoChamada::A),
+                Some("b") => Some(AlvoChamada::B),
+                Some(n) if !n.is_empty() => Some(AlvoChamada::Nome(n.to_string())),
+                _ if !pedido.caminho.precisa_alvo() => None,
+                _ => {
+                    return Err(format!(
+                        "{onde}: interpolar de \"{}\" precisa de `alvo` (\"a\", \"b\" ou o nome de um objeto)",
+                        m.get("prop").and_then(Value::as_str).unwrap_or("")
+                    ))
+                }
+            };
+            Ok(Acao::Interpolar {
+                alvo,
+                pedido: Box::new(pedido),
+            })
+        }
         "tingir" | "piscar" => {
             let m = corpo
                 .as_object()
@@ -783,6 +812,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                 && !n.starts_with("animacao.")
                 && !n.starts_with("dialogo.")
                 && !n.starts_with("quest.")
+                && !n.starts_with("transicao.")
                 && n != "coletavel.coletou"
             {
                 return Err(format!(
@@ -864,6 +894,9 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                         ..
                     } | Acao::Tintar {
                         alvo: AlvoChamada::A | AlvoChamada::B,
+                        ..
+                    } | Acao::Interpolar {
+                        alvo: Some(AlvoChamada::A | AlvoChamada::B),
                         ..
                     }
                 ) || matches!(a, Acao::Destruir(_))
@@ -1013,6 +1046,17 @@ fn executar(
                 };
                 for id in ids {
                     saida.tintas.push((id, *pedido));
+                }
+            }
+            Acao::Interpolar { alvo, pedido } => {
+                let ids: Vec<Option<u64>> = match alvo {
+                    None => vec![None],
+                    Some(AlvoChamada::A) => vec![Some(par.0)],
+                    Some(AlvoChamada::B) => vec![Some(par.1)],
+                    Some(AlvoChamada::Nome(n)) => cena.find_all(n).into_iter().map(Some).collect(),
+                };
+                for id in ids {
+                    saida.props.push((id, (**pedido).clone()));
                 }
             }
             Acao::Animar { alvo, nome } => {
@@ -1220,6 +1264,43 @@ mod testes {
                 ]
             }]
         })
+    }
+
+    #[test]
+    fn interpolar_vira_pedido_com_alvo_a_b_nome_ou_sem_alvo() {
+        let e = json!({"vars": {"n": 0}, "regras": [{"quando": {"evento":"gatilho","a":{"etiqueta":"jogador"},"b":{"etiqueta":"moeda"}},
+        "fazer": [
+            {"interpolar": {"alvo": "b", "prop": "Sprite.alfa", "para": 0, "duracao": 0.5}},
+            {"interpolar": {"alvo": "x", "prop": "Sprite.cor", "para": [255, 0, 0], "duracao": 0.2, "vai_e_volta": true}},
+            {"interpolar": {"prop": "n", "para": 5, "duracao": 1, "curva": "linear", "ao_terminar": "contou"}}
+        ]}]});
+        let mut c = cena_com(e.clone());
+        let r = ler(&e).unwrap();
+        let et = Etiquetas::de_cena(&c);
+        let s = aplicar(&r, &mut c, &et, &[ev("gatilho", 1, 2)]).unwrap();
+        assert_eq!(s.props.len(), 3);
+        assert_eq!(s.props[0].0, Some(2));
+        assert_eq!(s.props[1].0, Some(4), "alvo por nome");
+        assert_eq!(s.props[2].0, None, "variável: sem objeto");
+        assert_eq!(s.props[2].1.ao_terminar.as_deref(), Some("contou"));
+        // erros claros
+        let ruim = |a: Value| {
+            let e = json!({"vars": {}, "regras": [{"quando": {"evento":"gatilho","a":{},"b":{}}, "fazer": [a]}]});
+            ler(&e).unwrap_err()
+        };
+        assert!(ruim(json!({"interpolar": {"prop": "Sprite.alfa", "para": 0}})).contains("alvo"));
+        assert!(ruim(json!({"interpolar": {"alvo": "a", "para": 0}})).contains("prop"));
+        assert!(ruim(
+            json!({"interpolar": {"alvo": "a", "prop": "Sprite.alfa", "para": 0, "curva": "x"}})
+        )
+        .contains("curva"));
+    }
+
+    #[test]
+    fn gatilho_transicao_ao_terminar_e_aceito() {
+        let e = json!({"vars": {"n": 0}, "regras": [{"quando": {"evento":"componente","nome":"transicao.pronto"},
+            "fazer": [{"somar": {"variavel":"n","valor":1}}]}]});
+        assert!(ler(&e).is_ok());
     }
 
     #[test]

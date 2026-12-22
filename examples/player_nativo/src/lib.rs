@@ -45,6 +45,7 @@ pub mod tempo;
 pub mod texto_ttf;
 pub mod tilemap;
 pub mod tintas;
+pub mod transicoes;
 pub mod ui;
 
 #[cfg(feature = "sdl")]

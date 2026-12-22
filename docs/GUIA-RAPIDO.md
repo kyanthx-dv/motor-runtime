@@ -681,6 +681,28 @@ Nada aqui é obrigatório; sem estes campos tudo funciona como acima.
 - **Bala com visual seu:** `projetil.modelo` é o nome de qualquer objeto da cena (com `Sprite`, corpo, script...). Ele é clonado a cada tiro; `"alinhar": true` (padrão) gira a imagem para onde a bala vai, então desenhe-a apontando para a direita. Deixe o objeto-modelo fora do mapa (ex. `x: -500`).
 - **Mouse, toque e joystick em variáveis:** declare em `estado.vars` o que quiser receber: `mouse_x`/`mouse_y` (posição no mundo), `mouse_tela_x`/`mouse_tela_y` (posição na tela lógica), `mouse_apertado` (botão esquerdo ou dedo; não conta se o toque pegou um controle de jogo). Joystick: veja `vars` em "controles de jogo". Scripts leem essas variáveis como qualquer outra.
 
+## Propriedades e transições (`interpolar`)
+
+Uma forma só de mudar, aos poucos ou de uma vez, quase qualquer valor do jogo. Mesma ação nas regras e no script.
+
+```json
+{"interpolar": {"alvo": "a", "prop": "Sprite.alfa", "para": 0, "duracao": 0.5, "curva": "suave"}}
+{"interpolar": {"alvo": "a", "prop": "Sprite.cor", "para": [255, 60, 60], "duracao": 0.3, "vai_e_volta": true}}
+{"interpolar": {"alvo": "a", "prop": "Sprite.escala", "de": 1.3, "para": 1, "duracao": 0.35, "curva": "quica"}}
+{"interpolar": {"prop": "estado.camera.zoom", "para": 1.4, "duracao": 0.6, "curva": "sai", "ao_terminar": "zoom_pronto"}}
+{"interpolar": {"prop": "pontos_na_tela", "para": 120, "duracao": 1.5, "curva": "linear"}}
+```
+Script: `e.interpolar("Sprite.alfa", 0.0, 0.5)` ou `e.interpolar("Sprite.cor", [255, 60, 60], 0.3, #{vai_e_volta: true, curva: "quica", alvo: "outro_objeto"})`.
+
+- **`prop` (o que muda):**
+  - `Sprite.cor` (`[r, g, b]` 0 a 255, multiplica o desenho, padrão branco), `Sprite.alfa` (0 a 1), `Sprite.rot` (giro extra, em radianos) e `Sprite.escala` (multiplicador, 1 = normal). Valem em qualquer objeto; giro e escala só em objetos com imagem. Somam-se ao que `tingir`/`piscar` fazem.
+  - `Componente.campo` (ex. `Transform.x`, `vida.atual`, `Body.raio`): um número que o objeto já tem. `Transform.escala` o núcleo não deixa mudar ao vivo: use `Sprite.escala`.
+  - `estado.caminho.ate.o.numero` (ex. `estado.camera.zoom`): um número que já existe em `estado`.
+  - Qualquer outro nome (com ou sem `vars.` na frente) é uma variável do jogo.
+- **Opções:** `para` (obrigatório), `de` (padrão: o valor de agora), `duracao` (segundos, 0 ou sem o campo = muda na hora), `curva` (`linear`, `suave` (padrão), `entra`, `sai`, `entra_sai`, `quica`, `elastico`), `repetir` (número de idas de 1 a 1000, ou `"sempre"`), `vai_e_volta` (volta ao valor de partida; `repetir` e `vai_e_volta` precisam de `duracao`), `ao_terminar` (nome: sai o evento `transicao.<nome>` para as regras, com `a` = o objeto).
+- **`alvo`:** `"a"`, `"b"` ou o nome de um objeto; só é obrigatório para `Sprite.*` e `Componente.campo`.
+- Pedir de novo a mesma propriedade do mesmo objeto troca a anterior; se o objeto some, a transição some. O tempo anda com o jogo (câmera lenta e pausa valem). Limite: 512 transições ao mesmo tempo. Erros de caminho aparecem em `--erros`.
+
 ## Coletáveis (`Coletavel`)
 
 Componente em qualquer objeto (moeda, poção, munição, página de diário). Todos os campos são opcionais.

@@ -605,7 +605,9 @@ particulas = {
 
 # Inimigo que apanha: fica vermelho por um instante e esguicha. (O dano do jogador está na regra de colisão.)
 def dano_visual(etiqueta):
+    # `interpolar` é o motor universal de propriedades: aqui o inimigo "estufa" e volta ao tamanho com um quique.
     fazer = [{"tingir": {"alvo": "a", "cor": [255, 60, 60], "duracao": 0.3}},
+             {"interpolar": {"alvo": "a", "prop": "Sprite.escala", "de": 1.3, "para": 1, "duracao": 0.35, "curva": "quica"}},
              {"particulas": {"emissor": "sangue", "em": "a"}}]
     return {"quando": {"evento": "componente", "nome": "vida.machucou", "a": {"etiqueta": etiqueta}}, "fazer": fazer}
 
