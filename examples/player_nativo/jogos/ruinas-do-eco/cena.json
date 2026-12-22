@@ -888,10 +888,10 @@
    {
     "id": "obj0",
     "tipo": "painel",
-    "ancora": "topo",
-    "x": 0,
+    "ancora": "topo_esq",
+    "x": 10,
     "y": 10,
-    "w": 560,
+    "w": 520,
     "h": 34,
     "estilo": {
      "cor": [
@@ -947,10 +947,10 @@
    {
     "id": "obj1",
     "tipo": "painel",
-    "ancora": "topo",
-    "x": 0,
+    "ancora": "topo_esq",
+    "x": 10,
     "y": 10,
-    "w": 560,
+    "w": 520,
     "h": 34,
     "estilo": {
      "cor": [
@@ -1006,10 +1006,10 @@
    {
     "id": "obj2",
     "tipo": "painel",
-    "ancora": "topo",
-    "x": 0,
+    "ancora": "topo_esq",
+    "x": 10,
     "y": 10,
-    "w": 560,
+    "w": 520,
     "h": 34,
     "estilo": {
      "cor": [
@@ -1065,10 +1065,10 @@
    {
     "id": "dica",
     "tipo": "painel",
-    "ancora": "topo",
-    "x": 0,
+    "ancora": "topo_esq",
+    "x": 10,
     "y": 52,
-    "w": 560,
+    "w": 520,
     "h": 30,
     "estilo": {
      "cor": [
