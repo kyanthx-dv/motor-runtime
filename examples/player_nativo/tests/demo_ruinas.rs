@@ -75,10 +75,18 @@ impl Jogo {
             pacote::DT_PASSO,
         );
         self.erros.extend(c.erros);
+        self.fila.extend(c.chamadas.iter().cloned());
         self.sons.extend(c.emitidos);
         evs.extend(c.eventos);
         if c.destruiu {
             self.cena.flush();
+        }
+        let (para_armas, resto): (Vec<_>, Vec<_>) = std::mem::take(&mut self.fila)
+            .into_iter()
+            .partition(|c| c.comando.starts_with("armas."));
+        self.fila = resto;
+        for c in &para_armas {
+            self.armas.pedir(&self.cena, &self.catalogo, c);
         }
         if !self.fila.is_empty() {
             let r =
@@ -560,5 +568,56 @@ fn moeda_e_coletavel_com_ima_e_vira_item() {
     }
     assert_eq!(j.var("item_moeda"), 1.0, "uma moeda, uma vez só");
     assert!(j.sons.iter().any(|s| s == "moeda"));
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn machado_do_chao_vira_arma_do_jogador_e_a_mira_livre_atira() {
+    let mut j = Jogo::novo();
+    let sv = |j: &mut Jogo, v: &str| j.cena.var_ler(v).unwrap();
+    assert_eq!(
+        sv(&mut j, "arma_atual"),
+        json!(""),
+        "ainda não usou nenhuma arma"
+    );
+    j.ir_ate("machado");
+    for _ in 0..5 {
+        j.passo();
+    }
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+    assert_eq!(
+        sv(&mut j, "arma_atual"),
+        json!("machado"),
+        "pegou e equipou"
+    );
+    assert_eq!(sv(&mut j, "arma_nome"), json!("Machado"));
+    assert!(j.cena.find("machado").is_none(), "o objeto sumiu do chão");
+    // Troca até a pistola e atira só mexendo o joystick de mira (sem apertar atacar).
+    let mut achou = false;
+    for _ in 0..6 {
+        j.cena
+            .var_definir("botao_trocar_arma", &json!(true))
+            .unwrap();
+        j.passo();
+        j.cena
+            .var_definir("botao_trocar_arma", &json!(false))
+            .unwrap();
+        j.passo();
+        if sv(&mut j, "arma_atual") == json!("pistola") {
+            achou = true;
+            break;
+        }
+    }
+    assert!(achou, "chegou na pistola");
+    for _ in 0..30 {
+        j.passo();
+    }
+    assert_eq!(sv(&mut j, "arma_municao"), json!(8));
+    j.cena.var_definir("mira_x", &json!(0.0)).unwrap();
+    j.cena.var_definir("mira_y", &json!(1.0)).unwrap();
+    j.cena.var_definir("mirando", &json!(true)).unwrap();
+    j.passo();
+    j.passo();
+    assert_eq!(sv(&mut j, "arma_municao"), json!(7), "atirou ao mirar");
     assert!(j.erros.is_empty(), "{:?}", j.erros);
 }

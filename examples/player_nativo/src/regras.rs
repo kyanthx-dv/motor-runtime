@@ -410,17 +410,21 @@ fn chamar_de(
     let comando = m
         .get("comando")
         .and_then(Value::as_str)
-        .filter(|c| componentes.tem_comando(c))
-        .ok_or_else(|| format!("{onde}: `comando` precisa ser um comando de estado.componentes (ex.: \"vida.dano\")"))?;
+        .filter(|c| componentes.tem_comando(c) || crate::armas::comando_valido(c))
+        .ok_or_else(|| format!("{onde}: `comando` precisa ser um comando de estado.componentes (ex.: \"vida.dano\") ou de armas (ex.: \"armas.atacar\")"))?;
     let args = match m.get("args") {
         None => serde_json::Map::new(),
         Some(Value::Object(a)) => a.clone(),
         Some(_) => return Err(format!("{onde}: `args` precisa ser um objeto")),
     };
-    if let Some(p) = componentes
-        .parametros(comando)
-        .and_then(|ps| ps.iter().find(|p| !args.contains_key(*p)))
-    {
+    let faltando = match componentes.parametros(comando) {
+        Some(ps) => ps.iter().find(|p| !args.contains_key(*p)).cloned(),
+        None => crate::armas::parametros(comando)
+            .iter()
+            .find(|p| !args.contains_key(**p))
+            .map(|p| (*p).to_string()),
+    };
+    if let Some(p) = faltando {
         return Err(format!("{onde}: falta o argumento \"{p}\" de {comando}"));
     }
     Ok(Acao::Chamar {
