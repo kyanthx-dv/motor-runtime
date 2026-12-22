@@ -550,11 +550,22 @@ interface = [
 ]
 
 particulas = {
-    "brilho": {"cor": [255, 240, 170], "cor_fim": [255, 150, 40], "tamanho": [3, 6], "tamanho_fim": 0,
-               "vida": [0.3, 0.7], "velocidade": [40, 160], "angulo": [0, 360], "quantidade": 16, "opacidade_fim": 0},
+    "brilho": {"forma": "estrela", "cor": [255, 240, 170], "cor_fim": [255, 150, 40], "tamanho": [5, 10],
+               "tamanho_fim": 0, "vida": [0.3, 0.7], "velocidade": [40, 160], "angulo": [0, 360], "quantidade": 12,
+               "opacidade_fim": 0, "rotacao": [0, 360], "giro": [-240, 240]},
+    "sangue": {"forma": "circulo", "cor": [200, 30, 40], "cor_fim": [90, 10, 20], "tamanho": [3, 6],
+               "tamanho_fim": 1, "vida": [0.3, 0.6], "velocidade": [50, 150], "angulo": [0, 360],
+               "gravidade": 300, "quantidade": 9, "opacidade_fim": 0},
     "poeira": {"cor": [255, 255, 255], "tamanho": [2, 4], "tamanho_fim": 0, "vida": [0.2, 0.4],
                "velocidade": [20, 70], "angulo": [0, 360], "quantidade": 8, "opacidade_fim": 0},
 }
+
+
+# Inimigo que apanha: fica vermelho por um instante e esguicha. (O dano do jogador está na regra de colisão.)
+def dano_visual(etiqueta):
+    fazer = [{"tingir": {"alvo": "a", "cor": [255, 60, 60], "duracao": 0.3}},
+             {"particulas": {"emissor": "sangue", "em": "a"}}]
+    return {"quando": {"evento": "componente", "nome": "vida.machucou", "a": {"etiqueta": etiqueta}}, "fazer": fazer}
 
 
 def reg(quando, fazer, se=None):
@@ -573,6 +584,7 @@ def dlg(nome):
 
 
 regras = [
+    dano_visual("lobo"), dano_visual("guarda"),
     reg(toca("moeda"), [{"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
     reg(toca("cristal"), [{"dar_item": {"item": "cristal"}}, {"emitir": {"nome": "cristal"}}, {"particulas": {"emissor": "brilho", "em": "b"}},
                           {"efeito": {"tipo": "flash", "cor": [120, 255, 240], "alfa": 0.3, "duracao": 0.25}}, {"destruir": {"alvo": "b"}}]),
@@ -606,7 +618,10 @@ regras = [
     reg({"evento": "colisao", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "inimigo"}},
         [{"somar": {"variavel": "vida", "valor": -1}}, {"emitir": {"nome": "dano"}}, {"definir": {"variavel": "imune", "valor": 1}},
          {"efeito": {"tipo": "tremer", "forca": 6, "duracao": 0.25}},
-         {"efeito": {"tipo": "flash", "cor": [255, 40, 40], "alfa": 0.35, "duracao": 0.25}}],
+         {"efeito": {"tipo": "vinheta", "cor": [210, 0, 0], "alfa": 0.9, "duracao": 0.7}},
+         {"tingir": {"alvo": "a", "cor": [255, 60, 60], "duracao": 0.3}},
+         {"piscar": {"alvo": "a", "duracao": 1.2, "intervalo": 0.07}},
+         {"particulas": {"emissor": "sangue", "em": "a"}}],
         cond("imune", "==", 0) + cond("fim", "==", 0)),
     reg({"evento": "componente", "nome": "dialogo.aceitou"}, [{"quest": {"iniciar": "cristais"}}, {"quest": {"iniciar": "ruinas"}}]),
     reg({"evento": "componente", "nome": "dialogo.comprar"},

@@ -486,6 +486,22 @@ pub fn sprites_extra(estado: &Value) -> Result<Vec<String>, String> {
     Ok(saida)
 }
 
+/// Caminhos de `estado.particulas.*.imagem` (só os válidos; o erro de contrato sai em `particulas::ler`).
+pub fn imagens_particulas(estado: &Value) -> Vec<String> {
+    let mut v: Vec<String> = estado
+        .get("particulas")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|m| m.values())
+        .filter_map(|d| d.get("imagem").and_then(Value::as_str))
+        .filter(|c| runtime_core::sprite::validar_caminho(c).is_ok())
+        .map(str::to_string)
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
 fn carregar_assets<F>(cena: &Cena, mut ler: F) -> Result<AssetCache, String>
 where
     F: FnMut(&str) -> Result<Vec<u8>, String>,
@@ -525,6 +541,16 @@ where
         let bytes = ler(&caminho).map_err(|e| format!("estado.sprites_extra ({caminho}): {e}"))?;
         let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
             .map_err(|e| format!("estado.sprites_extra ({caminho}): {e}"))?;
+        cache.png.insert(caminho, (info, Arc::new(bytes)));
+    }
+    // Imagens das partículas (`estado.particulas.<emissor>.imagem`).
+    for caminho in imagens_particulas(&cena.estado) {
+        if cache.png.contains_key(&caminho) {
+            continue;
+        }
+        let bytes = ler(&caminho).map_err(|e| format!("estado.particulas ({caminho}): {e}"))?;
+        let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+            .map_err(|e| format!("estado.particulas ({caminho}): {e}"))?;
         cache.png.insert(caminho, (info, Arc::new(bytes)));
     }
     // Tilesets dos mapas (`Tiles.tileset.arquivo`).

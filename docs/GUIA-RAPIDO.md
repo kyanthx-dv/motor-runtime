@@ -282,17 +282,31 @@ Numa regra (`fazer`), a ação `efeito`:
 {"efeito": {"tipo": "fade_saida", "cor": [0,0,0], "duracao": 0.5}}
 {"efeito": {"tipo": "fade_entrada", "cor": [0,0,0], "duracao": 0.5}}
 {"efeito": {"tipo": "zoom", "forca": 0.08, "duracao": 0.3}}
+{"efeito": {"tipo": "vinheta", "cor": [200,0,0], "alfa": 0.8, "duracao": 0.5}}
+{"efeito": {"tipo": "tom", "cor": [255,120,0], "alfa": 0.4, "duracao": 1.5}}
 ```
 
 - `tremer`: a câmera balança (`forca` em pixels, até 100) e se acalma até o fim. `zoom`: um pulso de aproximação (`forca` de 0 a 1).
+- `vinheta`: as bordas da tela ficam na `cor` (dano: vermelho; cura: verde) e voltam ao normal. `tom`: a tela toda é tingida, sobe até `alfa` no meio e volta (veneno, fogo, poção).
 - `flash`: a tela clareia com a `cor` e volta ao normal. `fade_saida` escurece e FICA escuro até a cena mudar (ou um `fade_entrada`); `fade_entrada` começa escuro e clareia.
 - `duracao` de 0,05 a 10 segundos. Tremer e zoom mexem só no mundo (o HUD fica parado); flash e fades cobrem a tela toda.
 - Troca de cena com transição: `{"ir_para":{"cena":"fase2","transicao":{"cor":[0,0,0],"duracao":0.4}}}`. A tela escurece (o jogo fica parado), a cena troca e a tela clareia sozinha.
 - Até 16 efeitos ao mesmo tempo; ao trocar de cena os efeitos em andamento são cancelados.
 
+### Efeitos no objeto (`tingir`, `piscar`)
+
+```json
+{"tingir": {"alvo": "a", "cor": [255,60,60], "duracao": 0.3}}
+{"piscar": {"alvo": "a", "duracao": 1.0, "intervalo": 0.08}}
+```
+- `alvo`: `"a"`, `"b"` (os objetos da regra) ou o nome de um objeto. Vale também para objetos sem imagem.
+- `tingir` **multiplica** as cores do desenho pela `cor` e volta ao normal no fim (vermelho tira verde e azul; não clareia). `piscar` alterna entre quase invisível e normal (invencibilidade depois do dano).
+- Nos scripts: `e.tingir(255, 60, 60, 0.3)` e `e.piscar(1.0)` valem para o próprio objeto.
+- O componente `vida` agora também dispara `vida.machucou` (levou dano e ainda vive), além de `vida.morreu`: use em regras (`{"evento": "componente", "nome": "vida.machucou", "a": {"etiqueta": "lobo"}}`).
+
 ## Partículas (`estado.particulas`)
 
-Explosões de quadradinhos que mudam de cor, tamanho e opacidade: faíscas, poeira, fumaça, confete. Cada cena define os seus emissores e as regras os disparam.
+Explosões de formas que mudam de cor, tamanho e opacidade: faíscas, poeira, fumaça, confete, estrelas, sangue. Cada cena define os seus emissores e as regras os disparam.
 
 ```json
 "particulas": {
@@ -309,6 +323,8 @@ Explosões de quadradinhos que mudam de cor, tamanho e opacidade: faíscas, poei
 - `em`: `"a"` ou `"b"` nascem na posição daquela entidade da regra (lida antes de uma eventual `destruir`); ou use `x` e `y` do mundo.
 - Número com `[min, max]` sorteia um valor por partícula (`tamanho`, `vida`, `velocidade`, `angulo`); um número só vale sempre. `angulo` em graus (0 = direita, 90 = para baixo).
 - `gravidade` em pixels/s² (positivo puxa para baixo). `cor_fim`, `tamanho_fim` e `opacidade_fim` são onde a partícula chega no fim da vida (se faltarem, não mudam).
+- `forma`: `"quadrado"` (padrão), `"circulo"`, `"triangulo"`, `"losango"`, `"estrela"`, `"linha"` ou `"imagem"` (com `"imagem": "sprites/x.png"`, na cena ou em `estado.sprites_extra`; o `tamanho` vira a altura). `cor` e `cor_fim` tingem a forma (na imagem, multiplicam: branco = como está).
+- `rotacao` (graus, número ou `[min, max]`) é o ângulo de partida, `giro` (graus por segundo) faz girar, e `"alinhar": true` aponta a partícula para onde ela anda (fagulhas, flechas).
 - Limites: 32 emissores por cena, 200 partículas por disparo, 3000 vivas ao mesmo tempo. A câmera vale (as partículas ficam no mundo), elas param junto com o jogo e somem ao trocar de cena. A mesma explosão sai igual em qualquer máquina.
 
 ## Efeitos nos botões dos menus

@@ -310,11 +310,12 @@ fn prontos() -> Value {
         "vida": {
             "atributos": {"max": 100, "atual": 100, "invencivel": false},
             "limites": {"atual": [0, "max"]},
-            "gatilhos": ["morreu"],
+            "gatilhos": ["morreu", "machucou"],
             "comandos": {
                 "dano": {"parametros": ["valor"], "entre_equipes": true,
                     "se": [{"atributo": "invencivel", "op": "==", "valor": false}],
                     "fazer": [{"somar": {"atributo": "atual", "valor": "-$valor"}},
+                              {"se": [{"atributo": "atual", "op": ">", "valor": 0}], "gatilho": "machucou"},
                               {"se": [{"atributo": "atual", "op": "<=", "valor": 0}], "gatilho": "morreu"}]},
                 "curar": {"parametros": ["valor"],
                     "fazer": [{"somar": {"atributo": "atual", "valor": "$valor"}}]},

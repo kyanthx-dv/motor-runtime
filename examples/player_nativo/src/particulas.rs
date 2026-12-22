@@ -17,6 +17,10 @@
 //! - `gravidade` em pixels/s² (positivo puxa para baixo). `cor_fim`, `tamanho_fim` e `opacidade_fim` são onde a
 //!   partícula chega no fim da vida (se faltarem, ficam iguais ao começo).
 //! - Limites: até 32 emissores, 200 partículas por disparo e 3000 vivas ao mesmo tempo (as mais antigas saem).
+//! - `forma`: `"quadrado"` (padrão), `"circulo"`, `"triangulo"`, `"losango"`, `"estrela"`, `"linha"` ou `"imagem"`
+//!   (com `"imagem": "sprites/x.png"`, que precisa estar na cena ou em `estado.sprites_extra`). O `tamanho` é o lado
+//!   (a altura, na imagem). `rotacao` (graus, número ou `[min, max]`) é o ângulo de partida, `giro` (graus por segundo)
+//!   faz girar e `"alinhar": true` aponta a partícula para onde ela anda (fagulhas, flechas).
 //! - As partículas são desenhadas no mundo (a câmera vale), por cima das entidades, e param junto com o jogo.
 use crate::render::Cor;
 use serde_json::{Map, Value};
@@ -28,6 +32,33 @@ pub const MAX_VIVAS: usize = 3000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Faixa(pub f64, pub f64);
+
+/// Desenho de cada partícula.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Forma {
+    Quadrado,
+    Circulo,
+    Triangulo,
+    Losango,
+    Estrela,
+    Linha,
+    Imagem,
+}
+
+impl Forma {
+    fn de_nome(n: &str) -> Option<Forma> {
+        Some(match n {
+            "quadrado" => Forma::Quadrado,
+            "circulo" => Forma::Circulo,
+            "triangulo" => Forma::Triangulo,
+            "losango" => Forma::Losango,
+            "estrela" => Forma::Estrela,
+            "linha" => Forma::Linha,
+            "imagem" => Forma::Imagem,
+            _ => return None,
+        })
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Emissor {
@@ -42,6 +73,14 @@ pub struct Emissor {
     pub quantidade: u32,
     pub opacidade: f64,
     pub opacidade_fim: f64,
+    pub forma: Forma,
+    /// Só com `forma: "imagem"`.
+    pub imagem: Option<String>,
+    /// Ângulo de partida e giro, em graus e graus por segundo.
+    pub rotacao: Faixa,
+    pub giro: Faixa,
+    /// Aponta a partícula para onde ela anda.
+    pub alinhar: bool,
 }
 
 const CHAVES: &[&str] = &[
@@ -56,6 +95,11 @@ const CHAVES: &[&str] = &[
     "quantidade",
     "opacidade",
     "opacidade_fim",
+    "forma",
+    "imagem",
+    "rotacao",
+    "giro",
+    "alinhar",
 ];
 
 fn cor(m: &Map<String, Value>, k: &str, onde: &str) -> Result<Option<Cor>, String> {
@@ -136,7 +180,42 @@ fn emissor(v: &Value, onde: &str) -> Result<Emissor, String> {
         return Err(format!("{onde}.quantidade: precisa ser inteiro"));
     }
     let opacidade = numero(m, "opacidade", onde, 0.0, 1.0, 1.0)?;
+    let forma = match m.get("forma") {
+        None => Forma::Quadrado,
+        Some(v) => v.as_str().and_then(Forma::de_nome).ok_or_else(|| {
+            format!(
+                "{onde}.forma: use quadrado, circulo, triangulo, losango, estrela, linha ou imagem"
+            )
+        })?,
+    };
+    let imagem = match m.get("imagem") {
+        None => None,
+        Some(v) => {
+            let c = v
+                .as_str()
+                .ok_or_else(|| format!("{onde}.imagem: precisa ser o caminho de um PNG (texto)"))?;
+            runtime_core::sprite::validar_caminho(c).map_err(|e| format!("{onde}.imagem: {e}"))?;
+            Some(c.to_string())
+        }
+    };
+    if forma == Forma::Imagem && imagem.is_none() {
+        return Err(format!("{onde}: forma \"imagem\" precisa de `imagem`"));
+    }
+    if forma != Forma::Imagem && imagem.is_some() {
+        return Err(format!("{onde}: `imagem` só vale com forma \"imagem\""));
+    }
+    let alinhar = match m.get("alinhar") {
+        None => false,
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| format!("{onde}.alinhar: true ou false"))?,
+    };
     Ok(Emissor {
+        forma,
+        imagem,
+        rotacao: faixa(m, "rotacao", onde, -3600.0, 3600.0, Faixa(0.0, 0.0))?,
+        giro: faixa(m, "giro", onde, -3600.0, 3600.0, Faixa(0.0, 0.0))?,
+        alinhar,
         cor: c0,
         cor_fim: c1,
         tamanho,
@@ -188,17 +267,25 @@ struct Particula {
     t: f64,
     vida: f64,
     tam0: f64,
+    /// Ângulo atual (radianos) e giro (radianos por segundo).
+    ang: f64,
+    giro: f64,
     emissor: usize,
 }
 
 /// Uma partícula pronta para desenhar: centro no mundo, lado, cor e opacidade (0 a 255).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Desenho {
     pub x: f64,
     pub y: f64,
     pub lado: f64,
     pub cor: Cor,
     pub alfa: u8,
+    pub forma: Forma,
+    /// Ângulo em radianos (sentido horário, como o `y` da tela).
+    pub angulo: f64,
+    /// Caminho do PNG (forma `imagem`).
+    pub imagem: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -259,6 +346,8 @@ impl Sistema {
                 t: 0.0,
                 vida: self.entre(e.vida),
                 tam0: self.entre(e.tamanho),
+                ang: self.entre(e.rotacao).to_radians(),
+                giro: self.entre(e.giro).to_radians(),
                 emissor: idx,
             };
             self.vivas.push(p);
@@ -301,6 +390,7 @@ impl Sistema {
             p.x += p.vx * dt;
             p.y += p.vy * dt;
             p.t += dt;
+            p.ang += p.giro * dt;
         }
         let antes = self.vivas.len();
         self.vivas.retain(|p| p.t < p.vida);
@@ -317,7 +407,15 @@ impl Sistema {
                 let k = (p.t / p.vida).clamp(0.0, 1.0);
                 let lado = p.tam0 + (e.tamanho_fim - p.tam0) * k;
                 let a = e.opacidade + (e.opacidade_fim - e.opacidade) * k;
+                let angulo = if e.alinhar && (p.vx != 0.0 || p.vy != 0.0) {
+                    p.vy.atan2(p.vx) + p.ang
+                } else {
+                    p.ang
+                };
                 Desenho {
+                    forma: e.forma,
+                    angulo,
+                    imagem: e.imagem.clone(),
                     x: p.x,
                     y: p.y,
                     lado: lado.max(0.0),
@@ -386,6 +484,46 @@ mod testes {
     }
 
     #[test]
+    fn forma_imagem_giro_e_alinhar() {
+        let m = ler(&json!({"particulas": {
+            "a": {"forma": "estrela", "giro": [90, 90], "rotacao": 10},
+            "b": {"forma": "imagem", "imagem": "sprites/x.png", "alinhar": true, "velocidade": 100, "angulo": 0, "quantidade": 1}}}))
+        .unwrap();
+        assert_eq!(m["a"].forma, Forma::Estrela);
+        assert_eq!(m["a"].giro, Faixa(90.0, 90.0));
+        let mut s = Sistema::default();
+        let mut e = m["a"].clone();
+        e.quantidade = 1;
+        s.emitir(&e, 0.0, 0.0);
+        let a0 = s.desenhos()[0].angulo;
+        assert!((a0 - 10f64.to_radians()).abs() < 1e-9);
+        s.avancar(0.1);
+        let a1 = s.desenhos()[0].angulo;
+        assert!(
+            (a1 - a0 - 9f64.to_radians()).abs() < 1e-9,
+            "giro de 90°/s por 0,1 s"
+        );
+        // `alinhar`: aponta para onde anda (direita = 0 rad; com gravidade sobe o ângulo).
+        let mut s = Sistema::default();
+        s.emitir(&m["b"], 0.0, 0.0);
+        let d = &s.desenhos()[0];
+        assert_eq!(d.angulo, 0.0);
+        assert_eq!(d.imagem.as_deref(), Some("sprites/x.png"));
+        assert_eq!(d.forma, Forma::Imagem);
+    }
+
+    #[test]
+    fn forma_e_imagem_com_contrato_ruim() {
+        let ruim = |d: Value| ler(&json!({"particulas": {"a": d}})).unwrap_err();
+        assert!(ruim(json!({"forma": "cubo"})).contains("forma"));
+        assert!(ruim(json!({"forma": "imagem"})).contains("imagem"));
+        assert!(ruim(json!({"imagem": "x.png"})).contains("só vale"));
+        assert!(ruim(json!({"forma": "imagem", "imagem": "../x.png"})).contains("imagem"));
+        assert!(ruim(json!({"alinhar": 1})).contains("alinhar"));
+        assert!(ruim(json!({"giro": "x"})).contains("giro"));
+    }
+
+    #[test]
     fn disparo_cria_a_quantidade_e_tudo_some_no_fim_da_vida() {
         let mut s = Sistema::default();
         s.emitir(&faisca(), 100.0, 50.0);
@@ -415,7 +553,7 @@ mod testes {
         for _ in 0..5 {
             s.avancar(0.1);
         }
-        let d = s.desenhos()[0];
+        let d = &s.desenhos()[0];
         assert!((d.lado - 4.0).abs() < 1e-9, "{d:?}");
         assert!((126..=129).contains(&d.alfa), "{d:?}");
         assert_eq!(d.cor, Cor(255, 100, 0));
@@ -432,7 +570,7 @@ mod testes {
         let mut s = Sistema::default();
         s.emitir(&e, 10.0, 10.0);
         s.avancar(0.1);
-        let d = s.desenhos()[0];
+        let d = &s.desenhos()[0];
         assert!(
             (d.x - 10.0).abs() < 1e-6 && (d.y - 20.0).abs() < 1e-6,
             "{d:?}"

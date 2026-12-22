@@ -16,6 +16,8 @@
 //! um instante, como no golpe),
 //! `e.trocar_sprite("arquivo.png")` (troca o desenho do objeto; a imagem precisa estar na cena ou em
 //! `estado.sprites_extra`),
+//! `e.tingir(255, 80, 80, 0.3)` (multiplica a cor do desenho e volta ao normal em 0,3 s), `e.piscar(1.0)` (some e
+//! aparece durante 1 s),
 //! `e.destruir()`, `e.parar()` (fim de partida), `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
 //! entidade entre passos), `e.acao` (botão de ação: Espaço ou toque na metade direita), `e.sortear(a, b)` (número
 //! aleatório, o mesmo em toda partida) e `e.clonar("modelo", x, y)` / `e.clonar("modelo", x, y, vx, vy)` (cria uma
@@ -97,6 +99,7 @@ enum Cmd {
     Tempo(crate::tempo::Pedido),
     /// `trocar_sprite("arquivo.png")`: o desenho do próprio objeto passa a ser outra imagem.
     Sprite(String),
+    Tinta(crate::tintas::Pedido),
 }
 
 struct Dados {
@@ -416,6 +419,28 @@ fn criar_engine() -> (Engine, Foto) {
     e.register_fn("trocar_sprite", |e: &mut Ent, arquivo: ImmutableString| {
         e.0.borrow_mut().cmds.push(Cmd::Sprite(arquivo.to_string()));
     });
+    // `e.tingir(r, g, b, segundos)` multiplica a cor do desenho e volta ao normal; `e.piscar(segundos)`.
+    e.register_fn("tingir", |e: &mut Ent, r: i64, g: i64, b: i64, dur: f64| {
+        let c = |n: i64| n.clamp(0, 255) as u8;
+        if dur.is_finite() {
+            e.0.borrow_mut()
+                .cmds
+                .push(Cmd::Tinta(crate::tintas::Pedido::Tingir {
+                    cor: crate::render::Cor(c(r), c(g), c(b)),
+                    duracao: dur.clamp(crate::tintas::DUR_MIN, crate::tintas::DUR_MAX),
+                }));
+        }
+    });
+    e.register_fn("piscar", |e: &mut Ent, dur: f64| {
+        if dur.is_finite() {
+            e.0.borrow_mut()
+                .cmds
+                .push(Cmd::Tinta(crate::tintas::Pedido::Piscar {
+                    duracao: dur.clamp(crate::tintas::DUR_MIN, crate::tintas::DUR_MAX),
+                    intervalo: 0.08,
+                }));
+        }
+    });
     e.register_fn("destruir", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Destruir);
     });
@@ -676,6 +701,8 @@ pub struct SaidaScripts {
     pub tempo: Vec<crate::tempo::Pedido>,
     /// `(entidade, arquivo)` pedidos por `trocar_sprite`; o chamador troca a textura.
     pub sprites: Vec<(u64, String)>,
+    /// `e.tingir` / `e.piscar`: (objeto, pedido).
+    pub tintas: Vec<(u64, crate::tintas::Pedido)>,
 }
 
 pub struct Scripts {
@@ -1012,6 +1039,7 @@ impl Scripts {
                 Cmd::Emitir(nome) => saida.emitidos.push(nome),
                 Cmd::Tempo(p) => saida.tempo.push(p),
                 Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
+                Cmd::Tinta(p) => saida.tintas.push((id, p)),
                 Cmd::Destruir => {
                     cena.destroy(id);
                     mortos.insert(id);
@@ -1586,5 +1614,27 @@ mod testes {
             .sprites
             .iter()
             .all(|(id, _)| *id == saida.sprites[0].0));
+    }
+
+    #[test]
+    fn script_tinge_e_pisca_o_proprio_objeto() {
+        let mut c = cena();
+        let mut s = scripts(
+            r##"fn a_cada_passo(e, dt) { e.tingir(255, 80, 300, 0.5); e.piscar(1.0); }"##,
+            &c,
+        );
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(saida.tintas.len(), 2);
+        assert_eq!(
+            saida.tintas[0].1,
+            crate::tintas::Pedido::Tingir {
+                cor: crate::render::Cor(255, 80, 255),
+                duracao: 0.5
+            }
+        );
+        assert!(
+            matches!(saida.tintas[1].1, crate::tintas::Pedido::Piscar { duracao, .. } if duracao == 1.0)
+        );
     }
 }

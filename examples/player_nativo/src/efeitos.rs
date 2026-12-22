@@ -9,6 +9,10 @@
 //! {"efeito": {"tipo": "fade_entrada", "cor": [0,0,0], "duracao": 0.5}}
 //! {"efeito": {"tipo": "zoom", "forca": 0.08, "duracao": 0.3}}
 //! ```
+//! {"efeito": {"tipo": "vinheta", "cor": [200,0,0], "alfa": 0.8, "duracao": 0.5}}
+//! {"efeito": {"tipo": "tom", "cor": [255,120,0], "alfa": 0.4, "duracao": 1.5}}
+//! - `vinheta`: as bordas da tela ficam na `cor` e voltam ao normal (dano: vermelho; cura: verde).
+//! - `tom`: a tela inteira é tingida com a `cor`, sobe até `alfa` no meio e volta (efeito de poção, veneno, fogo).
 //! - `tremer`: a câmera balança (`forca` em pixels da tela lógica, até 100) e vai se acalmando até o fim.
 //! - `flash`: a tela clareia com a `cor` e volta ao normal (`alfa` de 0 a 1 no começo; padrão 0,8).
 //! - `fade_saida`: a tela escurece até a `cor` e FICA assim (some quando a cena muda ou com `fade_entrada`).
@@ -32,6 +36,8 @@ pub enum Tipo {
     FadeSaida { cor: Cor },
     FadeEntrada { cor: Cor },
     Zoom { forca: f64 },
+    Vinheta { cor: Cor, alfa: f64 },
+    Tom { cor: Cor, alfa: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -114,6 +120,20 @@ pub fn ler_efeito(corpo: &Value, onde: &str) -> Result<Efeito, String> {
             },
             0.5,
         ),
+        "vinheta" => (
+            Tipo::Vinheta {
+                cor: cor_de(m.get("cor"), onde, Cor(200, 0, 0))?,
+                alfa: numero(m, "alfa", onde, 0.0, 1.0)?.unwrap_or(0.8),
+            },
+            0.5,
+        ),
+        "tom" => (
+            Tipo::Tom {
+                cor: cor_de(m.get("cor"), onde, Cor(255, 160, 0))?,
+                alfa: numero(m, "alfa", onde, 0.0, 1.0)?.unwrap_or(0.4),
+            },
+            1.0,
+        ),
         "zoom" => (
             Tipo::Zoom {
                 forca: numero(m, "forca", onde, 0.0, 1.0)?.unwrap_or(0.08),
@@ -122,7 +142,7 @@ pub fn ler_efeito(corpo: &Value, onde: &str) -> Result<Efeito, String> {
         ),
         outro => {
             return Err(format!(
-                "{onde}: efeito desconhecido \"{outro}\" (tremer, flash, fade_saida, fade_entrada, zoom)"
+                "{onde}: efeito desconhecido \"{outro}\" (tremer, flash, vinheta, tom, fade_saida, fade_entrada, zoom)"
             ))
         }
     };
@@ -237,6 +257,21 @@ impl Efeitos {
         v
     }
 
+    /// Vinhetas deste quadro: (cor, força de 0 a 1), da mais velha para a mais nova.
+    pub fn vinhetas(&self) -> Vec<(Cor, f32)> {
+        self.ativos
+            .iter()
+            .filter_map(|(e, t)| match e.tipo {
+                Tipo::Vinheta { cor, alfa } => {
+                    let k = (t / e.duracao).clamp(0.0, 1.0);
+                    let f = (alfa * (1.0 - k)) as f32;
+                    (f > 0.0).then_some((cor, f))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Camadas que cobrem a tela inteira (cor e opacidade 0 a 255), de baixo para cima.
     pub fn camadas(&self) -> Vec<(Cor, u8)> {
         let mut c = Vec::new();
@@ -246,6 +281,8 @@ impl Efeitos {
                 Tipo::Flash { cor, alfa } => (cor, alfa * (1.0 - k)),
                 Tipo::FadeSaida { cor } => (cor, k),
                 Tipo::FadeEntrada { cor } => (cor, 1.0 - k),
+                // Sobe até o meio e volta (seno).
+                Tipo::Tom { cor, alfa } => (cor, alfa * (std::f64::consts::PI * k).sin()),
                 _ => continue,
             };
             let a = (a.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -272,6 +309,29 @@ mod testes {
 
     fn le(v: Value) -> Result<Efeito, String> {
         ler_efeito(&v, "t")
+    }
+
+    #[test]
+    fn vinheta_some_com_o_tempo_e_tom_sobe_e_desce() {
+        let v = le(json!({"tipo": "vinheta", "cor": [200, 0, 0], "alfa": 0.8, "duracao": 1.0}))
+            .unwrap();
+        assert!(matches!(v.tipo, Tipo::Vinheta { alfa, .. } if (alfa - 0.8).abs() < 1e-9));
+        let mut f = Efeitos::default();
+        f.iniciar(v);
+        assert!((f.vinhetas()[0].1 - 0.8).abs() < 1e-6);
+        passar(&mut f, 0.5);
+        assert!((f.vinhetas()[0].1 - 0.4).abs() < 1e-6);
+        passar(&mut f, 0.6);
+        assert!(f.vinhetas().is_empty() && f.vazio());
+        // Tom: 0 no começo, `alfa` no meio, 0 no fim.
+        let mut f = Efeitos::default();
+        f.iniciar(
+            le(json!({"tipo": "tom", "cor": [255, 0, 0], "alfa": 0.5, "duracao": 2.0})).unwrap(),
+        );
+        assert!(f.camadas().is_empty(), "começa sem cor");
+        passar(&mut f, 1.0);
+        assert_eq!(f.camadas(), vec![(Cor(255, 0, 0), 128)]);
+        assert!(le(json!({"tipo": "vinheta", "alfa": 2})).is_err());
     }
 
     #[test]

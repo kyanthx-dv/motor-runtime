@@ -77,6 +77,18 @@ pub enum ItemDesenho {
         flip_x: bool,
         flip_y: bool,
     },
+    /// Sprite tingido: a cor multiplica a imagem (branco = sem mudança) e `alfa` é a opacidade (0 a 255).
+    /// Usado por partículas com forma/imagem e por `tingir` (dano).
+    SpriteCor {
+        cor: Cor,
+        alfa: u8,
+        handle: SpriteHandle,
+        recorte: Option<Recorte>,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    },
     Sprite {
         handle: SpriteHandle,
         /// `None` desenha a imagem inteira.
@@ -152,6 +164,22 @@ pub trait Renderer {
     ) -> Result<(), String> {
         let _ = alfa;
         self.desenhar_sprite(handle, recorte, destino, rotacao, flip_x, flip_y)
+    }
+    /// Como `desenhar_sprite_com_alfa`, multiplicando a imagem por `cor` (branco = igual). Sem suporte, ignora a cor.
+    #[allow(clippy::too_many_arguments)]
+    fn desenhar_sprite_cor(
+        &mut self,
+        handle: SpriteHandle,
+        cor: Cor,
+        alfa: u8,
+        recorte: Option<Recorte>,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        let _ = cor;
+        self.desenhar_sprite_com_alfa(handle, alfa, recorte, destino, rotacao, flip_x, flip_y)
     }
     /// Desenha uma textura inteira com opacidade (0 a 255). Sem suporte a mistura, desenha opaca.
     fn desenhar_sprite_alfa(
@@ -378,6 +406,18 @@ impl Desenhista {
                     flip_y,
                 } => r.desenhar_sprite_com_alfa(
                     handle, alfa, recorte, destino, rotacao, flip_x, flip_y,
+                )?,
+                ItemDesenho::SpriteCor {
+                    cor,
+                    alfa,
+                    handle,
+                    recorte,
+                    destino,
+                    rotacao,
+                    flip_x,
+                    flip_y,
+                } => r.desenhar_sprite_cor(
+                    handle, cor, alfa, recorte, destino, rotacao, flip_x, flip_y,
                 )?,
                 ItemDesenho::Sprite {
                     handle,

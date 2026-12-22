@@ -486,6 +486,7 @@
   ],
   "particulas": {
    "brilho": {
+    "forma": "estrela",
     "cor": [
      255,
      240,
@@ -497,8 +498,8 @@
      40
     ],
     "tamanho": [
-     3,
-     6
+     5,
+     10
     ],
     "tamanho_fim": 0,
     "vida": [
@@ -513,7 +514,48 @@
      0,
      360
     ],
-    "quantidade": 16,
+    "quantidade": 12,
+    "opacidade_fim": 0,
+    "rotacao": [
+     0,
+     360
+    ],
+    "giro": [
+     -240,
+     240
+    ]
+   },
+   "sangue": {
+    "forma": "circulo",
+    "cor": [
+     200,
+     30,
+     40
+    ],
+    "cor_fim": [
+     90,
+     10,
+     20
+    ],
+    "tamanho": [
+     3,
+     6
+    ],
+    "tamanho_fim": 1,
+    "vida": [
+     0.3,
+     0.6
+    ],
+    "velocidade": [
+     50,
+     150
+    ],
+    "angulo": [
+     0,
+     360
+    ],
+    "gravidade": 300,
+    "quantidade": 9,
     "opacidade_fim": 0
    },
    "poeira": {
@@ -1293,6 +1335,62 @@
   "regras": [
    {
     "quando": {
+     "evento": "componente",
+     "nome": "vida.machucou",
+     "a": {
+      "etiqueta": "lobo"
+     }
+    },
+    "fazer": [
+     {
+      "tingir": {
+       "alvo": "a",
+       "cor": [
+        255,
+        60,
+        60
+       ],
+       "duracao": 0.3
+      }
+     },
+     {
+      "particulas": {
+       "emissor": "sangue",
+       "em": "a"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "vida.machucou",
+     "a": {
+      "etiqueta": "guarda"
+     }
+    },
+    "fazer": [
+     {
+      "tingir": {
+       "alvo": "a",
+       "cor": [
+        255,
+        60,
+        60
+       ],
+       "duracao": 0.3
+      }
+     },
+     {
+      "particulas": {
+       "emissor": "sangue",
+       "em": "a"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
      "evento": "gatilho",
      "a": {
       "etiqueta": "jogador"
@@ -1765,14 +1863,38 @@
      },
      {
       "efeito": {
-       "tipo": "flash",
+       "tipo": "vinheta",
+       "cor": [
+        210,
+        0,
+        0
+       ],
+       "alfa": 0.9,
+       "duracao": 0.7
+      }
+     },
+     {
+      "tingir": {
+       "alvo": "a",
        "cor": [
         255,
-        40,
-        40
+        60,
+        60
        ],
-       "alfa": 0.35,
-       "duracao": 0.25
+       "duracao": 0.3
+      }
+     },
+     {
+      "piscar": {
+       "alvo": "a",
+       "duracao": 1.2,
+       "intervalo": 0.07
+      }
+     },
+     {
+      "particulas": {
+       "emissor": "sangue",
+       "em": "a"
       }
      }
     ],
