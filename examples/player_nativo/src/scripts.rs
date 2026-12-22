@@ -102,6 +102,8 @@ struct Dados {
     mem: HashMap<String, Value>,
     /// Atributos dos componentes (`estado.componentes`) do próprio objeto, no começo da chamada.
     comps: serde_json::Map<String, Value>,
+    /// Componentes de todos os objetos com nome, no começo do passo (só leitura): `atributo_de`.
+    outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
     cmds: Vec<Cmd>,
 }
 
@@ -212,6 +214,23 @@ fn criar_engine() -> Engine {
                 e.0.borrow()
                     .comps
                     .get(comp.as_str())
+                    .and_then(|c| c.get(attr.as_str())),
+            )
+        },
+    );
+    // Lê o atributo de OUTRO objeto (pelo nome; o primeiro com esse nome). Valor do começo do passo; não muda nada.
+    e.register_fn(
+        "atributo_de",
+        |e: &mut Ent,
+         nome: ImmutableString,
+         comp: ImmutableString,
+         attr: ImmutableString|
+         -> Dynamic {
+            json_para_dyn(
+                e.0.borrow()
+                    .outros
+                    .get(nome.as_str())
+                    .and_then(|c| c.get(comp.as_str()))
                     .and_then(|c| c.get(attr.as_str())),
             )
         },
@@ -341,6 +360,7 @@ pub struct SaidaScripts {
 pub struct Scripts {
     /// Nomes dos componentes de `estado.componentes` (para o script ler os atributos do próprio objeto).
     nomes_comp: Vec<String>,
+    outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
     engine: Engine,
     scripts: Vec<Compilado>,
     instancias: BTreeMap<u64, Instancia>,
@@ -423,6 +443,7 @@ impl Scripts {
             );
         }
         Ok(Scripts {
+            outros: Rc::new(HashMap::new()),
             nomes_comp: crate::componentes::ler(&cena.estado)
                 .map(|d| d.nomes())
                 .unwrap_or_default(),
@@ -453,6 +474,22 @@ impl Scripts {
         self.acao = acao;
         // Entidades que já saíram da cena não precisam mais de instância (a lista não cresce sem fim).
         self.instancias.retain(|id, _| cena.get(*id).is_some());
+        // Componentes de todos os objetos (só quando o jogo define componentes), para `atributo_de`.
+        let mut outros: HashMap<String, serde_json::Map<String, Value>> = HashMap::new();
+        if !self.nomes_comp.is_empty() {
+            for i in cena.ids() {
+                let Some(ent) = cena.get(i) else { continue };
+                let comps: serde_json::Map<String, Value> = self
+                    .nomes_comp
+                    .iter()
+                    .filter_map(|n| ent.componente(n).map(|c| (n.clone(), c)))
+                    .collect();
+                if !comps.is_empty() && !ent.nome.is_empty() {
+                    outros.entry(ent.nome.clone()).or_insert(comps);
+                }
+            }
+        }
+        self.outros = Rc::new(outros);
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {
@@ -578,6 +615,7 @@ impl Scripts {
                         .map(|c| (n.clone(), c))
                 })
                 .collect(),
+            outros: Rc::clone(&self.outros),
             cmds: Vec::new(),
         };
         let ent = Ent(Rc::new(RefCell::new(dados)));
@@ -978,7 +1016,7 @@ mod testes {
             "estado": {"componentes": {"vida": {"atributos": {"atual": 10},
                 "comandos": {"dano": {"parametros": ["valor"],
                     "fazer": [{"somar": {"atributo": "atual", "valor": "-$valor"}}]}}}},
-                "vars": {"lido": 0}},
+                "vars": {"lido": 0, "lido_b": 0, "lido_nada": false}},
             "entidades": [
                 {"id": 1, "nome": "a", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/a.rhai"}, "vida": {"atual": 7}},
                 {"id": 2, "nome": "b", "Etiquetas": ["inimigo"], "Transform": {"x": 0, "y": 0}, "vida": {}},
@@ -991,6 +1029,8 @@ mod testes {
                    e.chamar("eu", "vida.dano", #{valor: 1});
                    e.chamar("#inimigo", "vida.dano", #{valor: 2});
                    e.chamar("b", "vida.dano", #{valor: 3});
+                   e.definir("lido_b", e.atributo_de("b", "vida", "atual"));
+                   e.definir("lido_nada", e.atributo_de("zzz", "vida", "atual") == ());
                }"##,
             &c,
         );
@@ -1003,6 +1043,16 @@ mod testes {
             .collect();
         assert_eq!(alvos, vec![(1, 1.0), (2, 2.0), (3, 2.0), (2, 3.0)]);
         assert_eq!(c.var_todas()["lido"], json!(7.0));
+        assert_eq!(
+            c.var_todas()["lido_b"],
+            json!(10.0),
+            "atributo de outro objeto"
+        );
+        assert_eq!(
+            c.var_todas()["lido_nada"],
+            json!(true),
+            "objeto que não existe dá ()"
+        );
         assert_eq!(saida.chamadas[0].comando, "vida.dano");
     }
 }

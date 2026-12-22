@@ -528,3 +528,5 @@ O jogo não cai por erro de script ou de componente: a parte com erro é ignorad
 ```
 
 Mensagens iguais da mesma cena e origem viram um item só com `contagem`. Guarda até 64 itens diferentes; o resto entra só no `total`.
+
+Script: `e.atributo_de("inimigo", "vida", "atual")` lê o atributo de **outro** objeto (pelo nome; o primeiro com esse nome) e dá `()` se não existir. O valor é o do começo do passo; não muda nada.
