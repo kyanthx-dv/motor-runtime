@@ -1618,6 +1618,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
             crate::animacao_auto::antes(&mut cena);
+            crate::ia::antes(&mut cena, DT_CHAMADA);
             cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let mut evs = cena.eventos_pendentes();
