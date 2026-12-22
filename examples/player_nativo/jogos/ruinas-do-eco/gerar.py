@@ -220,7 +220,7 @@ for c, l in list(cands):
 tr = "fontes/LiberationSans-Bold.ttf"
 V = {"vida": 5, "imune": 0, "imune_t": 0, "tempo": 0, "fim": 0, "registrado": 0, "pontuacao": 0, "melhor": 0,
      "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0, "anc_cd": 0, "mer_cd": 0,
-     "curar_prev": 0, "botao_curar": False}
+     "curar_prev": 0, "botao_curar": False, "botao_falar": False, "perto": 0}
 vidro = {"cor": [0, 0, 0], "alfa": 0.6, "raio": 10, "borda": {"largura": 1, "cor": [255, 255, 255]}}
 
 
@@ -261,6 +261,8 @@ interface = [
            cond("altar_ativo", "==", 1) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
     painel("dica", "topo", 0, 52, 430, 30, [txt("WASD/setas andar  -  E/Espaço falar  -  Q poção", 0, 0, 13, ancora="centro")],
            cond("dica", "==", 1) + cond("dialogo_aberto", "==", False)),
+    painel("falar_dica", "base", 0, -70, 150, 34, [txt("[E] Falar", 0, 0, 15, [255, 240, 170], ancora="centro")],
+           cond("perto", "==", 1) + cond("dialogo_aberto", "==", False)),
     painel("aviso", "centro", 0, -60, 260, 34, [txt("Moedas insuficientes!", 0, 0, 14, ancora="centro")],
            cond("aviso", "==", 1)),
     painel("fim_ok", "centro", 0, 0, 380, 170, [
@@ -307,13 +309,13 @@ regras = [
          {"efeito": {"tipo": "flash", "cor": [255, 40, 40], "alfa": 0.35, "duracao": 0.25}}],
         cond("imune", "==", 0) + cond("fim", "==", 0)),
     reg(toca("anciao"), [{"definir": {"variavel": "anc_cd", "valor": 1}}, dlg("anciao")],
-        cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 0)),
+        cond("botao_falar", "==", True) + cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 0)),
     reg(toca("anciao"), [{"definir": {"variavel": "anc_cd", "valor": 1}}, dlg("anciao_dica")],
-        cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 1)),
+        cond("botao_falar", "==", True) + cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 1)),
     reg(toca("anciao"), [{"definir": {"variavel": "anc_cd", "valor": 1}}, dlg("anciao_ok")],
-        cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 2)),
+        cond("botao_falar", "==", True) + cond("anc_cd", "==", 0) + cond("quest_cristais", "==", 2)),
     reg({"evento": "componente", "nome": "dialogo.aceitou"}, [{"quest": {"iniciar": "cristais"}}, {"quest": {"iniciar": "ruinas"}}]),
-    reg(toca("mercador"), [{"definir": {"variavel": "mer_cd", "valor": 1}}, dlg("mercador")], cond("mer_cd", "==", 0)),
+    reg(toca("mercador"), [{"definir": {"variavel": "mer_cd", "valor": 1}}, dlg("mercador")], cond("botao_falar", "==", True) + cond("mer_cd", "==", 0)),
     reg({"evento": "componente", "nome": "dialogo.comprar"},
         [{"tirar_item": {"item": "moeda", "quantidade": 3}}, {"dar_item": {"item": "pocao"}},
          {"efeito": {"tipo": "flash", "cor": [255, 214, 64], "alfa": 0.25, "duracao": 0.2}}], cond("item_moeda", ">=", 3)),
@@ -348,13 +350,13 @@ principal = {
         "tipo": "rpg", "vars": V,
         "camera": {"x": 400, "y": 400, "zoom": 1, "seguir": "jogador", "suavizar": 6, "modo": "restrito",
                    "limites": {"x0": 0, "y0": 0, "x1": C * T, "y1": L * T}},
-        "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]}},
+        "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]}, "falar": {"teclas": ["E", "Space"], "gamepad": ["a"]}},
         "itens": {"moeda": {"nome": "Moedas", "max": 99}, "cristal": {"nome": "Cristais", "max": 5},
                   "pocao": {"nome": "Pocao", "max": 3}},
         "quests": {
             "cristais": {"nome": "Cristais do Eco", "objetivos": [{"texto": "Cristais", "item": "cristal", "alvo": 5}]},
             "ruinas": {"nome": "Achar as ruinas", "objetivos": [{"texto": "Ruinas", "variavel": "ruina", "alvo": 1}]}},
-        "dialogos": {"fonte": tr, "falas": falas},
+        "dialogos": {"fonte": tr, "congela": False, "falas": falas},
         "dados": {"placar": []}, "persistir_dados": ["placar"],
         "particulas": particulas, "interface": interface, "regras": regras},
     "entidades": ents,
@@ -370,9 +372,13 @@ fn a_cada_passo(e, dt) {{
     if n > 1.0 {{ ix = ix / n; iy = iy / n; }}
     e.vx = ix * 150.0; e.vy = iy * 150.0;
 
-    // diálogos só reabrem depois que o jogador se afasta
-    if math.dist(e.x, e.y, {px(anc_c, anc_l)[0]}.0, {px(anc_c, anc_l)[1]}.0) > 100.0 {{ e.set("anc_cd", 0); }}
-    if math.dist(e.x, e.y, {px(mer_c, mer_l)[0]}.0, {px(mer_c, mer_l)[1]}.0) > 100.0 {{ e.set("mer_cd", 0); }}
+    // falar: só com a tecla (E/Espaço) e perto do NPC; o diálogo reabre quando a tecla é solta
+    let da = math.dist(e.x, e.y, {px(anc_c, anc_l)[0]}.0, {px(anc_c, anc_l)[1]}.0);
+    let dm = math.dist(e.x, e.y, {px(mer_c, mer_l)[0]}.0, {px(mer_c, mer_l)[1]}.0);
+    let aberto = e.get("dialogo_aberto");
+    if da < 70.0 || dm < 70.0 {{ if !aberto {{ e.set("perto", 1); }} else {{ e.set("perto", 0); }} }} else {{ e.set("perto", 0); }}
+    if !e.get("botao_falar") && !aberto {{ e.set("anc_cd", 0); e.set("mer_cd", 0); }}
+    if aberto {{ e.vx = 0.0; e.vy = 0.0; }}
 
     let fim = e.get("fim").to_float();
     if fim == 0.0 {{ e.add("tempo", dt); }}
