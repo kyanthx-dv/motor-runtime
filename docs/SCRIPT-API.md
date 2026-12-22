@@ -25,6 +25,8 @@ Cada item tem o nome em inglês e o original em português (os dois funcionam; o
 | `e.set("v", x)` | `e.definir("v", x)` | define variável |
 | `e.add("v", n)` | `e.somar("v", n)` | soma na variável |
 | `e.emit("som")` | `e.emitir("som")` | toca/emite um som ou evento |
+| `e.speed(0.3, 2)` / `e.speed(1)` | `e.velocidade(...)` | câmera lenta (0 a 4; 2 = segundos reais; sem duração fica até outro pedido; 0 exige duração) |
+| `e.hit_stop(0.06)` | igual | congela o jogo um instante (até 2 s; pedidos repetidos em 0,3 s são ignorados) |
 | `e.save("k", v)` / `e.load("k")` | `e.salvar` / `e.obter` | memória da própria entidade entre passos (até 64 chaves) |
 | `e.destroy()` | `e.destruir()` | remove a entidade |
 | `e.stop()` | `e.parar()` | fim de partida |

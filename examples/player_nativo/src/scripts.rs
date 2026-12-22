@@ -12,6 +12,8 @@
 //!
 //! `e` é a entidade: `e.x`, `e.y`, `e.vx`, `e.vy` (ler e escrever), `e.id`, `e.nome`, `e.tempo`, `e.entrada_x`,
 //! `e.entrada_y`, `e.ler("var")`, `e.definir("var", valor)`, `e.somar("var", n)`, `e.emitir("som")`,
+//! `e.velocidade(0.3, 2.0)` / `e.velocidade(1.0)` (câmera lenta, em segundos reais), `e.hit_stop(0.06)` (congela o jogo
+//! um instante, como no golpe),
 //! `e.destruir()`, `e.parar()` (fim de partida), `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
 //! entidade entre passos), `e.acao` (botão de ação: Espaço ou toque na metade direita), `e.sortear(a, b)` (número
 //! aleatório, o mesmo em toda partida) e `e.clonar("modelo", x, y)` / `e.clonar("modelo", x, y, vx, vy)` (cria uma
@@ -89,6 +91,8 @@ enum Cmd {
     },
     /// Lista/tabela de `estado.dados` (ver `dados`).
     Dados(String, crate::dados::Op),
+    /// `velocidade` (câmera lenta) ou `hit_stop`, já validados.
+    Tempo(crate::tempo::Pedido),
 }
 
 struct Dados {
@@ -322,6 +326,48 @@ fn criar_engine() -> (Engine, Foto) {
     e.register_fn("emitir", |e: &mut Ent, nome: ImmutableString| {
         e.0.borrow_mut().cmds.push(Cmd::Emitir(nome.to_string()));
     });
+    // Câmera lenta e hit-stop (mesmas regras e limites das ações `velocidade` e `hit_stop`).
+    fn pedir_tempo(e: &mut Ent, r: Result<crate::tempo::Pedido, String>) {
+        let c = match r {
+            Ok(p) => Cmd::Tempo(p),
+            Err(m) => Cmd::Erro(m),
+        };
+        e.0.borrow_mut().cmds.push(c);
+    }
+    e.register_fn(
+        "velocidade",
+        |e: &mut Ent, valor: Dynamic, duracao: Dynamic| {
+            let (Some(v), Some(d)) = (numero(&valor), numero(&duracao)) else {
+                return pedir_tempo(
+                    e,
+                    Err("velocidade: valor e duração precisam ser números".into()),
+                );
+            };
+            let r = crate::tempo::ler_velocidade(
+                &serde_json::json!({"valor": v, "duracao": d}),
+                "script",
+            );
+            pedir_tempo(e, r);
+        },
+    );
+    e.register_fn("velocidade", |e: &mut Ent, valor: Dynamic| {
+        let Some(v) = numero(&valor) else {
+            return pedir_tempo(e, Err("velocidade: o valor precisa ser número".into()));
+        };
+        pedir_tempo(
+            e,
+            crate::tempo::ler_velocidade(&serde_json::json!({"valor": v}), "script"),
+        );
+    });
+    e.register_fn("hit_stop", |e: &mut Ent, duracao: Dynamic| {
+        let Some(d) = numero(&duracao) else {
+            return pedir_tempo(e, Err("hit_stop: a duração precisa ser número".into()));
+        };
+        pedir_tempo(
+            e,
+            crate::tempo::ler_hit_stop(&serde_json::json!({"duracao": d}), "script"),
+        );
+    });
     e.register_fn("sortear", |e: &mut Ent, a: Dynamic, b: Dynamic| -> f64 {
         let (Some(a), Some(b)) = (numero(&a), numero(&b)) else {
             return 0.0;
@@ -483,6 +529,8 @@ fn get(name) { this.ler(name) }
 fn set(name, v) { this.definir(name, v) }
 fn add(name, v) { this.somar(name, v) }
 fn emit(name) { this.emitir(name) }
+fn speed(value, seconds) { this.velocidade(value, seconds) }
+fn speed(value) { this.velocidade(value) }
 fn save(key, v) { this.salvar(key, v) }
 fn load(key) { this.obter(key) }
 fn attr(comp, name) { this.atributo(comp, name) }
@@ -616,6 +664,8 @@ pub struct SaidaScripts {
     pub erros: Vec<String>,
     /// Comandos de componentes chamados pelos scripts (valem no começo do próximo passo).
     pub chamadas: Vec<crate::componentes::Chamada>,
+    /// `velocidade`/`hit_stop` pedidos pelos scripts (o chamador aplica em `Tempo`).
+    pub tempo: Vec<crate::tempo::Pedido>,
 }
 
 pub struct Scripts {
@@ -950,6 +1000,7 @@ impl Scripts {
                     }
                 }
                 Cmd::Emitir(nome) => saida.emitidos.push(nome),
+                Cmd::Tempo(p) => saida.tempo.push(p),
                 Cmd::Destruir => {
                     cena.destroy(id);
                     mortos.insert(id);
@@ -1463,5 +1514,46 @@ mod testes {
             "objeto que não existe dá ()"
         );
         assert_eq!(saida.chamadas[0].comando, "vida.dano");
+    }
+
+    #[test]
+    fn script_pede_camera_lenta_e_hit_stop_com_os_mesmos_limites_das_regras() {
+        use crate::tempo::Pedido;
+        let mut c = cena();
+        let mut s = scripts(
+            r##"fn a_cada_passo(e, dt) {
+                   e.velocidade(0.5, 2);
+                   e.velocidade(1);
+                   e.hit_stop(0.05);
+                   e.speed(0.25, 1.5);
+                   e.velocidade(9, 1);
+                   e.hit_stop(5);
+                   e.velocidade(0);
+               }"##,
+            &c,
+        );
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert_eq!(
+            saida.tempo,
+            vec![
+                Pedido::Velocidade {
+                    valor: 0.5,
+                    duracao: Some(2.0)
+                },
+                Pedido::Velocidade {
+                    valor: 1.0,
+                    duracao: None
+                },
+                Pedido::HitStop(0.05),
+                Pedido::Velocidade {
+                    valor: 0.25,
+                    duracao: Some(1.5)
+                },
+            ]
+        );
+        assert_eq!(saida.erros.len(), 3, "{:?}", saida.erros);
+        assert!(saida.erros[0].contains("entre 0 e"));
+        assert!(saida.erros[1].contains("hit_stop.duracao"));
+        assert!(saida.erros[2].contains("duracao"));
     }
 }

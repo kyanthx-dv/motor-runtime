@@ -21,7 +21,9 @@
    "botao_curar": false,
    "noite": 0,
    "dano_tom": 0,
-   "bau_aberto": 0
+   "bau_aberto": 0,
+   "lobos_abatidos": 0,
+   "guardas_abatidos": 0
   },
   "camera": {
    "x": 400,
@@ -45,6 +47,94 @@
     "gamepad": [
      "y"
     ]
+   },
+   "atacar": {
+    "teclas": [
+     "J",
+     "Z"
+    ],
+    "gamepad": [
+     "x"
+    ]
+   },
+   "trocar_arma": {
+    "teclas": [
+     "Tab",
+     "K"
+    ],
+    "gamepad": [
+     "b"
+    ]
+   }
+  },
+  "armas": {
+   "espada": {
+    "nome": "Espada",
+    "tipo": "corpo",
+    "dano": 1,
+    "knockback": 320,
+    "cadencia": 0.38,
+    "alcance": 34,
+    "arco": 150,
+    "som_disparo": "golpe",
+    "som_acerto": "acerto",
+    "feedback": {
+     "tremer": 2,
+     "hit_stop": 0.04
+    }
+   },
+   "pistola": {
+    "nome": "Pistola",
+    "tipo": "distancia",
+    "dano": 1,
+    "knockback": 180,
+    "cadencia": 0.28,
+    "municao": 8,
+    "recarga": 1.1,
+    "projetil": {
+     "velocidade": 420,
+     "alcance": 300,
+     "tamanho": 6,
+     "cor": [
+      255,
+      236,
+      130
+     ]
+    },
+    "som_disparo": "tiro",
+    "som_acerto": "acerto",
+    "som_vazio": "vazio",
+    "feedback": {
+     "tremer": 1
+    }
+   },
+   "espingarda": {
+    "nome": "Espingarda",
+    "tipo": "distancia",
+    "dano": 1,
+    "knockback": 260,
+    "cadencia": 0.85,
+    "municao": 4,
+    "recarga": 1.8,
+    "projetil": {
+     "quantidade": 5,
+     "espalhamento": 34,
+     "velocidade": 360,
+     "alcance": 170,
+     "tamanho": 5,
+     "cor": [
+      255,
+      190,
+      90
+     ]
+    },
+    "som_disparo": "tiro_forte",
+    "som_acerto": "acerto",
+    "som_vazio": "vazio",
+    "feedback": {
+     "tremer": 4,
+     "hit_stop": 0.03
+    }
    }
   },
   "itens": {
@@ -107,6 +197,16 @@
       "texto": "Cogumelos",
       "item": "cogumelo",
       "alvo": 4
+     }
+    ]
+   },
+   "lobos": {
+    "nome": "Cacada aos lobos",
+    "objetivos": [
+     {
+      "texto": "Lobos abatidos",
+      "variavel": "lobos_abatidos",
+      "alvo": 3
      }
     ]
    },
@@ -194,10 +294,22 @@
         "emitir": "aceitou_tesouro"
        },
        {
+        "texto": "Pago por lobos mortos?",
+        "ir": "lobos",
+        "emitir": "aceitou_lobos"
+       },
+       {
         "texto": "Sair",
         "ir": "fim"
        }
       ]
+     },
+     {
+      "id": "lobos",
+      "quem": "Mercador",
+      "retrato": "retratos/mercador.png",
+      "texto": "Mate 3 lobos e eu pago 10 moedas! A espada é boa de perto; a pistola e a espingarda (tecla Tab) acertam de longe.",
+      "ir": "fim"
      },
      {
       "id": "tesouro",
@@ -342,7 +454,13 @@
    "cristal": "sons/cristal.wav",
    "dano": "sons/dano.wav",
    "chamado": "sons/chamado.wav",
-   "vitoria": "sons/vitoria.wav"
+   "vitoria": "sons/vitoria.wav",
+   "golpe": "sons/golpe.wav",
+   "acerto": "sons/acerto.wav",
+   "tiro": "sons/tiro.wav",
+   "tiro_forte": "sons/tiro_forte.wav",
+   "vazio": "sons/vazio.wav",
+   "morte": "sons/morte.wav"
   },
   "filtros": [
    {
@@ -553,6 +671,208 @@
     ]
    },
    {
+    "id": "hud_arma",
+    "tipo": "painel",
+    "ancora": "base_esq",
+    "x": 340,
+    "y": -10,
+    "w": 150,
+    "h": 46,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "{arma_nome} [J]",
+      "x": 12,
+      "y": 4,
+      "tamanho": 13,
+      "fonte": "fontes/LiberationSans-Bold.ttf"
+     },
+     {
+      "tipo": "texto",
+      "texto": "{arma_municao}/{arma_max}",
+      "x": 12,
+      "y": 22,
+      "tamanho": 15,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     {
+      "tipo": "texto",
+      "texto": "recarregando...",
+      "x": 62,
+      "y": 24,
+      "tamanho": 12,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       160,
+       120
+      ],
+      "se": [
+       {
+        "variavel": "arma_recarregando",
+        "op": "==",
+        "valor": true
+       }
+      ]
+     }
+    ],
+    "se": [
+     {
+      "variavel": "dialogo_aberto",
+      "op": "==",
+      "valor": false
+     },
+     {
+      "variavel": "arma_infinita",
+      "op": "==",
+      "valor": false
+     }
+    ]
+   },
+   {
+    "id": "hud_arma_corpo",
+    "tipo": "painel",
+    "ancora": "base_esq",
+    "x": 340,
+    "y": -10,
+    "w": 150,
+    "h": 46,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "{arma_nome} [J]",
+      "x": 12,
+      "y": 4,
+      "tamanho": 13,
+      "fonte": "fontes/LiberationSans-Bold.ttf"
+     },
+     {
+      "tipo": "texto",
+      "texto": "Tab troca de arma",
+      "x": 12,
+      "y": 24,
+      "tamanho": 12,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       200,
+       200,
+       200
+      ]
+     }
+    ],
+    "se": [
+     {
+      "variavel": "dialogo_aberto",
+      "op": "==",
+      "valor": false
+     },
+     {
+      "variavel": "arma_infinita",
+      "op": "==",
+      "valor": true
+     }
+    ]
+   },
+   {
+    "id": "bt_atacar",
+    "tipo": "botao",
+    "forma": "circulo",
+    "ancora": "base_dir",
+    "x": -24,
+    "y": -24,
+    "w": 84,
+    "h": 84,
+    "texto": "ATACAR",
+    "entrada": "atacar",
+    "some_com_teclado": true,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    }
+   },
+   {
+    "id": "bt_trocar",
+    "tipo": "botao",
+    "forma": "circulo",
+    "ancora": "base_dir",
+    "x": -118,
+    "y": -30,
+    "w": 56,
+    "h": 56,
+    "texto": "TROCA",
+    "entrada": "trocar_arma",
+    "some_com_teclado": true,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.6,
+     "raio": 10,
+     "borda": {
+      "largura": 1,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    }
+   },
+   {
     "id": "obj0",
     "tipo": "painel",
     "ancora": "topo",
@@ -735,7 +1055,7 @@
     "ancora": "topo",
     "x": 0,
     "y": 52,
-    "w": 430,
+    "w": 560,
     "h": 30,
     "estilo": {
      "cor": [
@@ -757,7 +1077,7 @@
     "filhos": [
      {
       "tipo": "texto",
-      "texto": "WASD/setas andar  -  E/Espaço falar  -  Q poção",
+      "texto": "WASD andar  -  E falar  -  J atacar  -  Tab trocar arma  -  Q poção",
       "x": 0,
       "y": 0,
       "tamanho": 13,
@@ -1107,6 +1427,122 @@
      {
       "quest": {
        "iniciar": "tesouro"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "dialogo.aceitou_lobos"
+    },
+    "fazer": [
+     {
+      "quest": {
+       "iniciar": "lobos"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "vida.morreu",
+     "a": {
+      "etiqueta": "lobo"
+     }
+    },
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "lobos_abatidos",
+       "valor": 1
+      }
+     },
+     {
+      "emitir": {
+       "nome": "morte"
+      }
+     },
+     {
+      "particulas": {
+       "emissor": "poeira",
+       "em": "a"
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "a"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "vida.morreu",
+     "a": {
+      "etiqueta": "guarda"
+     }
+    },
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "guardas_abatidos",
+       "valor": 1
+      }
+     },
+     {
+      "emitir": {
+       "nome": "morte"
+      }
+     },
+     {
+      "particulas": {
+       "emissor": "poeira",
+       "em": "a"
+      }
+     },
+     {
+      "dar_item": {
+       "item": "moeda",
+       "quantidade": 3
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "a"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "quest.lobos.completa"
+    },
+    "fazer": [
+     {
+      "dar_item": {
+       "item": "moeda",
+       "quantidade": 10
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.25,
+       "duracao": 0.2
       }
      }
     ]
@@ -4209,6 +4645,17 @@
    "Script": {
     "arquivo": "scripts/jogador.rhai"
    },
+   "basico": {
+    "equipe": "herois"
+   },
+   "Armas": {
+    "tem": [
+     "espada",
+     "pistola",
+     "espingarda"
+    ],
+    "atual": "espada"
+   },
    "Sprite": {
     "arquivo": "sprites/jogador.png",
     "origem": {
@@ -5324,6 +5771,13 @@
     "vx": 0,
     "vy": 0
    },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 3,
+    "atual": 3
+   },
    "IA": {
     "modo": "perseguir",
     "velocidade": 78,
@@ -5365,6 +5819,13 @@
    "Velocity": {
     "vx": 0,
     "vy": 0
+   },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 3,
+    "atual": 3
    },
    "IA": {
     "modo": "perseguir",
@@ -5408,6 +5869,13 @@
     "vx": 0,
     "vy": 0
    },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 3,
+    "atual": 3
+   },
    "IA": {
     "modo": "perseguir",
     "velocidade": 78,
@@ -5449,6 +5917,13 @@
    "Velocity": {
     "vx": 0,
     "vy": 0
+   },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 3,
+    "atual": 3
    },
    "IA": {
     "modo": "perseguir",
@@ -5492,6 +5967,13 @@
     "vx": 0,
     "vy": 0
    },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 3,
+    "atual": 3
+   },
    "IA": {
     "modo": "perseguir",
     "velocidade": 78,
@@ -5534,6 +6016,13 @@
     "vx": 0,
     "vy": 0
    },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 3,
+    "atual": 3
+   },
    "IA": {
     "modo": "perseguir",
     "velocidade": 78,
@@ -5575,6 +6064,13 @@
    "Velocity": {
     "vx": 0,
     "vy": 0
+   },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 5,
+    "atual": 5
    },
    "IA": {
     "modo": "patrulhar",
@@ -5632,6 +6128,13 @@
     "vx": 0,
     "vy": 0
    },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 5,
+    "atual": 5
+   },
    "IA": {
     "modo": "patrulhar",
     "velocidade": 62,
@@ -5688,6 +6191,13 @@
     "vx": 0,
     "vy": 0
    },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 5,
+    "atual": 5
+   },
    "IA": {
     "modo": "patrulhar",
     "velocidade": 62,
@@ -5743,6 +6253,13 @@
    "Velocity": {
     "vx": 0,
     "vy": 0
+   },
+   "basico": {
+    "equipe": "monstros"
+   },
+   "vida": {
+    "max": 5,
+    "atual": 5
    },
    "IA": {
     "modo": "patrulhar",

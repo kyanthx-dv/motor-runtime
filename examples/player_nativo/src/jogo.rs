@@ -695,6 +695,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             render.definir_tamanho_janela(w, h)?;
         }
     }
+    // As texturas criadas daqui em diante usam este filtro (`estado.filtro_imagem`).
+    sdl2::hint::set(
+        "SDL_RENDER_SCALE_QUALITY",
+        crate::padroes::hint_escala(&crate::padroes::ler(&cena.estado)?),
+    );
     let mut sprites_prontos = preparar_sprites(&mut render, &sprites, &assets)?;
     let mut mapas = crate::tilemap::ler(&cena)?;
     let mut texturas_tiles = crate::tilemap::Texturas::new();
@@ -882,6 +887,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         crate::filtros::Filtros::default()
     };
+    let mut cat_armas = if modo_pacote {
+        crate::armas::ler(&cena.estado)?
+    } else {
+        crate::armas::Catalogo::default()
+    };
+    let mut armas = crate::armas::Armas::novo();
     let mut emissores = if modo_pacote {
         particulas::ler(&cena.estado)?
     } else {
@@ -1530,6 +1541,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let pk = carregar_pacote(origem, alvo.as_deref())?;
                 let chave = alvo.clone().unwrap_or_default();
                 if !preparadas.contains_key(&chave) {
+                    sdl2::hint::set(
+                        "SDL_RENDER_SCALE_QUALITY",
+                        crate::padroes::hint_escala(&crate::padroes::ler(&pk.cena.estado)?),
+                    );
                     let sp = preparar_sprites(&mut render, &pk.sprites, &pk.assets)?;
                     preparadas.insert(chave.clone(), (pk.visuais.clone(), sp));
                 }
@@ -1554,6 +1569,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
                 filtros = crate::filtros::ler(&cena.estado)?;
+                cat_armas = crate::armas::ler(&cena.estado)?;
+                armas = crate::armas::Armas::novo();
                 regras_jogo = regras::ler(&cena.estado)?;
                 dialogo = crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo);
                 quests = crate::quests::Quests::ler(&cena.estado)?;
@@ -1744,6 +1761,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
             crate::animacao_auto::antes(&mut cena);
             crate::ia::antes(&mut cena, DT_CHAMADA);
+            if !cat_armas.vazio() {
+                armas.antes(&mut cena, DT_CHAMADA);
+            }
             cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let mut evs = cena.eventos_pendentes();
@@ -1766,6 +1786,68 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     "ui".to_string(),
                     serde_json::json!({"nome": id, "tipo": tipo}),
                 ));
+            }
+            if !cat_armas.vazio() {
+                let a = armas.passo(&mut cena, &cat_armas, DT_CHAMADA, &evs, false);
+                for erro in &a.erros {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "armas", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
+                }
+                fila_comp.extend(a.chamadas.iter().cloned());
+                evs.extend(a.eventos);
+                if let Some(d) = &mut audio {
+                    for n in &a.emitidos {
+                        if let Some(som) = sons.get(n) {
+                            d.lock().0.tocar(som.clone());
+                        }
+                    }
+                }
+                for e in &a.efeitos {
+                    fx.iniciar(*e);
+                }
+                for p in &a.tempo {
+                    tempo.aplicar(*p);
+                }
+                if a.destruiu {
+                    let m = regras::mascara_vivos(&ids_visuais, |id| cena.get(id).is_some());
+                    regras::filtrar(&mut visuais, &m);
+                    regras::filtrar(&mut sprites_prontos, &m);
+                    regras::filtrar(&mut ids_visuais, &m);
+                }
+                if !a.criados.is_empty() {
+                    for (novo, origem) in &a.criados {
+                        match origem {
+                            crate::armas::Origem::Modelo(modelo) => {
+                                match ids_visuais.iter().position(|i| i == modelo) {
+                                    Some(p) => {
+                                        visuais.push(visuais[p]);
+                                        sprites_prontos.push(sprites_prontos[p]);
+                                    }
+                                    None => {
+                                        visuais.push(crate::pacote::Visual {
+                                            w: 0,
+                                            h: 0,
+                                            cor: crate::render::Cor(0, 0, 0),
+                                        });
+                                        sprites_prontos.push(None);
+                                    }
+                                }
+                            }
+                            crate::armas::Origem::Cor(v) => {
+                                visuais.push(*v);
+                                sprites_prontos.push(None);
+                            }
+                        }
+                        ids_visuais.push(*novo);
+                    }
+                    etiquetas = regras::Etiquetas::de_cena(&cena);
+                }
+                if a.destruiu || !a.criados.is_empty() {
+                    anterior.limpar();
+                }
             }
             if !fila_comp.is_empty() {
                 let r = crate::componentes::executar(
@@ -1880,6 +1962,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             if !scripts.vazio() {
                 let s = scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao());
                 fila_comp.extend(s.chamadas.iter().cloned());
+                for p in &s.tempo {
+                    tempo.aplicar(*p);
+                }
                 for erro in &s.erros {
                     // Cada mensagem aparece uma vez (um erro que se repete a 60 Hz não pode inundar o console).
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");

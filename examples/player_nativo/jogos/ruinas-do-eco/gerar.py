@@ -217,7 +217,9 @@ nid[0] = 1
 
 jog = nova("jogador", SC, SL, [85, 221, 255], 20, 20, ["jogador"],
            {"w": 14, "h": 10, "massa": 1}, {"Velocity": {"vx": 0, "vy": 0},
-                                           "Script": {"arquivo": "scripts/jogador.rhai"}})
+                                           "Script": {"arquivo": "scripts/jogador.rhai"},
+                                           "basico": {"equipe": "herois"},
+                                           "Armas": {"tem": ["espada", "pistola", "espingarda"], "atual": "espada"}})
 anc_c, anc_l = SC + 3, SL - 2
 mer_c, mer_l = SC + 3, SL + 2
 FALAR_TODOS = ["tecla", "toque", "botao"]
@@ -251,6 +253,7 @@ for i in range(6):
     c, l = pega(16)
     nova(f"lobo{i + 1}", c, l, [230, 70, 70], 20, 16, ["inimigo", "lobo"], {"w": 18, "h": 11, "massa": 1},
          {"Velocity": {"vx": 0, "vy": 0},
+          "basico": {"equipe": "monstros"}, "vida": {"max": 3, "atual": 3},
           "IA": {"modo": "perseguir", "velocidade": 78, "ver": 200, "mapa": "chao", "raio": 10}})
 guardas = 0
 for c, l in list(cands):
@@ -265,6 +268,7 @@ for c, l in list(cands):
             p0, p1 = px(c, l), px(c + tam - 1, l)
             nova(f"guarda{guardas + 1}", c, l, [255, 150, 50], 22, 22, ["inimigo", "guarda"], {"w": 16, "h": 10, "massa": 1},
                  {"Velocity": {"vx": 0, "vy": 0},
+                  "basico": {"equipe": "monstros"}, "vida": {"max": 5, "atual": 5},
                   "IA": {"modo": "patrulhar", "velocidade": 62, "esperar": 0.6, "pontos": [list(p0), list(p1)],
                          "ver": 130, "mapa": "chao", "raio": 9}})
             for k in range(-1, tam + 1):
@@ -480,7 +484,7 @@ ents[0]["Tiles"]["dados"] = [k for row in vis for k in row]
 tr = "fontes/LiberationSans-Bold.ttf"
 V = {"vida": 5, "imune": 0, "imune_t": 0, "tempo": 0, "fim": 0, "registrado": 0, "pontuacao": 0, "melhor": 0,
      "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0,
-     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0, "bau_aberto": 0}
+     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0, "bau_aberto": 0, "lobos_abatidos": 0, "guardas_abatidos": 0}
 vidro = {"cor": [0, 0, 0], "alfa": 0.6, "raio": 10, "borda": {"largura": 1, "cor": [255, 255, 255]}}
 
 
@@ -513,13 +517,24 @@ interface = [
     painel("hud_pocao", "base_esq", 210, -10, 120, 46, [txt("Poção [Q]", 12, 4, 13),
                                                      txt("{item_pocao}", 12, 22, 15, [255, 214, 64])],
            cond("dialogo_aberto", "==", False)),
+    painel("hud_arma", "base_esq", 340, -10, 150, 46, [txt("{arma_nome} [J]", 12, 4, 13),
+                                                      txt("{arma_municao}/{arma_max}", 12, 22, 15, [255, 214, 64]),
+                                                      txt("recarregando...", 62, 24, 12, [255, 160, 120], se=cond("arma_recarregando", "==", True))],
+           cond("dialogo_aberto", "==", False) + cond("arma_infinita", "==", False)),
+    painel("hud_arma_corpo", "base_esq", 340, -10, 150, 46, [txt("{arma_nome} [J]", 12, 4, 13),
+                                                           txt("Tab troca de arma", 12, 24, 12, [200, 200, 200])],
+           cond("dialogo_aberto", "==", False) + cond("arma_infinita", "==", True)),
+    {"id": "bt_atacar", "tipo": "botao", "forma": "circulo", "ancora": "base_dir", "x": -24, "y": -24, "w": 84, "h": 84,
+     "texto": "ATACAR", "entrada": "atacar", "some_com_teclado": True, "estilo": vidro},
+    {"id": "bt_trocar", "tipo": "botao", "forma": "circulo", "ancora": "base_dir", "x": -118, "y": -30, "w": 56, "h": 56,
+     "texto": "TROCA", "entrada": "trocar_arma", "some_com_teclado": True, "estilo": vidro},
     painel("obj0", "topo", 0, 10, 560, 34, [txt("Objetivo: fale com o Ancião (o velho de barba, perto de você)", 0, 0, 14, [255, 240, 170], ancora="centro")],
            cond("quest_cristais", "==", 0) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
     painel("obj1", "topo", 0, 10, 560, 34, [txt("Objetivo: pegue os cristais azuis  {item_cristal}/5", 0, 0, 14, [255, 240, 170], ancora="centro")],
            cond("quest_cristais", "==", 1) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
     painel("obj2", "topo", 0, 10, 560, 34, [txt("Objetivo: leve os cristais ao altar, no centro das ruínas!", 0, 0, 14, [255, 240, 170], ancora="centro")],
            cond("altar_ativo", "==", 1) + cond("fim", "==", 0) + cond("dialogo_aberto", "==", False)),
-    painel("dica", "topo", 0, 52, 430, 30, [txt("WASD/setas andar  -  E/Espaço falar  -  Q poção", 0, 0, 13, ancora="centro")],
+    painel("dica", "topo", 0, 52, 560, 30, [txt("WASD andar  -  E falar  -  J atacar  -  Tab trocar arma  -  Q poção", 0, 0, 13, ancora="centro")],
            cond("dica", "==", 1) + cond("dialogo_aberto", "==", False)),
     painel("aviso", "centro", 0, -60, 260, 34, [txt("Moedas insuficientes!", 0, 0, 14, ancora="centro")],
            cond("aviso", "==", 1)),
@@ -564,6 +579,16 @@ regras = [
     reg({"evento": "componente", "nome": "dialogo.aceitou_coelhos"}, [{"quest": {"iniciar": "coelhos"}}]),
     reg({"evento": "componente", "nome": "dialogo.aceitou_cogumelos"}, [{"quest": {"iniciar": "cogumelos"}}]),
     reg({"evento": "componente", "nome": "dialogo.aceitou_tesouro"}, [{"quest": {"iniciar": "tesouro"}}]),
+    reg({"evento": "componente", "nome": "dialogo.aceitou_lobos"}, [{"quest": {"iniciar": "lobos"}}]),
+    reg({"evento": "componente", "nome": "vida.morreu", "a": {"etiqueta": "lobo"}},
+        [{"somar": {"variavel": "lobos_abatidos", "valor": 1}}, {"emitir": {"nome": "morte"}}, {"particulas": {"emissor": "poeira", "em": "a"}},
+         {"destruir": {"alvo": "a"}}]),
+    reg({"evento": "componente", "nome": "vida.morreu", "a": {"etiqueta": "guarda"}},
+        [{"somar": {"variavel": "guardas_abatidos", "valor": 1}}, {"emitir": {"nome": "morte"}}, {"particulas": {"emissor": "poeira", "em": "a"}},
+         {"dar_item": {"item": "moeda", "quantidade": 3}}, {"destruir": {"alvo": "a"}}]),
+    reg({"evento": "componente", "nome": "quest.lobos.completa"},
+        [{"dar_item": {"item": "moeda", "quantidade": 10}}, {"emitir": {"nome": "moeda"}},
+         {"efeito": {"tipo": "flash", "cor": [255, 214, 64], "alfa": 0.25, "duracao": 0.2}}]),
     reg({"evento": "componente", "nome": "dialogo.bau"},
         [{"definir": {"variavel": "bau_aberto", "valor": 1}}, {"animar": {"alvo": "bau", "nome": "aberto"}}, {"emitir": {"nome": "cristal"}},
          {"efeito": {"tipo": "flash", "cor": [255, 226, 120], "alfa": 0.35, "duracao": 0.3}}]),
@@ -610,7 +635,10 @@ falas = {
         {"quem": "Mercador", "retrato": "retratos/mercador.png", "som": "chamado", "texto": "Poção de cura por 3 moedas. Use com a tecla Q.", "escolhas": [
             {"texto": "Comprar poção (3 moedas)", "ir": "fim", "emitir": "comprar"},
             {"texto": "Sabe de algum tesouro?", "ir": "tesouro", "emitir": "aceitou_tesouro"},
+            {"texto": "Pago por lobos mortos?", "ir": "lobos", "emitir": "aceitou_lobos"},
             {"texto": "Sair", "ir": "fim"}]},
+        {"id": "lobos", "quem": "Mercador", "retrato": "retratos/mercador.png",
+         "texto": "Mate 3 lobos e eu pago 10 moedas! A espada é boa de perto; a pistola e a espingarda (tecla Tab) acertam de longe.", "ir": "fim"},
         {"id": "tesouro", "quem": "Mercador", "retrato": "retratos/mercador.png",
          "texto": f"Ouvi falar de um baú esquecido a {DIR_BAU} daqui, perto de umas lápides. Boa sorte!", "ir": "fim"}],
     "fazendeira": [
@@ -640,7 +668,18 @@ principal = {
         "tipo": "rpg", "vars": V,
         "camera": {"x": 400, "y": 400, "zoom": 1, "seguir": "jogador", "suavizar": 6, "modo": "restrito",
                    "limites": {"x0": 0, "y0": 0, "x1": C * T, "y1": L * T}},
-        "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]}},
+        "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]},
+                  "atacar": {"teclas": ["J", "Z"], "gamepad": ["x"]},
+                  "trocar_arma": {"teclas": ["Tab", "K"], "gamepad": ["b"]}},
+        "armas": {
+            "espada": {"nome": "Espada", "tipo": "corpo", "dano": 1, "knockback": 320, "cadencia": 0.38, "alcance": 34, "arco": 150,
+                       "som_disparo": "golpe", "som_acerto": "acerto", "feedback": {"tremer": 2, "hit_stop": 0.04}},
+            "pistola": {"nome": "Pistola", "tipo": "distancia", "dano": 1, "knockback": 180, "cadencia": 0.28, "municao": 8, "recarga": 1.1,
+                        "projetil": {"velocidade": 420, "alcance": 300, "tamanho": 6, "cor": [255, 236, 130]},
+                        "som_disparo": "tiro", "som_acerto": "acerto", "som_vazio": "vazio", "feedback": {"tremer": 1}},
+            "espingarda": {"nome": "Espingarda", "tipo": "distancia", "dano": 1, "knockback": 260, "cadencia": 0.85, "municao": 4, "recarga": 1.8,
+                           "projetil": {"quantidade": 5, "espalhamento": 34, "velocidade": 360, "alcance": 170, "tamanho": 5, "cor": [255, 190, 90]},
+                           "som_disparo": "tiro_forte", "som_acerto": "acerto", "som_vazio": "vazio", "feedback": {"tremer": 4, "hit_stop": 0.03}}},
         "itens": {"moeda": {"nome": "Moedas", "max": 99}, "cristal": {"nome": "Cristais", "max": 5},
                   "pocao": {"nome": "Pocao", "max": 3},
                   "coelho": {"nome": "Coelhos", "max": 9}, "cogumelo": {"nome": "Cogumelos", "max": 9}},
@@ -649,10 +688,11 @@ principal = {
             "ruinas": {"nome": "Achar as ruinas", "objetivos": [{"texto": "Ruinas", "variavel": "ruina", "alvo": 1}]},
             "coelhos": {"nome": "Coelhos da horta", "objetivos": [{"texto": "Coelhos", "item": "coelho", "alvo": 3}]},
             "cogumelos": {"nome": "Ervas da Herbalista", "objetivos": [{"texto": "Cogumelos", "item": "cogumelo", "alvo": 4}]},
+            "lobos": {"nome": "Cacada aos lobos", "objetivos": [{"texto": "Lobos abatidos", "variavel": "lobos_abatidos", "alvo": 3}]},
             "tesouro": {"nome": "O bau esquecido", "objetivos": [{"texto": "Abrir o bau", "variavel": "bau_aberto", "alvo": 1}]}},
         "dialogos": {"fonte": tr, "congela": False, "som_letra": "voz", "falas": falas},
         "dados": {"placar": []}, "persistir_dados": ["placar"],
-        "sons": {n: f"sons/{n}.wav" for n in ("voz", "moeda", "cristal", "dano", "chamado", "vitoria")},
+        "sons": {n: f"sons/{n}.wav" for n in ("voz", "moeda", "cristal", "dano", "chamado", "vitoria", "golpe", "acerto", "tiro", "tiro_forte", "vazio", "morte")},
         "filtros": [{"tipo": "vinheta", "forca": 0.35}, {"tipo": "noite", "forca": "noite"},
                     {"tipo": "tom", "cor": [255, 30, 30], "alfa": "dano_tom"}],
         "particulas": particulas, "interface": interface, "regras": regras},
@@ -716,6 +756,8 @@ fn a_cada_passo(e, dt) {{
         if e.get("quest_coelhos").to_float() == 2.0 {{ extras += 150.0; }}
         if e.get("quest_cogumelos").to_float() == 2.0 {{ extras += 150.0; }}
         if e.get("quest_tesouro").to_float() == 2.0 {{ extras += 150.0; }}
+        if e.get("quest_lobos").to_float() == 2.0 {{ extras += 150.0; }}
+        extras += e.get("guardas_abatidos").to_float() * 50.0;
         let pontos = (e.get("item_cristal").to_float() * 100.0 + e.get("item_moeda").to_float() * 10.0
                       + e.get("vida").to_float() * 50.0 + bonus * 2.0 + extras).to_int();
         e.set("pontuacao", pontos);
