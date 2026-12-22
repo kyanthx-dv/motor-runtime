@@ -20,6 +20,7 @@ pub mod hud_jogo;
 pub mod ia;
 pub mod input;
 pub mod interpolacao;
+pub mod matematica;
 pub mod menu;
 pub mod pacote;
 pub mod padroes;

@@ -8,6 +8,8 @@
 //! - `fn ao_colidir(e, outro) { }`: a cada `gatilho`/`colisao` em que a entidade participa; `outro` tem
 //!   `id`, `nome`, `etiquetas`, `x`, `y`, `largura` e `altura`.
 //!
+//! (Referência completa, com os nomes em inglês: `docs/SCRIPT-API.md`.)
+//!
 //! `e` é a entidade: `e.x`, `e.y`, `e.vx`, `e.vy` (ler e escrever), `e.id`, `e.nome`, `e.tempo`, `e.entrada_x`,
 //! `e.entrada_y`, `e.ler("var")`, `e.definir("var", valor)`, `e.somar("var", n)`, `e.emitir("som")`,
 //! `e.destruir()`, `e.parar()` (fim de partida), `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
@@ -310,6 +312,12 @@ fn criar_engine() -> Engine {
     e.register_fn("parar", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Parar);
     });
+    registrar_math(&mut e);
+    e.register_get("time", |e: &mut Ent| e.0.borrow().tempo);
+    e.register_get("input_x", |e: &mut Ent| e.0.borrow().entrada.0);
+    e.register_get("input_y", |e: &mut Ent| e.0.borrow().entrada.1);
+    e.register_get("action", |e: &mut Ent| e.0.borrow().acao);
+    e.register_get("name", |e: &mut Ent| e.0.borrow().nome.clone());
     e.register_fn(
         "salvar",
         |e: &mut Ent, chave: ImmutableString, v: Dynamic| {
@@ -326,6 +334,110 @@ fn criar_engine() -> Engine {
         json_para_dyn(e.0.borrow().mem.get(chave.as_str()))
     });
     e
+}
+
+/// Nomes em inglês para os métodos de `e` (os nomes em português continuam valendo).
+const APELIDOS_EM_INGLES: &str = r#"
+fn destroy() { this.destruir() }
+fn stop() { this.parar() }
+fn clone(model, x, y) { this.clonar(model, x, y) }
+fn clone(model, x, y, vx, vy) { this.clonar(model, x, y, vx, vy) }
+fn get(name) { this.ler(name) }
+fn set(name, v) { this.definir(name, v) }
+fn add(name, v) { this.somar(name, v) }
+fn emit(name) { this.emitir(name) }
+fn save(key, v) { this.salvar(key, v) }
+fn load(key) { this.obter(key) }
+fn attr(comp, name) { this.atributo(comp, name) }
+fn attr_of(who, comp, name) { this.atributo_de(who, comp, name) }
+fn invoke(target, cmd) { this.chamar(target, cmd) }
+fn invoke(target, cmd, args) { this.chamar(target, cmd, args) }
+"#;
+
+/// `math`: aleatório com semente e ruído (ver `matematica.rs`), mais algumas contas comuns.
+#[derive(Clone)]
+struct Math {
+    rnd: crate::matematica::Aleatorio,
+    ruido: crate::matematica::Ruido,
+}
+
+fn registrar_math(e: &mut Engine) {
+    use crate::matematica::{lerp, Aleatorio, Ruido};
+    let m = Math {
+        rnd: Aleatorio::novo(),
+        ruido: Ruido::novo(),
+    };
+    e.register_type_with_name::<Math>("math");
+    // `math` fica visível também dentro das funções do script (que não enxergam variáveis de fora).
+    // API "volátil" do Rhai (marcada deprecated só como aviso); a versão fica travada no Cargo.lock e os testes cobrem.
+    #[allow(deprecated)]
+    e.on_var(move |nome, indice, _| {
+        // `indice > 0`: o script declarou o próprio `math`; esse vence.
+        Ok(if nome == "math" && indice == 0 {
+            Some(Dynamic::from(m.clone()))
+        } else {
+            None
+        })
+    });
+    let n = |v: &Dynamic| numero(v).unwrap_or(0.0);
+    e.register_fn("random", |m: &mut Math| m.rnd.proximo());
+    e.register_fn("random", move |m: &mut Math, max: Dynamic| {
+        m.rnd.proximo() * n(&max)
+    });
+    e.register_fn("random", move |m: &mut Math, a: Dynamic, b: Dynamic| {
+        let (a, b) = (n(&a), n(&b));
+        a + (b - a) * m.rnd.proximo()
+    });
+    e.register_fn("randomSeed", move |m: &mut Math, s: Dynamic| {
+        m.rnd.semear(n(&s))
+    });
+    e.register_fn("noise", move |m: &mut Math, x: Dynamic| m.ruido.d1(n(&x)));
+    e.register_fn("noise", move |m: &mut Math, x: Dynamic, y: Dynamic| {
+        m.ruido.d2(n(&x), n(&y))
+    });
+    e.register_fn(
+        "noise",
+        move |m: &mut Math, x: Dynamic, y: Dynamic, z: Dynamic| m.ruido.valor(n(&x), n(&y), n(&z)),
+    );
+    e.register_fn("noiseSeed", move |m: &mut Math, s: Dynamic| {
+        m.ruido.semear(n(&s))
+    });
+    e.register_fn(
+        "clamp",
+        move |_: &mut Math, v: Dynamic, a: Dynamic, b: Dynamic| {
+            let (a, b) = (n(&a), n(&b));
+            n(&v).clamp(a.min(b), a.max(b))
+        },
+    );
+    e.register_fn(
+        "lerp",
+        move |_: &mut Math, a: Dynamic, b: Dynamic, t: Dynamic| lerp(n(&t), n(&a), n(&b)),
+    );
+    e.register_fn("floor", move |_: &mut Math, v: Dynamic| n(&v).floor());
+    e.register_fn("ceil", move |_: &mut Math, v: Dynamic| n(&v).ceil());
+    e.register_fn("round", move |_: &mut Math, v: Dynamic| n(&v).round());
+    e.register_fn("abs", move |_: &mut Math, v: Dynamic| n(&v).abs());
+    e.register_fn("sqrt", move |_: &mut Math, v: Dynamic| {
+        n(&v).max(0.0).sqrt()
+    });
+    e.register_fn("min", move |_: &mut Math, a: Dynamic, b: Dynamic| {
+        n(&a).min(n(&b))
+    });
+    e.register_fn("max", move |_: &mut Math, a: Dynamic, b: Dynamic| {
+        n(&a).max(n(&b))
+    });
+    e.register_fn("sin", move |_: &mut Math, v: Dynamic| n(&v).sin());
+    e.register_fn("cos", move |_: &mut Math, v: Dynamic| n(&v).cos());
+    e.register_fn("atan2", move |_: &mut Math, y: Dynamic, x: Dynamic| {
+        n(&y).atan2(n(&x))
+    });
+    e.register_fn(
+        "dist",
+        move |_: &mut Math, x1: Dynamic, y1: Dynamic, x2: Dynamic, y2: Dynamic| {
+            (n(&x2) - n(&x1)).hypot(n(&y2) - n(&y1))
+        },
+    );
+    e.register_get("pi", |_: &mut Math| std::f64::consts::PI);
 }
 
 struct Compilado {
@@ -393,10 +505,15 @@ impl Scripts {
         if let Some((caminho, texto)) = nativo {
             fontes.push((caminho.to_string(), texto.to_string()));
         }
+        let apelidos = engine
+            .compile(APELIDOS_EM_INGLES)
+            .map_err(|e| format!("apelidos em inglês: {e}"))?;
         for (caminho, texto) in &fontes {
             let ast = engine
                 .compile(texto)
                 .map_err(|e| format!("script {caminho}: {e}"))?;
+            // Os apelidos em inglês entram por baixo: uma função do próprio script com o mesmo nome vence.
+            let ast = apelidos.merge(&ast);
             indice.insert(caminho.clone(), scripts.len());
             scripts.push(Compilado {
                 caminho: caminho.clone(),
@@ -829,6 +946,78 @@ mod testes {
         // Entidade morta: o script não roda mais e não dá erro.
         let s3 = s.passo(&mut c, 0.1, &[], false);
         assert!(s3.erros.is_empty() && !s3.destruiu);
+    }
+
+    #[test]
+    fn math_funciona_dentro_de_funcoes_com_semente_e_ruido() {
+        let mut c = cena();
+        let src = r#"
+            fn a_cada_passo(e, dt) {
+                math.randomSeed(42);
+                let a = math.random(); let b = math.random(10, 20);
+                math.randomSeed(42);
+                let a2 = math.random(); let b2 = math.random(10, 20);
+                e.x = if a == a2 && b == b2 && b >= 10.0 && b < 20.0 { 1.0 } else { -1.0 };
+                let r = math.noise(3.7, 1.2);
+                e.y = if r >= 0.0 && r <= 1.0 && r == math.noise(3.7, 1.2) { 1.0 } else { -1.0 };
+                e.vx = math.clamp(15, 0, 10) + math.lerp(0, 10, 0.5) + math.floor(2.7) + math.dist(0, 0, 3, 4);
+                e.vy = math.random(5) * 0.0 + math.noise(2.5) * 0.0 + math.pi;
+            }"#;
+        let mut s = scripts(src, &c);
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.numero(1, "Transform", "x"), Some(1.0));
+        assert_eq!(c.numero(1, "Transform", "y"), Some(1.0));
+        assert_eq!(c.numero(1, "Velocity", "vx"), Some(10.0 + 5.0 + 2.0 + 5.0));
+        assert!((c.numero(1, "Velocity", "vy").unwrap() - std::f64::consts::PI).abs() < 1e-9);
+    }
+
+    #[test]
+    fn apelidos_em_ingles_fazem_o_mesmo_que_os_nomes_em_portugues() {
+        let mut c = cena();
+        let mut s = scripts(
+            r#"fn a_cada_passo(e, dt) {
+                   e.add("pontos", 3);
+                   e.set("fim", true);
+                   e.emit("som");
+                   e.save("k", 7);
+                   e.vx = e.load("k") + e.time * 0.0;
+                   e.stop();
+                   e.destroy();
+               }"#,
+            &c,
+        );
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(3.0));
+        assert_eq!(c.var_ler("fim").unwrap().as_bool(), Some(true));
+        assert_eq!(saida.emitidos, vec!["som".to_string()]);
+        assert!(saida.parar && saida.destruiu);
+        assert_eq!(c.numero(1, "Velocity", "vx"), Some(7.0));
+    }
+
+    #[test]
+    fn variavel_math_do_proprio_script_vence() {
+        let mut c = cena();
+        let mut s = scripts(
+            "fn a_cada_passo(e, dt) { let math = 5; e.x = math + 1; }",
+            &c,
+        );
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.numero(1, "Transform", "x"), Some(6.0));
+    }
+
+    #[test]
+    fn funcao_do_proprio_script_vence_o_apelido_em_ingles() {
+        let mut c = cena();
+        let mut s = scripts(
+            "fn add(n, v) { this.somar(n, v * 10); } fn a_cada_passo(e, dt) { e.add(\"pontos\", 2); }",
+            &c,
+        );
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(c.var_ler("pontos").unwrap().as_f64(), Some(20.0));
     }
 
     #[test]

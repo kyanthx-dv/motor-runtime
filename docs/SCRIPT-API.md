@@ -1,0 +1,68 @@
+# API dos scripts (Rhai) — referência única
+
+Script = arquivo `.rhai` ligado a uma entidade com `"Script": {"arquivo": "scripts/x.rhai"}`. A sintaxe parece JavaScript
+(`let`, `if`, `for`, `fn`, `+=`). Funções do arquivo, todas opcionais:
+
+```js
+fn ao_iniciar(e) { }              // uma vez, antes do primeiro passo
+fn a_cada_passo(e, dt) { }        // todo passo fixo; dt em segundos
+fn ao_colidir(e, outro) { }       // outro: id, nome, etiquetas, x, y, largura, altura
+```
+
+Escritas valem só depois que a função termina. Erro no script desliga só aquele script; o jogo continua e o erro vai
+para a lista `erros`. `eval` e `import` não existem. Há limite de operações, de profundidade e de tamanho.
+
+## A entidade `e`
+
+Cada item tem o nome em inglês e o original em português (os dois funcionam; o português é o apelido antigo).
+
+| Inglês | Português | O que faz |
+|---|---|---|
+| `e.x`, `e.y`, `e.vx`, `e.vy` | igual | posição e velocidade (ler e escrever) |
+| `e.id`, `e.name`, `e.time` | `e.nome`, `e.tempo` | id, nome, tempo de vida em segundos |
+| `e.input_x`, `e.input_y`, `e.action` | `e.entrada_x`, `e.entrada_y`, `e.acao` | direção (-1..1) e botão de ação |
+| `e.get("v")` | `e.ler("v")` | lê variável do jogo (valor de antes do passo) |
+| `e.set("v", x)` | `e.definir("v", x)` | define variável |
+| `e.add("v", n)` | `e.somar("v", n)` | soma na variável |
+| `e.emit("som")` | `e.emitir("som")` | toca/emite um som ou evento |
+| `e.save("k", v)` / `e.load("k")` | `e.salvar` / `e.obter` | memória da própria entidade entre passos (até 64 chaves) |
+| `e.destroy()` | `e.destruir()` | remove a entidade |
+| `e.stop()` | `e.parar()` | fim de partida |
+| `e.clone("modelo", x, y)` / `e.clone("modelo", x, y, vx, vy)` | `e.clonar(...)` | cria cópia da entidade chamada "modelo" |
+| `e.attr("Comp", "campo")` | `e.atributo(...)` | atributo de componente próprio |
+| `e.attr_of("nome", "Comp", "campo")` | `e.atributo_de(...)` | atributo de outro objeto |
+| `e.invoke("alvo", "cmd")` / `e.invoke("alvo", "cmd", #{a: 1})` | `e.chamar(...)` | chama comando de componente |
+| — | `e.sortear(a, b)` | número aleatório (sempre a mesma sequência em toda partida) |
+
+Se o seu script definir uma função com o mesmo nome de um apelido (ex.: `fn add(n, v) {...}`), a sua vence.
+Palavras reservadas do Rhai não servem de nome (`spawn`, `call`...), por isso `clone` e `invoke`.
+
+## `math`
+
+Sempre disponível, também dentro de funções. Se o script declarar `let math = ...`, a variável dele vence.
+
+| Chamada | Resultado |
+|---|---|
+| `math.random()` | número de 0 a 1 |
+| `math.random(max)` / `math.random(a, b)` | de 0 a max / de a até b |
+| `math.randomSeed(n)` | fixa a sequência: mesma semente, mesmos números |
+| `math.noise(x)` / `(x, y)` / `(x, y, z)` | ruído suave de 0 a 1 (Perlin); mesma entrada e semente dão o mesmo valor |
+| `math.noiseSeed(n)` | troca o "mundo" do ruído |
+| `math.clamp(v, a, b)`, `math.lerp(a, b, t)` | limitar; interpolar |
+| `math.floor`, `ceil`, `round`, `abs`, `sqrt` | arredondar e raiz |
+| `math.min(a, b)`, `math.max(a, b)` | menor / maior |
+| `math.sin`, `math.cos`, `math.atan2(y, x)`, `math.pi` | trigonometria (radianos) |
+| `math.dist(x1, y1, x2, y2)` | distância entre dois pontos |
+
+- Sem `randomSeed`, a sequência parte de um valor fixo: a mesma partida repete igual (bom para testes).
+- Para variar a cada partida, chame `math.randomSeed(algum_valor)` com um valor que muda (por exemplo uma variável
+  do jogo escolhida pelo jogador).
+- `math.noise` com poucos pontos dá a sensação de "relevo": use passos pequenos, como `math.noise(x * 0.05)`.
+- Em pontos inteiros da grade, o ruído de Perlin sempre vale 0,5: multiplique por uma escala, não use `x` direto.
+
+Exemplo (altura de terreno): `let h = 300 + math.noise(col * 0.07) * 120;`
+
+## Funções do Rhai que já existem
+
+Também valem sem `math.`: `sin`, `cos`, `sqrt`, `abs`, `floor`, `to_int`, `to_float`, textos, listas (`[1, 2]`) e mapas
+(`#{a: 1}`). Veja a documentação do Rhai para o resto.
