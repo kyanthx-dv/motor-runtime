@@ -69,7 +69,7 @@ Detalhes e JSON de cada item: **`docs/GUIA-RAPIDO.md`** (leia a seção do item 
 - Física, sensores, `Body.lados` (plataforma só por cima etc.), ordenação por Y, câmera que segue com limites.
 - Regras em JSON (`quando`/`se`/`fazer`): `somar`, `definir`, `destruir`, `emitir`, `parar`, `pausar`, `ui`, seletores por `etiqueta`, por `equipe` (componente `basico`) ou `{}`.
 - Várias cenas (`cenas/*.json`), menus, tela de loja, salvar/carregar, volume.
-- UI: painel, botão (com `icone`), imagem clicável, texto, barra, alternar, slider, joystick, lista; 9-slice; `layout: "coluna"|"linha"`, `conteudo: "auto"`, rolagem.
+- UI: painel, botão (com `icone`), imagem clicável, texto, barra, alternar, slider, joystick (com `vars` escreve mira/direção em variáveis suas), lista; 9-slice; `layout: "coluna"|"linha"`, `conteudo: "auto"`, rolagem.
 - Componentes prontos (ex.: `vida`) e `chamar`; scripts Rhai com `ao_iniciar`, `a_cada_passo(e, dt)` etc.
 - Armas prontas (`estado.armas` + `Armas`): espada, pistola, espingarda, munição, knockback; `estado.filtro_imagem` (`nitido`/`suave`); câmera lenta e `hit_stop` em regras e scripts.
 - Cursor: `estado.cursor` (`jogo: escondido`, `liberar: "Tab"`), `cursor_cena`.

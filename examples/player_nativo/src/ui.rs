@@ -126,6 +126,36 @@ pub enum Tipo {
 #[derive(Debug, Clone, PartialEq)]
 pub struct JoystickUi {
     pub cor_botao: Cor,
+    pub config: JoyConfig,
+}
+
+/// Variáveis que um joystick escreve (todas opcionais) e se ele também move o personagem.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct JoyVars {
+    pub x: Option<String>,
+    pub y: Option<String>,
+    pub ativo: Option<String>,
+    pub angulo: Option<String>,
+    pub forca: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct JoyConfig {
+    pub vars: JoyVars,
+    /// Soma no movimento do personagem (padrão: sim, salvo se o joystick tiver `vars`).
+    pub mover: bool,
+    /// Fração do raio abaixo da qual vale como parado.
+    pub zona: f32,
+}
+
+impl JoyVars {
+    pub fn vazio(&self) -> bool {
+        self.x.is_none()
+            && self.y.is_none()
+            && self.ativo.is_none()
+            && self.angulo.is_none()
+            && self.forca.is_none()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -211,6 +241,9 @@ pub enum Cmd {
 
 const CHAVES: &[&str] = &[
     "id",
+    "vars",
+    "mover",
+    "zona_morta",
     "tipo",
     "arquivo",
     "fatias",
@@ -924,12 +957,52 @@ fn elemento(
             if w.is_none() || h.is_none() || id.is_none() {
                 return Err(format!("{onde}: joystick precisa de `id`, `w` e `h`"));
             }
+            let mut vars = JoyVars::default();
+            if let Some(v) = m.get("vars") {
+                let o = v.as_object().ok_or_else(|| {
+                    format!("{onde}: `vars` do joystick é um objeto {{\"x\":..., \"y\":..., \"ativo\":..., \"angulo\":..., \"forca\":...}}")
+                })?;
+                for (k, v) in o {
+                    let nome = v
+                        .as_str()
+                        .filter(|n| !n.is_empty())
+                        .ok_or_else(|| format!("{onde}: vars.{k} precisa do nome de uma variável"))?
+                        .to_string();
+                    match k.as_str() {
+                        "x" => vars.x = Some(nome),
+                        "y" => vars.y = Some(nome),
+                        "ativo" => vars.ativo = Some(nome),
+                        "angulo" => vars.angulo = Some(nome),
+                        "forca" => vars.forca = Some(nome),
+                        _ => {
+                            return Err(format!(
+                                "{onde}: vars.{k} desconhecido (x, y, ativo, angulo ou forca)"
+                            ))
+                        }
+                    }
+                }
+            }
+            let mover = match m.get("mover") {
+                None => vars.vazio(),
+                Some(v) => v
+                    .as_bool()
+                    .ok_or_else(|| format!("{onde}: `mover` do joystick é true ou false"))?,
+            };
+            let zona = match m.get("zona_morta") {
+                None => ZONA_MORTA_UI,
+                Some(v) => v
+                    .as_f64()
+                    .filter(|z| (0.0..1.0).contains(z))
+                    .ok_or_else(|| format!("{onde}: `zona_morta` vai de 0 a 0.99"))?
+                    as f32,
+            };
             Tipo::Joystick(JoystickUi {
                 cor_botao: m
                     .get("cor_botao")
                     .map(|c| cor_de(c, &onde, "cor_botao"))
                     .transpose()?
                     .unwrap_or(Cor(255, 255, 255)),
+                config: JoyConfig { vars, mover, zona },
             })
         }
         "alternar" | "slider" => {
@@ -1607,6 +1680,10 @@ fn percorrer(
                         Tipo::Joystick(_) => Some("@joystick".to_string()),
                         _ => e.entrada.clone(),
                     },
+                    joy: match &e.tipo {
+                        Tipo::Joystick(j) => Some(j.config.clone()),
+                        _ => None,
+                    },
                     slider: match &e.tipo {
                         Tipo::Slider(sl) => {
                             Some((sl.variavel.clone(), sl.min, sl.max, sl.passo, caixa))
@@ -1790,6 +1867,8 @@ pub struct Alvo {
     pub slider: Option<(String, f64, f64, f64, RetF)>,
     /// Controle de jogo: `Some(nome)` = botão de entrada; joystick = `"@joystick"`.
     pub entrada: Option<String>,
+    /// Só joystick: o que ele escreve e se move o personagem.
+    pub joy: Option<JoyConfig>,
 }
 
 /// Quem está sob o ponteiro e quem está sendo apertado (para os estilos `hover` e `pressionado`).
@@ -2044,6 +2123,16 @@ pub struct EntradasUi {
     pub knobs: HashMap<usize, (f32, f32)>,
 }
 
+/// O que um joystick escreve nas variáveis neste passo.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JoyLeitura {
+    pub x: f32,
+    pub y: f32,
+    pub ativo: bool,
+    pub angulo: Option<f64>,
+    pub forca: f32,
+}
+
 /// Nomes de `entrada` que o motor trata sozinho (não viram `botao_<nome>`).
 const NOMES_PROPRIOS: [&str; 6] = ["esquerda", "direita", "cima", "baixo", "acao", "@joystick"];
 
@@ -2174,7 +2263,8 @@ impl EntradasUi {
                 Some("acao") => acao = true,
                 Some("@joystick") => {
                     let (kx, ky) = self.knobs.get(indice).copied().unwrap_or((0.0, 0.0));
-                    if kx.hypot(ky) >= ZONA_MORTA_UI {
+                    let zona = a.joy.as_ref().map_or(ZONA_MORTA_UI, |j| j.zona);
+                    if a.joy.as_ref().is_none_or(|j| j.mover) && kx.hypot(ky) >= zona {
                         ex += kx;
                         ey += ky;
                     }
@@ -2195,6 +2285,41 @@ impl EntradasUi {
             ey /= m;
         }
         (dirs, acao, (ex, ey), botoes)
+    }
+
+    /// Leitura de cada joystick que tem `vars`: o que escrever agora. Fora da zona morta, `x`/`y` vão de -1 a 1
+    /// (y para baixo, como a tela), `angulo` em graus (0 = direita, 90 = baixo) e `forca` de 0 a 1.
+    /// Solto, `ativo` fica falso e `x`, `y` e `forca` voltam a 0 (o `angulo` guarda a última direção).
+    pub fn joysticks_vars(&self) -> Vec<(JoyVars, JoyLeitura)> {
+        let mut v = Vec::new();
+        for a in &self.alvos {
+            let Some(j) = a.joy.as_ref().filter(|j| !j.vars.vazio()) else {
+                continue;
+            };
+            let segurado = self.dedos.iter().any(|(_, i)| *i == a.indice);
+            let (kx, ky) = self.knobs.get(&a.indice).copied().unwrap_or((0.0, 0.0));
+            let forca = kx.hypot(ky);
+            let ativo = segurado && forca >= j.zona;
+            let l = if ativo {
+                JoyLeitura {
+                    x: kx,
+                    y: ky,
+                    ativo,
+                    angulo: Some(f64::from(ky.atan2(kx).to_degrees())),
+                    forca,
+                }
+            } else {
+                JoyLeitura {
+                    x: 0.0,
+                    y: 0.0,
+                    ativo: false,
+                    angulo: None,
+                    forca: 0.0,
+                }
+            };
+            v.push((j.vars.clone(), l));
+        }
+        v
     }
 
     /// Nomes livres de botão que existem na tela (para zerar `botao_<nome>` quando soltos).
@@ -3190,6 +3315,63 @@ mod testes {
         c.cima(7);
         assert_eq!(c.estado().2, (0.0, 0.0));
         assert!(c.knobs.is_empty());
+    }
+
+    #[test]
+    fn joystick_com_vars_escreve_variaveis_e_nao_move_o_personagem() {
+        let m = montar_ctl(json!([
+            {"id":"mira","tipo":"joystick","x":500,"y":250,"w":200,"h":200,
+             "vars":{"x":"mira_x","y":"mira_y","ativo":"mirando","angulo":"mira_ang","forca":"mira_forca"}},
+            {"id":"mov","tipo":"joystick","x":50,"y":250,"w":200,"h":200}]));
+        let mut c = EntradasUi::default();
+        c.definir_alvos(&m.alvos);
+        // Solto: nada ativo.
+        let v = c.joysticks_vars();
+        assert_eq!(v.len(), 1, "só quem tem vars");
+        assert!(!v[0].1.ativo && v[0].1.angulo.is_none());
+        // Centro da mira (600, 350), raio 100: puxa para baixo.
+        assert!(c.baixo(3, (600.0, 350.0)));
+        c.mover(3, (600.0, 450.0));
+        let (vars, l) = c.joysticks_vars().remove(0);
+        assert_eq!(vars.x.as_deref(), Some("mira_x"));
+        assert!(l.ativo && l.y > 0.99 && l.x.abs() < 1e-4);
+        assert!((l.angulo.unwrap() - 90.0).abs() < 1e-3);
+        assert_eq!(c.estado().2, (0.0, 0.0), "joystick com vars não anda");
+        // O joystick comum continua movendo.
+        assert!(c.baixo(4, (245.0, 350.0)));
+        assert!(c.estado().2 .0 > 0.9);
+        c.cima(3);
+        let l = c.joysticks_vars().remove(0).1;
+        assert!(!l.ativo && l.x == 0.0 && l.forca == 0.0);
+    }
+
+    #[test]
+    fn joystick_vars_mover_e_zona_morta_configuraveis() {
+        let m = montar_ctl(json!([
+            {"id":"j","tipo":"joystick","x":0,"y":0,"w":200,"h":200,
+             "vars":{"x":"jx"},"mover":true,"zona_morta":0.5}]));
+        let mut c = EntradasUi::default();
+        c.definir_alvos(&m.alvos);
+        c.baixo(1, (100.0, 100.0));
+        c.mover(1, (140.0, 100.0));
+        assert!(!c.joysticks_vars()[0].1.ativo, "40% < zona de 50%");
+        assert_eq!(c.estado().2, (0.0, 0.0));
+        c.mover(1, (170.0, 100.0));
+        assert!(c.joysticks_vars()[0].1.ativo);
+        assert!(c.estado().2 .0 > 0.6, "mover:true soma no movimento");
+        let ruim = |i: Value| ler(&estado(i)).unwrap_err();
+        assert!(
+            ruim(json!([{"id":"j","tipo":"joystick","w":1,"h":1,"vars":{"z":"a"}}]))
+                .contains("vars.z")
+        );
+        assert!(
+            ruim(json!([{"id":"j","tipo":"joystick","w":1,"h":1,"vars":{"x":""}}]))
+                .contains("vars.x")
+        );
+        assert!(
+            ruim(json!([{"id":"j","tipo":"joystick","w":1,"h":1,"zona_morta":2}]))
+                .contains("zona_morta")
+        );
     }
 
     #[test]

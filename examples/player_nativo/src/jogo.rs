@@ -1860,6 +1860,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 );
             }
             let apertados_ui = apertados.clone();
+            // Joysticks com `vars` (mira, câmera, o que o dev quiser) escrevem nas variáveis dele.
+            for (vars, l) in controles_ui.joysticks_vars() {
+                let mut por = |nome: &Option<String>, valor: serde_json::Value| {
+                    if let Some(n) = nome {
+                        let _ = cena.var_definir(n, &valor);
+                    }
+                };
+                por(&vars.x, serde_json::json!(f64::from(l.x)));
+                por(&vars.y, serde_json::json!(f64::from(l.y)));
+                por(&vars.ativo, serde_json::json!(l.ativo));
+                por(&vars.forca, serde_json::json!(f64::from(l.forca)));
+                if let Some(a) = l.angulo {
+                    por(&vars.angulo, serde_json::json!(a));
+                }
+            }
             entrada.definir_ui(dirs, acao, eixo, apertados);
             // `estado.acoes`: teclas e botões de controle das ações embutidas e das suas (menu aberto: nada vale).
             let livre = !menu_aberto(&menu) && !dialogo.as_ref().is_some_and(|d| d.aberto());

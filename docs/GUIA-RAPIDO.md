@@ -464,6 +464,7 @@ Qualquer elemento de `estado.interface` pode ser um controle de jogo. Sem eles, 
 - Vários dedos ao mesmo tempo (andar + pular). Funciona também com o mouse.
 - `botao`: retângulo, ou `"forma":"circulo"`. Aparência padrão cinza transparente, sem texto; troque com `estilo`, `hover`, `pressionado`. `texto` é opcional.
 - `joystick`: aparência padrão cinza transparente com bolinha branca; `estilo` muda a base, `cor_botao` muda a bolinha. Zona morta de 20%.
+  - **Joystick livre (mira, câmera, o que quiser):** `"vars": {"x": "mira_x", "y": "mira_y", "ativo": "mirando", "angulo": "mira_ang", "forca": "mira_forca"}` (todas opcionais) escreve nessas variáveis a cada passo: `x`/`y` de -1 a 1 (y positivo = para baixo, como a tela), `angulo` em graus (0 = direita, 90 = baixo; guarda a última direção ao soltar), `forca` de 0 a 1, `ativo` verdadeiro enquanto o dedo está fora da zona morta (solto: `x`, `y` e `forca` voltam a 0). Um joystick com `vars` **não** move o personagem, a menos que tenha `"mover": true`; sem `vars` ele move como sempre. `"zona_morta": 0.35` muda a zona morta (0 a 0.99). Dá para ter vários joysticks (andar à esquerda, mirar à direita).
 - Botão de pausa: faça um `botao` com uma regra `ui` (ou use o padrão do motor).
 
 ## Padrões que o criador pode desligar
