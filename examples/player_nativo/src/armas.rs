@@ -568,7 +568,7 @@ fn ler_config(c: &Map<String, Value>, jogador_padrao: bool, onde: &str) -> Resul
         }
         Some(_) => {
             return Err(format!(
-                "{onde}: `mira` é \"movimento\" ou um objeto com variaveis, angulo ou mais_proximo"
+                "{onde}: `mira` é \"movimento\" ou um objeto com variaveis, ponto, angulo ou mais_proximo"
             ))
         }
     }
@@ -591,7 +591,7 @@ fn ler_config(c: &Map<String, Value>, jogador_padrao: bool, onde: &str) -> Resul
     }
     if cfg.disparo != Disparo::Botao && cfg.mira == FonteMira::Movimento {
         return Err(format!(
-            "{onde}: `disparo` \"{}\" precisa de `mira` com variaveis, angulo ou mais_proximo",
+            "{onde}: `disparo` \"{}\" precisa de `mira` com variaveis, ponto, angulo ou mais_proximo",
             match cfg.disparo {
                 Disparo::Mira => "mira",
                 Disparo::Soltar => "soltar",
@@ -655,6 +655,7 @@ pub struct Armas {
     empurroes: HashMap<u64, (f64, f64, f64)>,
     iniciado: bool,
     passos: u64,
+    avisou_sem_jogador: bool,
     /// Eventos e erros dos comandos, entregues no próximo passo.
     eventos_pend: Vec<(String, Value)>,
     erros_pend: Vec<String>,
@@ -782,6 +783,17 @@ impl Armas {
             if !self.portadores.contains_key(&id) {
                 self.registrar_um(cena, cat, id, unico, erros);
             }
+        }
+        if !self.avisou_sem_jogador
+            && self.portadores.len() > 1
+            && !self.portadores.values().any(|p| p.cfg.jogador)
+        {
+            self.avisou_sem_jogador = true;
+            erros.push(
+                "armas: há vários portadores e nenhum é o jogador: o botão de atacar não vale para ninguém. \
+                 Dê a etiqueta \"jogador\" ao seu personagem ou escreva \"controle\": \"jogador\" em Armas"
+                    .into(),
+            );
         }
     }
 
@@ -955,12 +967,15 @@ impl Armas {
                         }
                     }
                     ("tirar", Some(i)) => {
+                        let era_atual = p.atual == i;
                         p.tem.remove(i);
                         p.municao.remove(arma);
                         if p.atual >= p.tem.len() || p.atual > i {
                             p.atual = p.atual.saturating_sub(1).min(p.tem.len().saturating_sub(1));
                         }
-                        p.recarga = 0.0;
+                        if era_atual {
+                            p.recarga = 0.0;
+                        }
                         self.eventos_pend.push(ev("arma.perdeu"));
                     }
                     ("equipar", Some(i)) if p.atual != i => {
@@ -969,6 +984,9 @@ impl Armas {
                         p.cooldown = 0.2;
                         self.eventos_pend.push(ev("arma.trocou"));
                     }
+                    ("tirar" | "equipar", None) => self.erros_pend.push(format!(
+                        "armas: armas.{comando}: o objeto não tem a arma \"{arma}\""
+                    )),
                     _ => {}
                 }
             }
@@ -1054,17 +1072,18 @@ impl Armas {
                     if alvo == id {
                         continue;
                     }
+                    // Distância primeiro (barata); só os que passam leem JSON de componente.
+                    let Some(t) = pos(cena, alvo) else { continue };
+                    let d = (t.0 - de.0).hypot(t.1 - de.1);
+                    if d > *alcance || melhor.is_some_and(|(m, _)| m <= d) {
+                        continue;
+                    }
                     let vivo = cena
                         .get(alvo)
                         .and_then(|e| e.componente("vida"))
                         .and_then(|v| v.get("atual").and_then(Value::as_f64))
                         .is_none_or(|a| a > 0.0);
                     if !vivo {
-                        continue;
-                    }
-                    let Some(t) = pos(cena, alvo) else { continue };
-                    let d = (t.0 - de.0).hypot(t.1 - de.1);
-                    if d > *alcance || melhor.is_some_and(|(m, _)| m <= d) {
                         continue;
                     }
                     if !minha.is_empty() && minha == equipe_de(cena, alvo) {
@@ -1181,7 +1200,7 @@ impl Armas {
             return;
         };
         if pede_recarga && !parado {
-            self.iniciar_recarga(p, &arma);
+            self.iniciar_recarga(p, &id_atual, &arma);
         }
         if atacar && p.cooldown <= 0.0 && p.recarga <= 0.0 {
             self.atacar(cena, dono, p, &id_atual, &arma, s);
@@ -1245,7 +1264,7 @@ impl Armas {
                     if let Some(n) = &arma.som_vazio {
                         s.emitidos.push(n.clone());
                     }
-                    self.iniciar_recarga(p, arma);
+                    self.iniciar_recarga(p, id, arma);
                     return;
                 }
                 if self.balas.len() + projetil.quantidade as usize > MAX_PROJETEIS {
@@ -1294,15 +1313,21 @@ impl Armas {
                     s.emitidos.push(n.clone());
                 }
                 if municao.is_some() && p.municao.get(id).copied().unwrap_or(0) == 0 {
-                    self.iniciar_recarga(p, arma);
+                    self.iniciar_recarga(p, id, arma);
                 }
             }
         }
     }
 
-    fn iniciar_recarga(&self, p: &mut Portador, arma: &Arma) {
-        if let Tipo::Distancia { recarga, .. } = &arma.tipo {
-            if p.recarga <= 0.0 {
+    /// Só recarrega arma com munição limitada e pente que não está cheio.
+    fn iniciar_recarga(&self, p: &mut Portador, id: &str, arma: &Arma) {
+        if let Tipo::Distancia {
+            recarga,
+            municao: Some(max),
+            ..
+        } = &arma.tipo
+        {
+            if p.recarga <= 0.0 && p.municao.get(id).copied().unwrap_or(0) < *max {
                 p.recarga = recarga.max(0.01);
             }
         }
@@ -2065,5 +2090,57 @@ mod testes {
         .contains("uma fonte só"));
         assert!(ruim(json!({"botoes": {"atacar": "meu_btn"}}), json!({})).contains("meu_btn"));
         assert!(ruim(json!({"tem": ["pistola", "laser"]}), json!({})).contains("laser"));
+    }
+
+    #[test]
+    fn recarregar_so_vale_com_municao_limitada_e_pente_nao_cheio() {
+        let (mut c, cat, ids) = cena_livre(
+            json!({}),
+            vec![heroi(
+                json!({"tem": ["espingarda", "pistola"], "atual": "espingarda"}),
+            )],
+        );
+        let mut a = Armas::novo();
+        let ch = |comando: &str, args: Value| Chamada {
+            alvo: ids[0],
+            origem: 0,
+            comando: comando.into(),
+            args: args.as_object().unwrap().clone(),
+        };
+        // espingarda do teste tem munição infinita: recarregar não trava nada
+        a.pedir(&c, &cat, &ch("armas.recarregar", json!({})));
+        passos(&mut a, &mut c, &cat, 2);
+        assert_eq!(c.var_ler("arma_recarregando").unwrap(), json!(false));
+        // pistola de pente cheio também não
+        a.pedir(&c, &cat, &ch("armas.equipar", json!({"arma": "pistola"})));
+        a.pedir(&c, &cat, &ch("armas.recarregar", json!({})));
+        passos(&mut a, &mut c, &cat, 2);
+        assert_eq!(c.var_ler("arma_recarregando").unwrap(), json!(false));
+        // tirar/equipar arma que não tem vira erro
+        a.pedir(&c, &cat, &ch("armas.tirar", json!({"arma": "espada"})));
+        let s = passos(&mut a, &mut c, &cat, 1).remove(0);
+        assert!(
+            s.erros.iter().any(|e| e.contains("não tem a arma")),
+            "{:?}",
+            s.erros
+        );
+    }
+
+    #[test]
+    fn avisa_quando_ha_varios_portadores_e_nenhum_jogador() {
+        let sem_tag = |nome: &str| {
+            json!({"nome": nome, "Transform": {"x": 10, "y": 10}, "Velocity": {"vx": 0, "vy": 0},
+            "Body": {"w": 14, "h": 10, "massa": 1}, "Armas": {"tem": ["pistola"]}})
+        };
+        let (mut c, cat, _) = cena_livre(json!({}), vec![sem_tag("a"), sem_tag("b")]);
+        let mut a = Armas::novo();
+        let s = passos(&mut a, &mut c, &cat, 1).remove(0);
+        assert!(
+            s.erros.iter().any(|e| e.contains("nenhum é o jogador")),
+            "{:?}",
+            s.erros
+        );
+        let s = passos(&mut a, &mut c, &cat, 25);
+        assert!(s.iter().all(|s| s.erros.is_empty()), "avisa uma vez só");
     }
 }

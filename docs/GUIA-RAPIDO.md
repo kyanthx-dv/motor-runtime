@@ -672,7 +672,7 @@ Nada aqui é obrigatório; sem estes campos tudo funciona como acima.
 - **Qualquer objeto porta armas** (jogador, inimigo, NPC, torre): basta o componente `Armas` (`"tem": []` começa sem arma). Quem lê o botão de atacar é só o portador com `"controle": "jogador"` (padrão: quem tem a etiqueta `jogador`, ou o único portador da cena). Os outros usam `"controle": "nenhum"` e atacam por `disparo` ou por comando. `botoes: {"atacar": "meu_botao", "trocar": "outro"}` troca os nomes das variáveis de botão (declare-as em `estado.vars`).
 - **`mira`** (de onde vem a direção; se a fonte estiver inativa vale o movimento):
   - `{"variaveis": {"x": "mira_x", "y": "mira_y", "ativo": "mirando"}}`: um joystick com `vars` (ou um script) escreve a direção.
-  - `{"ponto": {"x": "mouse_x", "y": "mouse_y", "ativo": "mouse_apertado"}}`: mira do portador até um ponto do mundo (mouse, toque, ou qualquer posição que seu script guarde).
+  - `{"ponto": {"x": "mouse_x", "y": "mouse_y", "ativo": "mouse_apertado"}}`: mira do portador até um ponto do mundo (mouse, toque, ou qualquer posição que seu script guarde). Com `"disparo": "mira"` ou `"automatico"`, use `ativo` (ex. `mouse_apertado`), senão a mira fica sempre ativa e atira sem parar.
   - `{"angulo": {"variavel": "ang", "ativo": "mirando"}}`: ângulo em graus (0 = direita, 90 = baixo).
   - `{"mais_proximo": {"etiqueta": "inimigo", "alcance": 240}}`: o objeto com `vida` mais próximo (de outra equipe; a `etiqueta` é opcional).
 - **`disparo`**: `"botao"` (padrão), `"mira"` (atira enquanto a fonte de mira está ativa: joystick de mira estilo Free Fire), `"soltar"` (atira ao soltar a mira) ou `"automatico"` (atira sempre que houver alvo/mira ativa: torres e inimigos). O botão de atacar continua valendo junto.

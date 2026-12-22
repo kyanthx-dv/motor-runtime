@@ -919,6 +919,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Mouse/dedo para as variáveis `mouse_*` (só as que o jogo declara em `estado.vars`).
     let mut ponteiro_tela: (f32, f32) = (0.0, 0.0);
     let mut ponteiro_apertado = false;
+    // Qual dedo comanda o ponteiro (os outros dedos, em joysticks por exemplo, não mexem nele).
+    let mut ponteiro_dedo: Option<i64> = None;
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
     // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
@@ -1233,14 +1235,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     which,
                     ..
                 } if *which != MOUSE_DO_TOQUE => ponteiro_apertado = false,
-                Event::FingerDown { x, y, .. } => {
+                Event::FingerDown {
+                    finger_id, x, y, ..
+                } if ponteiro_dedo.is_none() => {
+                    ponteiro_dedo = Some(*finger_id);
                     ponteiro_tela = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                     ponteiro_apertado = true;
                 }
-                Event::FingerMotion { x, y, .. } => {
+                Event::FingerMotion {
+                    finger_id, x, y, ..
+                } if ponteiro_dedo == Some(*finger_id) => {
                     ponteiro_tela = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                 }
-                Event::FingerUp { .. } => ponteiro_apertado = false,
+                Event::FingerUp { finger_id, .. } if ponteiro_dedo == Some(*finger_id) => {
+                    ponteiro_dedo = None;
+                    ponteiro_apertado = false;
+                }
                 _ => {}
             }
             // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
@@ -1291,7 +1301,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         if controles_ui.baixo(*finger_id, p) {
-                            ponteiro_apertado = false;
+                            if ponteiro_dedo == Some(*finger_id) {
+                                ponteiro_dedo = None;
+                                ponteiro_apertado = false;
+                            }
                             continue;
                         }
                         falar_toque = Some(p);
@@ -2041,7 +2054,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 fila_comp.extend(a.chamadas.iter().cloned());
                 evs.extend(a.eventos);
                 rot_extra.extend(a.rotacoes.iter().copied());
-                if a.destruiu {
+                if a.destruiu || rot_extra.len() > 256 {
                     rot_extra.retain(|id, _| cena.get(*id).is_some());
                 }
                 if let Some(d) = &mut audio {
