@@ -1765,12 +1765,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         particulas.avancar(f64::from(passos) * DT_FIXO);
         for _ in 0..passos {
             let (dirs, acao, eixo, apertados) = controles_ui.estado();
+            controles_ui.passo_lido();
             for nome in controles_ui.nomes_livres() {
                 let _ = cena.var_definir(
                     &format!("botao_{nome}"),
                     &serde_json::json!(apertados.contains(&nome)),
                 );
             }
+            let apertados_ui = apertados.clone();
             entrada.definir_ui(dirs, acao, eixo, apertados);
             // `estado.acoes`: teclas e botões de controle das ações embutidas e das suas (menu aberto: nada vale).
             let livre = !menu_aberto(&menu) && !dialogo.as_ref().is_some_and(|d| d.aberto());
@@ -1793,6 +1795,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let on = livre && a.ativa(&teclas_ap, &pad_ap);
                 *botoes_vars.entry(nome.clone()).or_insert(false) |= on;
             }
+            juntar_toques_ui(&mut botoes_vars, apertados_ui, livre);
             for (nome, apertado) in botoes_vars {
                 if nome != "acao" {
                     let _ =
@@ -2477,6 +2480,14 @@ fn recente(ultima: Option<Instant>, agora: Instant) -> bool {
     ultima.is_some_and(|t| agora.duration_since(t).as_secs_f64() < 2.0)
 }
 
+/// Botão de toque da interface (`entrada`) com o mesmo nome de uma ação de `estado.acoes` (ex.: ATACAR e a tecla J):
+/// vale qualquer um dos dois. Sem isto a ação (solta) apagava o toque logo depois de ele valer.
+fn juntar_toques_ui(vars: &mut HashMap<String, bool>, apertados: Vec<String>, livre: bool) {
+    for nome in apertados {
+        *vars.entry(nome).or_insert(false) |= livre;
+    }
+}
+
 #[cfg(test)]
 mod testes_controle {
     use super::*;
@@ -2564,5 +2575,26 @@ mod testes_controle {
         assert!(!entrada.acao());
         assert!(pad.contains(&Botao::Dir) && pad.contains(&Botao::A));
         let _ = Direcao::Cima;
+    }
+
+    #[test]
+    fn toque_de_botao_nao_e_apagado_por_acao_de_mesmo_nome() {
+        // `estado.acoes` "atacar" (tecla J solta) e botão de toque "atacar" apertado: vale o toque.
+        let mut v: HashMap<String, bool> = HashMap::from([("atacar".to_string(), false)]);
+        juntar_toques_ui(
+            &mut v,
+            vec!["atacar".to_string(), "livre".to_string()],
+            true,
+        );
+        assert!(v["atacar"]);
+        assert!(v["livre"]);
+        // Tecla apertada e toque solto: continua valendo a tecla.
+        let mut v: HashMap<String, bool> = HashMap::from([("atacar".to_string(), true)]);
+        juntar_toques_ui(&mut v, vec![], true);
+        assert!(v["atacar"]);
+        // Menu aberto (não livre): o toque não vale.
+        let mut v: HashMap<String, bool> = HashMap::new();
+        juntar_toques_ui(&mut v, vec!["atacar".to_string()], false);
+        assert!(!v["atacar"]);
     }
 }

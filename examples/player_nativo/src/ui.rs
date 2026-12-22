@@ -2038,9 +2038,14 @@ impl Ponteiro {
 pub struct EntradasUi {
     alvos: Vec<Alvo>,
     dedos: Vec<(i64, usize)>,
+    /// Botões livres tocados e já soltos antes de um passo do jogo ler o estado (toque rápido): valem por um passo.
+    tocados: Vec<String>,
     /// Posição do botão de cada joystick, de -1 a 1 (para desenhar e para virar o eixo).
     pub knobs: HashMap<usize, (f32, f32)>,
 }
+
+/// Nomes de `entrada` que o motor trata sozinho (não viram `botao_<nome>`).
+const NOMES_PROPRIOS: [&str; 6] = ["esquerda", "direita", "cima", "baixo", "acao", "@joystick"];
 
 /// Abaixo disto (fração do raio) o joystick não move o personagem.
 const ZONA_MORTA_UI: f32 = 0.2;
@@ -2100,6 +2105,17 @@ impl EntradasUi {
         self.dedos.push((id, indice));
         if joy {
             self.mexer_joystick(indice, p);
+        } else if let Some(n) = self
+            .alvos
+            .iter()
+            .find(|a| a.indice == indice)
+            .and_then(|a| a.entrada.as_deref())
+            .filter(|n| !NOMES_PROPRIOS.contains(n))
+        {
+            // O dedo pode subir antes do próximo passo (aparelho lento): o toque não pode se perder.
+            if !self.tocados.iter().any(|x| x == n) {
+                self.tocados.push(n.to_string());
+            }
         }
         true
     }
@@ -2130,7 +2146,13 @@ impl EntradasUi {
         true
     }
 
+    /// Chamado depois de cada passo do jogo ler `estado()`: o toque rápido já valeu um passo.
+    pub fn passo_lido(&mut self) {
+        self.tocados.clear();
+    }
+
     pub fn solta_tudo(&mut self) {
+        self.tocados.clear();
         self.dedos.clear();
         self.knobs.clear();
     }
@@ -2162,6 +2184,11 @@ impl EntradasUi {
                 None => {}
             }
         }
+        for n in &self.tocados {
+            if !botoes.iter().any(|b| b == n) {
+                botoes.push(n.clone());
+            }
+        }
         let m = ex.hypot(ey);
         if m > 1.0 {
             ex /= m;
@@ -2175,8 +2202,7 @@ impl EntradasUi {
         let mut v: Vec<String> = Vec::new();
         for a in &self.alvos {
             if let Some(n) = a.entrada.as_deref() {
-                let proprio = ["esquerda", "direita", "cima", "baixo", "acao", "@joystick"];
-                if !proprio.contains(&n) && !v.iter().any(|x| x == n) {
+                if !NOMES_PROPRIOS.contains(&n) && !v.iter().any(|x| x == n) {
                     v.push(n.to_string());
                 }
             }
@@ -3118,6 +3144,29 @@ mod testes {
         assert_eq!(c.nomes_livres(), vec!["tiro".to_string()]);
         c.solta_tudo();
         assert_eq!(c.estado().0, [false; 4]);
+    }
+
+    #[test]
+    fn toque_rapido_vale_por_um_passo_mesmo_se_o_dedo_subir_antes() {
+        let m = montar_ctl(json!([
+            {"id":"t","tipo":"botao","x":600,"y":100,"w":100,"h":100,"entrada":"atacar"},
+            {"id":"p","tipo":"botao","x":600,"y":300,"w":100,"h":100,"entrada":"acao"}]));
+        let mut c = EntradasUi::default();
+        c.definir_alvos(&m.alvos);
+        // Desce e sobe entre dois passos (aparelho lento): o passo seguinte ainda enxerga o toque, uma vez só.
+        assert!(c.baixo(1, (650.0, 150.0)));
+        assert!(c.cima(1));
+        assert_eq!(c.estado().3, vec!["atacar".to_string()]);
+        c.passo_lido();
+        assert!(c.estado().3.is_empty(), "só vale um passo");
+        // Nomes próprios do motor não entram na lista de livres.
+        assert!(c.baixo(2, (650.0, 350.0)));
+        assert!(c.cima(2));
+        assert!(c.estado().3.is_empty());
+        // Segurar continua valendo depois do primeiro passo.
+        assert!(c.baixo(3, (650.0, 150.0)));
+        c.passo_lido();
+        assert_eq!(c.estado().3, vec!["atacar".to_string()]);
     }
 
     #[test]
