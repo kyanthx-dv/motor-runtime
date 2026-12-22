@@ -49,8 +49,12 @@ fn a_cada_passo(e, dt) {
     if fim == 1.0 && e.get("registrado").to_float() == 0.0 {
         let bonus = 300.0 - e.get("tempo").to_float();
         if bonus < 0.0 { bonus = 0.0; }
+        let extras = 0.0;  // 150 pontos por missão extra concluída
+        if e.get("quest_coelhos").to_float() == 2.0 { extras += 150.0; }
+        if e.get("quest_cogumelos").to_float() == 2.0 { extras += 150.0; }
+        if e.get("quest_tesouro").to_float() == 2.0 { extras += 150.0; }
         let pontos = (e.get("item_cristal").to_float() * 100.0 + e.get("item_moeda").to_float() * 10.0
-                      + e.get("vida").to_float() * 50.0 + bonus * 2.0).to_int();
+                      + e.get("vida").to_float() * 50.0 + bonus * 2.0 + extras).to_int();
         e.set("pontuacao", pontos);
         e.set("registrado", 1);
         e.dados_empurrar("placar", pontos);

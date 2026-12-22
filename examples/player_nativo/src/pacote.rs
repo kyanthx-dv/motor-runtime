@@ -7,7 +7,7 @@
 //! JSON é a ordem de desenho (a primeira fica atrás).
 
 use crate::render::Cor;
-use runtime_core::{serializador, Cena};
+use runtime_core::{serializador, Cena, ModoGrade};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -52,6 +52,8 @@ pub struct SpriteVisual {
     pub rotacao: f64,
     /// Tamanho de um quadro (folha de sprites animada); `None` = a imagem inteira.
     pub quadro: Option<(u32, u32)>,
+    /// `esmaecer`: opacidade mínima (0 a 1) quando o jogador passa por trás do objeto (copa de árvore, telhado).
+    pub esmaecer: Option<f32>,
 }
 
 /// Retângulo de desenho `(x, y, w, h)` de uma entidade, em pixels lógicos: a posição do runtime é o CENTRO do
@@ -119,6 +121,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     })?;
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    crate::props::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::falar::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::inventario::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::quests::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
@@ -127,6 +130,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
+    aplicar_fisica_grade(&mut cena)?;
     crate::ia::validar(&cena).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     if crate::falar::Falar::existe(&cena) {
         let nomes = crate::dialogo::nomes(&cena.estado);
@@ -222,6 +226,22 @@ fn aplicar_tipo(cena: &mut Cena) -> Result<(), String> {
     Ok(())
 }
 
+/// `estado.fisica_grade`: `"auto"` (padrão), `\"sempre\"` ou `\"nunca\"`. Só muda a velocidade (a grade espacial poda pares
+/// de colisão e dá o mesmo resultado da varredura completa). Mapas cheios de props (floresta com centenas de troncos)
+/// pedem `\"sempre\"`: o modo automático desiste da grade quando a cena é densa.
+fn aplicar_fisica_grade(cena: &mut Cena) -> Result<(), String> {
+    cena.fisica_grade = match cena.estado.get("fisica_grade") {
+        None => return Ok(()),
+        Some(Value::String(s)) if s == "auto" => ModoGrade::Auto,
+        Some(Value::String(s)) if s == "sempre" => ModoGrade::Sempre,
+        Some(Value::String(s)) if s == "nunca" => ModoGrade::Nunca,
+        Some(_) => {
+            return Err("estado.fisica_grade deve ser \"auto\", \"sempre\" ou \"nunca\"".into())
+        }
+    };
+    Ok(())
+}
+
 fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<SpriteVisual>, String> {
     let Some(comp) = ent.componente("Sprite") else {
         return Ok(None);
@@ -268,6 +288,20 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
             Some((lado("w")?, lado("h")?))
         }
     };
+    let esmaecer = match m.get("esmaecer") {
+        None | Some(Value::Bool(false)) => Ok(None),
+        Some(Value::Bool(true)) => Ok(Some(crate::props::ALFA_PADRAO)),
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .filter(|a| (0.0..=1.0).contains(a))
+            .map(|a| Some(a as f32))
+            .ok_or_else(|| {
+                format!("{ARQUIVO_CENA}: entidade {id}: Sprite.esmaecer vai de 0 a 1 (opacidade quando o jogador está atrás)")
+            }),
+        Some(_) => Err(format!(
+            "{ARQUIVO_CENA}: entidade {id}: Sprite.esmaecer é true, false ou a opacidade (0 a 1)"
+        )),
+    };
     let espelhar_auto = match m.get("espelhar") {
         None => Ok(false),
         Some(Value::String(s)) if s == "auto" => Ok(true),
@@ -304,6 +338,7 @@ fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<Spri
         escala: escala as f32,
         rotacao,
         quadro,
+        esmaecer: esmaecer?,
     }))
 }
 
@@ -794,6 +829,7 @@ mod testes {
                 escala: 2.0,
                 rotacao: 0.25,
                 quadro: None,
+                esmaecer: None,
             })
         );
     }
@@ -823,6 +859,56 @@ mod testes {
             };
             assert!(e.contains("Sprite.quadro"), "{ruim}: {e}");
         }
+    }
+
+    #[test]
+    fn prop_vira_sprite_com_esmaecer_e_corpo_no_tronco() {
+        let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&4u32.to_be_bytes());
+        png.extend_from_slice(&6u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]);
+        png.extend_from_slice(&[0; 4]);
+        let texto = r#"{"formato":1,"estado":{"fisica_grade":"sempre"},"entidades":[
+            {"id":1,"nome":"arvore","Transform":{"x":50,"y":80},
+             "Prop":{"arquivo":"arvore.png","escala":2,"tronco":{"w":10,"h":8},"esmaecer":0.3}},
+            {"id":2,"nome":"flor","Transform":{"x":9,"y":9},"Prop":{"arquivo":"arvore.png"}}]}"#;
+        let p = carregar_texto_com_assets(texto, |_| Ok(png.clone())).unwrap();
+        let a = p.sprites[0].as_ref().unwrap();
+        assert_eq!(a.esmaecer, Some(0.3));
+        assert_eq!((a.origem_x, a.origem_y), (0.5, 0.92));
+        assert_eq!(a.escala, 2.0);
+        assert_eq!(p.sprites[1].as_ref().unwrap().esmaecer, None);
+        let corpo = |nome: &str| p.cena.find(nome).unwrap().componente("Body");
+        assert!(corpo("arvore").is_some(), "o tronco vira Body");
+        assert!(corpo("flor").is_none(), "sem tronco é só decoração");
+        assert_eq!(p.cena.fisica_grade, ModoGrade::Sempre);
+    }
+
+    #[test]
+    fn esmaecer_e_fisica_grade_invalidos_sao_recusados() {
+        let cena = |sprite: &str, estado: &str| {
+            format!(
+                r#"{{"formato":1,"estado":{estado},"entidades":[{{"id":1,"nome":"a","Transform":{{"x":0,"y":0}},"Retangulo":{{"w":4,"h":4,"cor":[1,2,3]}}{sprite}}}]}}"#
+            )
+        };
+        for ruim in ["2", "\"sim\"", "[1]"] {
+            let s = format!(r#","Sprite":{{"arquivo":"a.png","esmaecer":{ruim}}}"#);
+            let Err(e) = carregar_texto_com_assets(&cena(&s, "{}"), |_| Ok(Vec::new())) else {
+                panic!("devia recusar esmaecer {ruim}")
+            };
+            assert!(e.contains("esmaecer"), "{ruim}: {e}");
+        }
+        let Err(e) =
+            carregar_texto_com_assets(
+                &cena("", r#"{"fisica_grade":"talvez"}"#),
+                |_| Ok(Vec::new()),
+            )
+        else {
+            panic!("devia recusar")
+        };
+        assert!(e.contains("fisica_grade"), "{e}");
     }
 
     #[test]
