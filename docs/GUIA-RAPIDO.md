@@ -458,6 +458,22 @@ Nada aqui é obrigatório: o criador pode fazer a pausa e a saída dele.
 - `estado.esc`: `"sair"` (padrão) ou `"nada"`. É o que o Esc faz quando **não há menu**; com menu, o Esc segue o menu.
 - `Sprite.espelhar: "auto"` faz o sprite virar para o lado em que anda (vale só para quem pedir; o padrão é `"nao"`). A arte deve olhar para a direita; se olhar para a esquerda, acrescente `"olha": "esquerda"`. `flip_x` continua valendo e se combina com o automático.
 
+## Velocidade do jogo (câmera lenta, hit-stop)
+
+Ações de regra (`fazer`):
+
+```json
+{"velocidade": {"valor": 0.3, "duracao": 2}}   // 30% da velocidade por 2 s (tempo real); depois volta a 1
+{"velocidade": {"valor": 0.5}}                 // fica em 50% até outra regra mudar (1 = normal)
+{"hit_stop": {"duracao": 0.08}}                // congela o jogo por um instante (impacto de golpe)
+```
+
+- `valor` de 0 a 4. `valor: 0` exige `duracao` (parado para sempre travaria o jogo: nenhuma regra rodaria para desfazer).
+- A física segue em passos fixos; só chegam menos (ou mais) passos por segundo e o desenho interpola, então a câmera lenta fica suave. Partículas seguem a velocidade do jogo; efeitos de tela, menus, transições e áudio seguem em tempo real.
+- `hit_stop` (até 2 s) vale por cima de `velocidade`. Um novo `hit_stop` durante outro, ou até 0,3 s depois, é ignorado (regra de sensor que repete a cada passo não trava o jogo).
+- Reiniciar a partida volta a velocidade para 1.
+- `estado.pausa_congela: false`: o menu de **pausa** não congela o jogo (ele segue rodando por trás, ex.: inventário em tempo real). O menu inicial sempre congela. O padrão é `true`.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.

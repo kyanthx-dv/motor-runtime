@@ -27,6 +27,7 @@ pub mod relogio;
 pub mod render;
 pub mod scripts;
 pub mod tela;
+pub mod tempo;
 pub mod texto_ttf;
 pub mod ui;
 

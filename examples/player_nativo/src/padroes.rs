@@ -9,6 +9,8 @@ use serde_json::Value;
 pub struct Padroes {
     pub pausa_simples: bool,
     pub esc_sai: bool,
+    /// `estado.pausa_congela: false`: o jogo segue rodando por trás do menu de pausa.
+    pub pausa_congela: bool,
 }
 
 impl Default for Padroes {
@@ -16,6 +18,7 @@ impl Default for Padroes {
         Self {
             pausa_simples: true,
             esc_sai: true,
+            pausa_congela: true,
         }
     }
 }
@@ -32,6 +35,11 @@ pub fn ler(estado: &Value) -> Result<Padroes, String> {
         Some(Value::String(s)) if s == "sair" => p.esc_sai = true,
         Some(Value::String(s)) if s == "nada" => p.esc_sai = false,
         Some(_) => return Err("cena.json: estado.esc deve ser \"sair\" ou \"nada\"".into()),
+    }
+    match estado.get("pausa_congela") {
+        None => {}
+        Some(Value::Bool(b)) => p.pausa_congela = *b,
+        Some(_) => return Err("cena.json: estado.pausa_congela deve ser true ou false".into()),
     }
     Ok(p)
 }
@@ -56,5 +64,7 @@ mod testes {
     fn valores_invalidos_dao_erro() {
         assert!(ler(&json!({"pausa_padrao": "nao"})).is_err());
         assert!(ler(&json!({"esc": "fechar"})).is_err());
+        assert!(ler(&json!({"pausa_congela": 1})).is_err());
+        assert!(!ler(&json!({"pausa_congela": false})).unwrap().pausa_congela);
     }
 }
