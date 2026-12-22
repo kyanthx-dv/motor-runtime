@@ -253,9 +253,9 @@
       "w": 420,
       "h": 220,
       "item_w": 396,
-      "item_h": 44,
-      "espaco": 8,
-      "margem": 8,
+      "item_h": 36,
+      "espaco": 6,
+      "margem": 6,
       "estilo": {
        "cor": [
         14,
