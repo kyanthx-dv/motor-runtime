@@ -657,6 +657,7 @@ impl Scripts {
                     for alvo in ids {
                         saida.chamadas.push(crate::componentes::Chamada {
                             alvo,
+                            origem: id,
                             comando: comando.clone(),
                             args: args.clone(),
                         });

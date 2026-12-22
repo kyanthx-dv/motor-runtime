@@ -510,3 +510,9 @@ Um componente é um pacote que você define uma vez em `estado.componentes` e us
 - Erros (comando que não existe, parâmetro faltando, tipo errado) nunca derrubam o jogo: a chamada é ignorada e o erro aparece uma vez no console. Erros de definição aparecem na carga, com o caminho exato.
 - Limites: 32 componentes, 16 atributos e 16 comandos cada, 256 chamadas por passo.
 - Cada arquivo de cena (`cena.json`, `cenas/*.json`) declara os componentes que usa.
+
+### Componente `basico` e equipes
+
+Todo objeto tem o componente embutido `basico` (não precisa ser definido, e não pode ser redefinido): atributo `equipe` (texto, vazio = sem equipe) e o comando `basico.mudar_equipe` (parâmetro `nome`). Escreva `"basico": {"equipe": "monstros"}` no objeto.
+
+Um comando com `"entre_equipes": true` é ignorado quando quem chamou e o alvo têm a **mesma equipe** (não vazia): sem dano entre aliados. Quem chamou é o objeto do script, ou o outro objeto da colisão numa regra. Ler no script: `e.atributo("basico", "equipe")`. A hitbox continua sendo o `Body` do objeto.

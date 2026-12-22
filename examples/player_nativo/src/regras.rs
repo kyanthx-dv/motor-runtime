@@ -648,14 +648,15 @@ fn executar(
                 comando,
                 args,
             } => {
-                let ids = match alvo {
-                    AlvoChamada::A => vec![par.0],
-                    AlvoChamada::B => vec![par.1],
-                    AlvoChamada::Nome(n) => cena.find_all(n),
+                let (ids, origem) = match alvo {
+                    AlvoChamada::A => (vec![par.0], par.1),
+                    AlvoChamada::B => (vec![par.1], par.0),
+                    AlvoChamada::Nome(n) => (cena.find_all(n), par.0),
                 };
                 for id in ids {
                     saida.chamadas.push(crate::componentes::Chamada {
                         alvo: id,
+                        origem,
                         comando: comando.clone(),
                         args: args.clone(),
                     });
