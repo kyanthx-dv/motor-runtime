@@ -246,3 +246,97 @@ fn o_jogo_vitrine_declara_filtros_que_acompanham_as_variaveis() {
     let itens = f.desenhar(&j.cena.estado, (800.0, 450.0));
     assert!(!itens.is_empty(), "a vinheta sempre aparece");
 }
+
+fn tocar_todos(j: &mut Jogo, base: &str, n: usize) {
+    for i in 1..=n {
+        j.ir_ate(&format!("{base}{i}"));
+    }
+}
+
+#[test]
+fn missao_dos_coelhos_paga_oito_moedas() {
+    let mut j = Jogo::novo();
+    assert_eq!(j.var("quest_coelhos"), 0.0);
+    j.dialogo("dialogo.aceitou_coelhos");
+    assert_eq!(j.var("quest_coelhos"), 1.0);
+    tocar_todos(&mut j, "coelho", 3);
+    for _ in 0..3 {
+        j.passo();
+    }
+    assert_eq!(j.var("item_coelho"), 3.0);
+    assert_eq!(j.var("quest_coelhos"), 2.0);
+    assert_eq!(
+        j.var("item_moeda"),
+        3.0 + 8.0,
+        "3 das capturas + 8 da recompensa"
+    );
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn missao_dos_cogumelos_da_uma_pocao() {
+    let mut j = Jogo::novo();
+    j.dialogo("dialogo.aceitou_cogumelos");
+    assert_eq!(j.var("quest_cogumelos"), 1.0);
+    tocar_todos(&mut j, "cogumelo_item", 4);
+    for _ in 0..3 {
+        j.passo();
+    }
+    assert_eq!(j.var("item_cogumelo"), 4.0);
+    assert_eq!(j.var("quest_cogumelos"), 2.0);
+    assert_eq!(j.var("item_pocao"), 1.0);
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn bau_so_abre_depois_de_o_mercador_contar_do_tesouro() {
+    use player_nativo::falar::{Entrada, Falar};
+    let mut j = Jogo::novo();
+    let mut f = Falar::novo();
+    let tecla = Entrada {
+        tecla: true,
+        ..Entrada::default()
+    };
+    j.ir_ate("bau");
+    assert_eq!(f.passo(&mut j.cena, tecla).as_deref(), Some("bau_trancado"));
+    j.dialogo("dialogo.aceitou_tesouro");
+    assert_eq!(j.var("quest_tesouro"), 1.0);
+    j.ir_ate("bau");
+    assert_eq!(f.passo(&mut j.cena, tecla).as_deref(), Some("bau_abrir"));
+    j.dialogo("dialogo.bau");
+    for _ in 0..3 {
+        j.passo();
+    }
+    assert_eq!(j.var("bau_aberto"), 1.0);
+    assert_eq!(j.var("quest_tesouro"), 2.0);
+    assert_eq!(j.var("item_moeda"), 15.0);
+    j.ir_ate("bau");
+    assert_eq!(f.passo(&mut j.cena, tecla).as_deref(), Some("bau_vazio"));
+    assert!(j.erros.is_empty(), "{:?}", j.erros);
+}
+
+#[test]
+fn arvores_sao_props_que_esmaecem_e_as_soltas_tem_hitbox_no_tronco() {
+    let pk = pacote::carregar_pasta(Path::new(PASTA)).expect("pacote");
+    let esmaece = pk
+        .sprites
+        .iter()
+        .flatten()
+        .filter(|s| s.esmaecer.is_some())
+        .count();
+    assert!(
+        esmaece > 150,
+        "copas, pilares e estátuas esmaecem: {esmaece}"
+    );
+    let arvores_com_corpo = (1..400)
+        .filter_map(|i| pk.cena.find(&format!("arvore{i}")))
+        .filter(|e| e.componente("Body").is_some())
+        .count();
+    assert!(
+        arvores_com_corpo >= 30,
+        "árvores soltas bloqueiam só no tronco: {arvores_com_corpo}"
+    );
+    let jogador = pk.cena.find("jogador").unwrap();
+    let corpo = jogador.componente("Body").unwrap();
+    assert_eq!(corpo["h"], 10, "o corpo do jogador fica só nos pés");
+}

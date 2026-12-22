@@ -70,6 +70,8 @@ struct SpritePronto {
     flip_y: bool,
     espelhar_auto: bool,
     olha_esquerda: bool,
+    /// `Sprite.esmaecer`: opacidade mínima quando o jogador está atrás.
+    esmaecer: Option<f32>,
     /// Folha de sprites animada: `largura`/`altura` valem para UM quadro.
     folha: Option<Folha>,
 }
@@ -492,6 +494,7 @@ fn preparar_sprites(
                 flip_y: s.flip_y,
                 espelhar_auto: s.espelhar_auto,
                 olha_esquerda: s.olha_esquerda,
+                esmaecer: s.esmaecer,
             }))
         })
         .collect()
@@ -806,6 +809,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         .map(|(n, a)| resolver_acao(n, a).map(|r| (n.clone(), r)))
         .collect::<Result<_, _>>()?;
     let mut viradas = crate::espelho::Viradas::default();
+    let mut esmaecedor = crate::props::Esmaecer::default();
     let mut tempo = crate::tempo::Tempo::default();
     let persistir = progresso::ler_persistir(&cena.estado)?;
     let id_jogo = progresso::ler_id(&cena.estado)?;
@@ -1569,6 +1573,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     iniciar_musica(&mut g.0, &cena.estado, &sons);
                 }
                 relogio = Relogio::novo(DT_FIXO, MAX_PASSOS, MAX_REAL);
+                esmaecedor.limpar();
                 tempo.zerar();
                 (fim, pausado, desde_reinicio) = (false, false, 0.0);
             }
@@ -2047,6 +2052,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Some((id, viradas.atualizar(id, x, s.olha_esquerda)))
                 })
                 .collect();
+            // Quem esmaece (copa de árvore) precisa saber onde o jogador está: só vale com ordenação por Y, que é
+            // o que o faz passar por trás.
+            let pos_jogador = if ordenar_y
+                && sprites_prontos
+                    .iter()
+                    .flatten()
+                    .any(|s| s.esmaecer.is_some())
+            {
+                crate::props::posicao_do_jogador(&cena)
+            } else {
+                None
+            };
+            let dt_esmaecer = f64::from(passos) * DT_FIXO;
             let mut mundo: Vec<(f64, ItemDesenho)> = {
                 cena.posicoes()
                     .zip(visuais.iter())
@@ -2066,18 +2084,49 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     .map_or((0.0, 0.0), animacao_sprite::quadro_atual);
                                 f.recorte(coluna, linha)
                             });
-                            ItemDesenho::Sprite {
-                                handle: s.handle,
-                                recorte,
-                                destino: cam.retangulo(RetF {
-                                    x: x as f32 - s.origem_x * w,
-                                    y: y as f32 - s.origem_y * h,
-                                    w,
-                                    h,
-                                }),
-                                rotacao: s.rotacao,
-                                flip_x: s.flip_x ^ viradas_ids.get(&id).copied().unwrap_or(false),
-                                flip_y: s.flip_y,
+                            let destino = cam.retangulo(RetF {
+                                x: x as f32 - s.origem_x * w,
+                                y: y as f32 - s.origem_y * h,
+                                w,
+                                h,
+                            });
+                            let flip_x = s.flip_x ^ viradas_ids.get(&id).copied().unwrap_or(false);
+                            let opaco = match (s.esmaecer, pos_jogador) {
+                                (Some(minimo), Some(j)) => {
+                                    let ret = (
+                                        x - f64::from(s.origem_x * w),
+                                        y - f64::from(s.origem_y * h),
+                                        f64::from(w),
+                                        f64::from(h),
+                                    );
+                                    esmaecedor.passo(
+                                        id,
+                                        minimo,
+                                        crate::props::atras(ret, y, j),
+                                        dt_esmaecer,
+                                    )
+                                }
+                                _ => 1.0,
+                            };
+                            if opaco < 0.999 {
+                                ItemDesenho::SpriteAlfa {
+                                    alfa: (opaco * 255.0).round() as u8,
+                                    handle: s.handle,
+                                    recorte,
+                                    destino,
+                                    rotacao: s.rotacao,
+                                    flip_x,
+                                    flip_y: s.flip_y,
+                                }
+                            } else {
+                                ItemDesenho::Sprite {
+                                    handle: s.handle,
+                                    recorte,
+                                    destino,
+                                    rotacao: s.rotacao,
+                                    flip_x,
+                                    flip_y: s.flip_y,
+                                }
                             }
                         } else {
                             let (rx, ry, w, h) = pacote::retangulo(x, y, v);

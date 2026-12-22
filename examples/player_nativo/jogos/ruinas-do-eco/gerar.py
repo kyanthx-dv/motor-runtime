@@ -97,15 +97,20 @@ def folga(c, l):  # espaço para um corpo de 20 px: o tile e os 8 vizinhos livre
 
 
 # alcançáveis a partir do começo
-alcance = {(SC, SL)}
-fila = collections.deque([(SC, SL)])
-while fila:
-    c, l = fila.popleft()
-    for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        p = (c + a, l + b)
-        if p not in alcance and livre(*p):
-            alcance.add(p)
-            fila.append(p)
+def calcular_alcance():
+    alc = {(SC, SL)}
+    fila = collections.deque([(SC, SL)])
+    while fila:
+        c, l = fila.popleft()
+        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            p = (c + a, l + b)
+            if p not in alc and livre(*p):
+                alc.add(p)
+                fila.append(p)
+    return alc
+
+
+alcance = calcular_alcance()
 cands = sorted(p for p in alcance if folga(*p))
 rng.shuffle(cands)
 
@@ -118,6 +123,8 @@ def pega(minimo_do_comeco, longe_de=(), dist=0):
             continue  # nada dentro da ruína além do altar
         if any(math.hypot(c - a, l - b) < dist for a, b in longe_de):
             continue
+        if any(math.hypot(c - a, l - b) < 5 for a, b in RESERVA):
+            continue
         cands.pop(i)
         return c, l
     raise SystemExit("sem espaço no mapa; tente outra semente")
@@ -127,10 +134,49 @@ def px(c, l):
     return c * T + T // 2, l * T + T // 2
 
 
+ents, nid = [], [0]
+
+
+# clareiras dos NPCs novos e do baú: escolhidas ANTES de espalhar moedas e inimigos. O terreno em volta vira grama
+# (água, árvore e pedra somem), então sempre cabe um acampamento, e o centro já é alcançável a partir do começo.
+def escolhe_centro(minimo, longe_de, dist, vizinho_arvore=False):
+    for c, l in cands:
+        if math.hypot(c - SC, l - SL) < minimo or not (4 <= c < C - 4 and 3 <= l < L - 3):
+            continue
+        if RX0 - 5 <= c <= RX1 + 5 and RY0 - 5 <= l <= RY1 + 5:
+            continue
+        if any(math.hypot(c - a, l - b) < dist for a, b in longe_de):
+            continue
+        if vizinho_arvore and not any(mapa[l + b][c + a] == 6 for a in range(-5, 6) for b in range(-4, 5)
+                                      if 0 < l + b < L - 1 and 0 < c + a < C - 1):
+            continue
+        return c, l
+    raise SystemExit("sem espaço para uma clareira; tente outra semente")
+
+
+def carvar(c, l, rc=3, rl=2):
+    for a in range(-rc, rc + 1):
+        for b in range(-rl, rl + 1):
+            if 0 < c + a < C - 1 and 0 < l + b < L - 1 and mapa[l + b][c + a] in SOLIDOS:
+                mapa[l + b][c + a] = 2
+
+
+RESERVA = []
+for (mn, dist, arv, rc, rl) in ((16, 0, False, 3, 2), (18, 12, True, 3, 2), (22, 10, False, 2, 2)):
+    c0, l0 = escolhe_centro(mn, [(SC, SL)] + RESERVA, dist, arv)
+    carvar(c0, l0, rc + 1, rl + 1)
+    RESERVA.append((c0, l0))
+(fc, fl), (hc, hl), (bc, bl) = RESERVA
+alcance = calcular_alcance()
+cands = sorted(p for p in alcance if folga(*p) and p not in RESERVA)
+rng.shuffle(cands)
+
+
 # ---------- entidades ----------
 SPRITES = {"jogador": "jogador", "anciao": "anciao", "mercador": "mercador", "guarda": "guarda",
-           "lobo": "lobo", "coelho": "coelho", "cristal": "cristal", "moeda": "moeda", "altar": "altar"}
-ents, nid = [], [0]
+           "lobo": "lobo", "coelho": "coelho", "cristal": "cristal", "moeda": "moeda", "altar": "altar",
+           "fazendeira": "fazendeira", "herbalista": "herbalista"}
+PESSOAS = ("jogador", "guarda", "anciao", "mercador", "fazendeira", "herbalista")
 
 
 def nova(nome, c, l, cor, w, h, etiquetas, corpo=None, extra=None):
@@ -147,6 +193,8 @@ def nova(nome, c, l, cor, w, h, etiquetas, corpo=None, extra=None):
         e["Sprite"] = {"arquivo": f"sprites/{SPRITES[base]}.png"}
         if base in ("cristal", "moeda", "coelho"):
             e["Transform"]["escala"] = 1.5
+        if base in PESSOAS:
+            e["Sprite"]["origem"] = {"x": 0.5, "y": 0.86}  # a posição é o PÉ: hitbox embaixo e ordem por Y certa
         if base in ("jogador", "guarda", "coelho"):
             e["Sprite"]["espelhar"] = "auto"
         if base == "lobo":
@@ -160,6 +208,7 @@ paleta = [
     {"solido": True, "quadros": [[4, 0], [5, 0]], "fps": 2},
     {"solido": True, "quadro": [0, 1]}, {"solido": True, "quadro": [1, 1]},
     {"quadro": [6, 0]}, {"solido": True, "quadro": [7, 0]},
+    {"solido": True, "quadro": [0, 0]},  # 10: grama escura sólida (miolo de mata e pedras, com prop por cima)
 ]
 nova_t = {"id": 1, "nome": "chao", "Transform": {"x": 0, "y": 0},
           "Tiles": {"tamanho": T, "colunas": C, "linhas": L, "dados": [k for r in mapa for k in r], "tileset": {"arquivo": "sprites/tiles.png", "w": 16, "h": 16}, "paleta": paleta}}
@@ -167,7 +216,7 @@ ents.append(nova_t)
 nid[0] = 1
 
 jog = nova("jogador", SC, SL, [85, 221, 255], 20, 20, ["jogador"],
-           {"w": 20, "h": 20, "massa": 1}, {"Velocity": {"vx": 0, "vy": 0},
+           {"w": 14, "h": 10, "massa": 1}, {"Velocity": {"vx": 0, "vy": 0},
                                            "Script": {"arquivo": "scripts/jogador.rhai"}})
 anc_c, anc_l = SC + 3, SL - 2
 mer_c, mer_l = SC + 3, SL + 2
@@ -200,7 +249,7 @@ for i in range(8):
          {"Velocity": {"vx": 0, "vy": 0}, "IA": {"modo": "fugir", "velocidade": 55, "ver": 110}})
 for i in range(6):
     c, l = pega(16)
-    nova(f"lobo{i + 1}", c, l, [230, 70, 70], 20, 16, ["inimigo", "lobo"], {"w": 20, "h": 16, "massa": 1},
+    nova(f"lobo{i + 1}", c, l, [230, 70, 70], 20, 16, ["inimigo", "lobo"], {"w": 18, "h": 11, "massa": 1},
          {"Velocity": {"vx": 0, "vy": 0},
           "IA": {"modo": "perseguir", "velocidade": 78, "ver": 200, "mapa": "chao", "raio": 10}})
 guardas = 0
@@ -209,24 +258,229 @@ for c, l in list(cands):
         break
     if math.hypot(c - SC, l - SL) < 12 or (RX0 - 3 <= c <= RX1 + 3 and RY0 - 3 <= l <= RY1 + 3):
         continue
+    if any(math.hypot(c - a, l - b) < 6 for a, b in RESERVA):
+        continue
     for tam in (6, 5, 4):
         if all(folga(c + k, l) for k in range(tam)):
             p0, p1 = px(c, l), px(c + tam - 1, l)
-            nova(f"guarda{guardas + 1}", c, l, [255, 150, 50], 22, 22, ["inimigo", "guarda"], {"w": 22, "h": 22, "massa": 1},
+            nova(f"guarda{guardas + 1}", c, l, [255, 150, 50], 22, 22, ["inimigo", "guarda"], {"w": 16, "h": 10, "massa": 1},
                  {"Velocity": {"vx": 0, "vy": 0},
                   "IA": {"modo": "patrulhar", "velocidade": 62, "esperar": 0.6, "pontos": [list(p0), list(p1)],
-                         "ver": 130, "mapa": "chao", "raio": 10}})
+                         "ver": 130, "mapa": "chao", "raio": 9}})
             for k in range(-1, tam + 1):
                 if (c + k, l) in cands:
                     cands.remove((c + k, l))
             guardas += 1
             break
 
+
+# ---------- props, decoração e missões extras ----------
+contagem = collections.Counter()
+
+
+def cond(v, op, val):
+    return [{"variavel": v, "op": op, "valor": val}]
+
+
+
+def prop(base, arq, x, y, tronco=None, esm=None, escala=2, etq=None, extra=None, quadro=None):
+    nid[0] += 1
+    contagem[base] += 1
+    p = {"arquivo": f"props/{arq}.png"}
+    if escala != 1:
+        p["escala"] = escala
+    if tronco:
+        p["tronco"] = tronco
+    if esm:
+        p["esmaecer"] = esm
+    if quadro:
+        p["quadro"] = quadro
+    e = {"id": nid[0], "nome": f"{base}{contagem[base]}", "Transform": {"x": round(x), "y": round(y)}, "Prop": p}
+    if etq:
+        e["Etiquetas"] = etq
+    if extra:
+        e.update(extra)
+    ents.append(e)
+    return e
+
+
+def pe(c, l, dx=0.0, dy=0.0):
+    """Posição (pé) de um objeto no tile (c, l): perto da borda de baixo, para a hitbox ficar embaixo."""
+    return c * T + T / 2 + dx, l * T + T - 4 + dy
+
+
+vis = [row[:] for row in mapa]      # o que o jogador vê: árvores e pedras viram props sobre grama
+
+
+for l in range(1, L - 1):
+    for c in range(1, C - 1):
+        if mapa[l][c] in (6, 7):
+            vis[l][c] = 10   # mata densa e pedra: tile sólido (poucos colisores e a IA enxerga), com props por cima
+ARVORES = [("arvore1", 0.5), ("arvore2", 0.25), ("arvore3", 0.08), ("pinheiro", 0.17)]
+for l in range(1, L - 1):
+    for c in range(1, C - 1):
+        if mapa[l][c] == 6:
+            k, nome = rng.random(), "arvore1"
+            acum = 0.0
+            for n, p in ARVORES:
+                acum += p
+                if k <= acum:
+                    nome = n
+                    break
+            x, y = pe(c, l, rng.uniform(-5, 5), rng.uniform(-3, 2))
+            prop("arvore", nome, x, y, None, 0.45)  # a mata densa bloqueia pelo tile; só a copa esmaece
+        elif mapa[l][c] == 7:
+            x, y = pe(c, l, rng.uniform(-3, 3), -2)
+            prop("pedra", "pedra", x, y, escala=1.5)  # o colisor é o tile sólido
+
+
+def ocupado(c, l, folga_t=1):
+    """Tem alguma entidade importante (NPC, item, inimigo) por perto do tile?"""
+    for e in ents[1:]:
+        if "Prop" in e or "Transform" not in e:
+            continue
+        ex, ey = e["Transform"]["x"], e["Transform"]["y"]
+        if abs(ex // T - c) <= folga_t and abs(ey // T - l) <= folga_t:
+            return True
+    return False
+
+
+def gente(nome, c, l, dialogo, texto="Falar"):
+    return nova(nome, c, l, [255, 255, 255], 20, 24, [nome], {"w": 24, "h": 24, "massa": 0, "sensor": True},
+                {"Falar": {"chamar": FALAR_TODOS, "distancia": 70, "texto": texto, "dialogo": dialogo}})
+
+
+def estados(nome, quest):
+    return [{"dialogo": nome, "se": cond(f"quest_{quest}", "==", 0)},
+            {"dialogo": f"{nome}_dica", "se": cond(f"quest_{quest}", "==", 1)},
+            {"dialogo": f"{nome}_ok", "se": cond(f"quest_{quest}", "==", 2)}]
+
+
+# acampamento do começo: barraca, fogueira, barris, caixote e uma placa na trilha
+prop("barraca", "barraca", *pe(SC - 2, SL - 3, 0, 2), {"w": 56, "h": 12}, 0.55, escala=1.5)
+prop("fogueira", "fogueira", *pe(SC + 1, SL + 3, 6, 0), {"raio": 8}, escala=1.5)
+prop("barril", "barril", *pe(SC - 3, SL - 1, 2, 0), {"w": 18, "h": 10})
+prop("barril", "barril", *pe(SC - 3, SL - 1, 22, 2), {"w": 18, "h": 10})
+prop("caixote", "caixote", *pe(SC - 4, SL + 2, 8, 0), {"w": 20, "h": 10}, escala=1.8)
+prop("placa", "placa", *pe(SC + 1, SL - 1, 0, 0), {"w": 10, "h": 6}, escala=1.6,
+     etq=["placa"], extra={"Falar": {"chamar": ["tecla", "toque", "botao"], "distancia": 60, "texto": "Ler", "dialogo": "placa_inicio"}})
+
+# Fazendeira (coelhos), Herbalista (cogumelos), baú do tesouro
+gente("fazendeira", fc, fl, estados("fazendeira", "coelhos"))
+for dc in (-2, -1, 1, 2):
+    prop("cerca", "cerca", *pe(fc + dc * 0.9, fl - 2, 0, 0), {"w": 26, "h": 6}, escala=1.8)
+prop("barril", "barril", *pe(fc - 2, fl + 1, 6, 0), {"w": 18, "h": 10})
+prop("caixote", "caixote", *pe(fc + 2, fl + 1, -4, 0), {"w": 20, "h": 10}, escala=1.8)
+gente("herbalista", hc, hl, estados("herbalista", "cogumelos"))
+prop("arbusto", "arbusto", *pe(hc - 2, hl - 1, 0, 0), escala=1.8)
+prop("arbusto", "arbusto", *pe(hc + 2, hl - 1, 0, 0), escala=1.8)
+prop("tronco", "tronco", *pe(hc + 1, hl + 2, 0, 0), {"w": 46, "h": 10}, escala=1.5)
+prop("cogumelo", "cogumelo_marrom", *pe(hc - 1, hl + 1, 4, 0), escala=2)
+prop("cogumelo", "cogumelo", *pe(hc - 2, hl + 1, 10, 0), escala=2)
+for i in range(4):  # os cogumelos a coletar ficam perto de árvores
+    for k, (c, l) in enumerate(cands):
+        if not any(mapa[l + b][c + a] == 6 for a in range(-2, 3) for b in range(-2, 3) if 0 <= l + b < L and 0 <= c + a < C):
+            continue
+        if math.hypot(c - SC, l - SL) < 9 or any(math.hypot(c - a, l - b) < 6 for a, b in usados) \
+                or any(math.hypot(c - a, l - b) < 5 for a, b in RESERVA):
+            continue
+        cands.pop(k)
+        usados.append((c, l))
+        prop("cogumelo_item", "cogumelo", *pe(c, l, 0, -6), {"w": 18, "h": 18, "sensor": True}, escala=2, etq=["cogumelo"])
+        break
+    else:
+        raise SystemExit("sem espaço para os cogumelos; tente outra semente")
+bx, by = pe(bc, bl, 0, 0)
+prop("bau", "bau", bx, by, {"w": 26, "h": 10}, escala=1.6, etq=["bau"], quadro={"w": 20, "h": 18},
+     extra={"Animacao": {"atual": "fechado", "animacoes": {"fechado": {"linha": 0, "quadros": 1, "fps": 1},
+                                                           "aberto": {"linha": 1, "quadros": 1, "fps": 1}}},
+            "Falar": {"chamar": ["tecla", "toque", "botao"], "distancia": 60, "texto": "Abrir",
+                      "dialogo": [{"dialogo": "bau_abrir", "se": cond("quest_tesouro", "==", 1)},
+                                  {"dialogo": "bau_vazio", "se": cond("quest_tesouro", "==", 2)}, "bau_trancado"]}})
+ents[-1]["nome"] = "bau"
+for dc, dl in ((-2, -1), (2, -1), (-2, 1), (2, 1)):
+    prop("lapide", "lapide", *pe(bc + dc, bl + dl, rng.uniform(-4, 4), 0), escala=1.8)
+prop("pilar", "pilar_quebrado", *pe(bc - 1, bl - 2, 0, 0), {"w": 18, "h": 10}, 0.5)
+prop("placa", "placa", *pe(bc + 1, bl + 2, 0, 0), {"w": 10, "h": 6}, escala=1.6, etq=["placa"],
+     extra={"Falar": {"chamar": ["tecla", "toque", "botao"], "distancia": 60, "texto": "Ler", "dialogo": "placa_bau"}})
+
+
+def direcao(dx, dy):
+    ns = -1 if dy < -4 else (1 if dy > 4 else 0)
+    lo = 1 if dx > 4 else (-1 if dx < -4 else 0)
+    return {(-1, 1): "nordeste", (-1, -1): "noroeste", (1, 1): "sudeste", (1, -1): "sudoeste",
+            (-1, 0): "norte", (1, 0): "sul", (0, 1): "leste", (0, -1): "oeste", (0, 0): "perto da trilha"}[(ns, lo)]
+
+
+DIR_BAU = direcao(bc - SC, bl - SL)
+
+# ruínas: pilares nas portas e nos cantos, estátuas, tochas, lápides em volta
+for (c, l) in ((RX0 - 2, 18), (RX0 - 2, 21), (RX1 + 2, 18), (RX1 + 2, 21)):
+    prop("pilar", "pilar", *pe(c, l, 0, 0), {"w": 20, "h": 10}, 0.5)
+for (c, l) in ((RX0 + 2, RY0 + 2), (RX1 - 2, RY0 + 2), (RX0 + 2, RY1 - 2), (RX1 - 2, RY1 - 2)):
+    prop("pilar", "pilar" if rng.random() < 0.6 else "pilar_quebrado", *pe(c, l, 0, 0), {"w": 20, "h": 10}, 0.5)
+for c in (31, 34):
+    prop("estatua", "estatua", *pe(c, RY0 + 1, 0, 0), {"w": 22, "h": 10}, 0.5, escala=1.8)
+for (c, l) in ((RX0 + 1, 18), (RX0 + 1, 21), (RX1 - 1, 18), (RX1 - 1, 21)):
+    prop("tocha", "tocha", *pe(c, l, 0, 0), escala=2)
+for _ in range(7):
+    for _t in range(40):
+        c, l = rng.randint(RX0 - 4, RX1 + 4), rng.randint(RY0 - 4, RY1 + 4)
+        fora = not (RX0 - 1 <= c <= RX1 + 1 and RY0 - 1 <= l <= RY1 + 1)
+        if fora and livre(c, l) and mapa[l][c] != 4 and l not in (19, 20) and not ocupado(c, l):
+            prop("lapide", "lapide", *pe(c, l, rng.uniform(-6, 6), 0), escala=1.8)
+            break
+
+# decoração espalhada: flores em canteiros, mato, pedrinhas, cogumelos, arbustos e troncos
+grama = [(c, l) for l in range(1, L - 1) for c in range(1, C - 1)
+         if vis[l][c] in (1, 2, 3) and livre(c, l) and not (RX0 - 1 <= c <= RX1 + 1 and RY0 - 1 <= l <= RY1 + 1)]
+for _ in range(34):  # canteiros de flores de uma cor
+    c, l = rng.choice(grama)
+    cor = rng.choice(("flor_vermelha", "flor_amarela", "flor_azul", "flor_branca"))
+    for _k in range(rng.randint(4, 8)):
+        x, y = pe(c, l, rng.uniform(-30, 30), rng.uniform(-26, 6))
+        prop(cor, cor, x, y)
+for _ in range(150):
+    c, l = rng.choice(grama)
+    x, y = pe(c, l, rng.uniform(-14, 14), rng.uniform(-12, 2))
+    prop("mato", "mato", x, y)
+for _ in range(50):
+    c, l = rng.choice(grama)
+    x, y = pe(c, l, rng.uniform(-14, 14), rng.uniform(-12, 2))
+    prop("pedrinha", "pedrinha", x, y)
+for _ in range(14):
+    c, l = rng.choice(grama)
+    x, y = pe(c, l, rng.uniform(-10, 10), -4)
+    prop("cogumelo", rng.choice(("cogumelo_marrom", "cogumelo")), x, y)
+solidos_deco = 0
+for _ in range(900):
+    if solidos_deco >= 46:
+        break
+    c, l = rng.choice(grama)
+    if not (folga(c - 1, l) and folga(c, l) and folga(c + 1, l)) or ocupado(c, l, 1):
+        continue
+    if l in (18, 19, 20, 21) and c < RX0:
+        continue  # trilha principal livre
+    if any(math.hypot(c - a, l - b) < 3 for a, b in RESERVA):
+        continue
+    if solidos_deco < 36:  # árvores soltas: hitbox só no tronco, copa esmaece
+        nome = rng.choice(("arvore1", "arvore1", "arvore2", "arvore3", "pinheiro"))
+        prop("arvore", nome, *pe(c, l, rng.uniform(-6, 6), rng.uniform(-2, 2)),
+             {"w": 10 if nome != "pinheiro" else 8, "h": 8}, 0.45)
+    elif rng.random() < 0.5:
+        prop("tronco", "tronco", *pe(c, l, 0, 0), {"w": 46, "h": 10}, escala=1.5)
+    else:
+        prop("arbusto", "arbusto", *pe(c, l, rng.uniform(-4, 4), 0), escala=1.8)
+    solidos_deco += 1
+
+# o chão desenhado troca árvore e pedra por grama
+ents[0]["Tiles"]["dados"] = [k for row in vis for k in row]
+
 # ---------- estado ----------
 tr = "fontes/LiberationSans-Bold.ttf"
 V = {"vida": 5, "imune": 0, "imune_t": 0, "tempo": 0, "fim": 0, "registrado": 0, "pontuacao": 0, "melhor": 0,
      "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0,
-     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0}
+     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0, "bau_aberto": 0}
 vidro = {"cor": [0, 0, 0], "alfa": 0.6, "raio": 10, "borda": {"largura": 1, "cor": [255, 255, 255]}}
 
 
@@ -306,7 +560,23 @@ regras = [
     reg(toca("moeda"), [{"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
     reg(toca("cristal"), [{"dar_item": {"item": "cristal"}}, {"emitir": {"nome": "cristal"}}, {"particulas": {"emissor": "brilho", "em": "b"}},
                           {"efeito": {"tipo": "flash", "cor": [120, 255, 240], "alfa": 0.3, "duracao": 0.25}}, {"destruir": {"alvo": "b"}}]),
-    reg(toca("coelho"), [{"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "poeira", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
+    reg(toca("cogumelo"), [{"dar_item": {"item": "cogumelo"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "brilho", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
+    reg({"evento": "componente", "nome": "dialogo.aceitou_coelhos"}, [{"quest": {"iniciar": "coelhos"}}]),
+    reg({"evento": "componente", "nome": "dialogo.aceitou_cogumelos"}, [{"quest": {"iniciar": "cogumelos"}}]),
+    reg({"evento": "componente", "nome": "dialogo.aceitou_tesouro"}, [{"quest": {"iniciar": "tesouro"}}]),
+    reg({"evento": "componente", "nome": "dialogo.bau"},
+        [{"definir": {"variavel": "bau_aberto", "valor": 1}}, {"animar": {"alvo": "bau", "nome": "aberto"}}, {"emitir": {"nome": "cristal"}},
+         {"efeito": {"tipo": "flash", "cor": [255, 226, 120], "alfa": 0.35, "duracao": 0.3}}]),
+    reg({"evento": "componente", "nome": "quest.coelhos.completa"},
+        [{"dar_item": {"item": "moeda", "quantidade": 8}}, {"emitir": {"nome": "moeda"}},
+         {"efeito": {"tipo": "flash", "cor": [255, 214, 64], "alfa": 0.25, "duracao": 0.2}}]),
+    reg({"evento": "componente", "nome": "quest.cogumelos.completa"},
+        [{"dar_item": {"item": "pocao"}}, {"emitir": {"nome": "moeda"}},
+         {"efeito": {"tipo": "flash", "cor": [140, 255, 160], "alfa": 0.25, "duracao": 0.2}}]),
+    reg({"evento": "componente", "nome": "quest.tesouro.completa"},
+        [{"dar_item": {"item": "moeda", "quantidade": 15}}, {"emitir": {"nome": "vitoria"}},
+         {"efeito": {"tipo": "flash", "cor": [255, 226, 120], "alfa": 0.3, "duracao": 0.3}}]),
+    reg(toca("coelho"), [{"dar_item": {"item": "coelho"}}, {"dar_item": {"item": "moeda"}}, {"emitir": {"nome": "moeda"}}, {"particulas": {"emissor": "poeira", "em": "b"}}, {"destruir": {"alvo": "b"}}]),
     reg({"evento": "colisao", "a": {"etiqueta": "jogador"}, "b": {"etiqueta": "inimigo"}},
         [{"somar": {"variavel": "vida", "valor": -1}}, {"emitir": {"nome": "dano"}}, {"definir": {"variavel": "imune", "valor": 1}},
          {"efeito": {"tipo": "tremer", "forca": 6, "duracao": 0.25}},
@@ -338,7 +608,30 @@ falas = {
     "anciao_ok": [{"quem": "Ancião", "retrato": "retratos/anciao.png", "texto": "Você tem todos os cristais! Corra para o altar, no meio das ruínas."}],
     "mercador": [
         {"quem": "Mercador", "retrato": "retratos/mercador.png", "som": "chamado", "texto": "Poção de cura por 3 moedas. Use com a tecla Q.", "escolhas": [
-            {"texto": "Comprar poção (3 moedas)", "ir": "fim", "emitir": "comprar"}, {"texto": "Sair", "ir": "fim"}]}],
+            {"texto": "Comprar poção (3 moedas)", "ir": "fim", "emitir": "comprar"},
+            {"texto": "Sabe de algum tesouro?", "ir": "tesouro", "emitir": "aceitou_tesouro"},
+            {"texto": "Sair", "ir": "fim"}]},
+        {"id": "tesouro", "quem": "Mercador", "retrato": "retratos/mercador.png",
+         "texto": f"Ouvi falar de um baú esquecido a {DIR_BAU} daqui, perto de umas lápides. Boa sorte!", "ir": "fim"}],
+    "fazendeira": [
+        {"quem": "Fazendeira", "retrato": "retratos/fazendeira.png", "som": "chamado", "texto": "Esses coelhos estão comendo toda a minha horta!"},
+        {"quem": "Fazendeira", "retrato": "retratos/fazendeira.png", "texto": "Pegue 3 coelhos para mim e eu pago 8 moedas. Eles fogem, então chegue de surpresa.", "escolhas": [
+            {"texto": "Pode deixar", "ir": "sim", "emitir": "aceitou_coelhos"}, {"texto": "Agora não", "ir": "fim"}]},
+        {"id": "sim", "quem": "Fazendeira", "retrato": "retratos/fazendeira.png", "texto": "Obrigada! Eles andam pelo campo todo.", "ir": "fim"}],
+    "fazendeira_dica": [{"quem": "Fazendeira", "retrato": "retratos/fazendeira.png", "texto": "Já pegou os 3 coelhos? Corra para o lado deles, eles têm medo."}],
+    "fazendeira_ok": [{"quem": "Fazendeira", "retrato": "retratos/fazendeira.png", "texto": "A horta está salva! Obrigada, viajante."}],
+    "herbalista": [
+        {"quem": "Herbalista", "retrato": "retratos/herbalista.png", "som": "chamado", "texto": "Preciso de cogumelos vermelhos para as minhas poções."},
+        {"quem": "Herbalista", "retrato": "retratos/herbalista.png", "texto": "Traga 4 cogumelos e eu te dou uma poção. Eles nascem perto das árvores.", "escolhas": [
+            {"texto": "Eu trago", "ir": "sim", "emitir": "aceitou_cogumelos"}, {"texto": "Agora não", "ir": "fim"}]},
+        {"id": "sim", "quem": "Herbalista", "retrato": "retratos/herbalista.png", "texto": "Procure os vermelhos com pintinhas brancas. Cuidado com os lobos!", "ir": "fim"}],
+    "herbalista_dica": [{"quem": "Herbalista", "retrato": "retratos/herbalista.png", "texto": "Faltam cogumelos. Olhe junto às árvores, na beira da mata."}],
+    "herbalista_ok": [{"quem": "Herbalista", "retrato": "retratos/herbalista.png", "texto": "Perfeito! Esta poção é por minha conta."}],
+    "placa_inicio": [{"quem": "Placa", "texto": "RUÍNAS DO ECO. Siga a trilha de areia para o leste. Cuidado com os lobos."}],
+    "placa_bau": [{"quem": "Placa", "texto": "Aqui descansam os que procuraram demais. Cuidado com o baú."}],
+    "bau_trancado": [{"quem": "Baú", "texto": "Um baú antigo, trancado por um feitiço. Talvez o Mercador saiba a história dele."}],
+    "bau_abrir": [{"quem": "Baú", "texto": "O feitiço se desfaz... Dentro do baú há 15 moedas de ouro!", "emitir": "bau"}],
+    "bau_vazio": [{"quem": "Baú", "texto": "Vazio. Você já levou tudo."}],
 }
 
 principal = {
@@ -349,10 +642,14 @@ principal = {
                    "limites": {"x0": 0, "y0": 0, "x1": C * T, "y1": L * T}},
         "acoes": {"curar": {"teclas": ["Q"], "gamepad": ["y"]}},
         "itens": {"moeda": {"nome": "Moedas", "max": 99}, "cristal": {"nome": "Cristais", "max": 5},
-                  "pocao": {"nome": "Pocao", "max": 3}},
+                  "pocao": {"nome": "Pocao", "max": 3},
+                  "coelho": {"nome": "Coelhos", "max": 9}, "cogumelo": {"nome": "Cogumelos", "max": 9}},
         "quests": {
             "cristais": {"nome": "Cristais do Eco", "objetivos": [{"texto": "Cristais", "item": "cristal", "alvo": 5}]},
-            "ruinas": {"nome": "Achar as ruinas", "objetivos": [{"texto": "Ruinas", "variavel": "ruina", "alvo": 1}]}},
+            "ruinas": {"nome": "Achar as ruinas", "objetivos": [{"texto": "Ruinas", "variavel": "ruina", "alvo": 1}]},
+            "coelhos": {"nome": "Coelhos da horta", "objetivos": [{"texto": "Coelhos", "item": "coelho", "alvo": 3}]},
+            "cogumelos": {"nome": "Ervas da Herbalista", "objetivos": [{"texto": "Cogumelos", "item": "cogumelo", "alvo": 4}]},
+            "tesouro": {"nome": "O bau esquecido", "objetivos": [{"texto": "Abrir o bau", "variavel": "bau_aberto", "alvo": 1}]}},
         "dialogos": {"fonte": tr, "congela": False, "som_letra": "voz", "falas": falas},
         "dados": {"placar": []}, "persistir_dados": ["placar"],
         "sons": {n: f"sons/{n}.wav" for n in ("voz", "moeda", "cristal", "dano", "chamado", "vitoria")},
@@ -415,8 +712,12 @@ fn a_cada_passo(e, dt) {{
     if fim == 1.0 && e.get("registrado").to_float() == 0.0 {{
         let bonus = 300.0 - e.get("tempo").to_float();
         if bonus < 0.0 {{ bonus = 0.0; }}
+        let extras = 0.0;  // 150 pontos por missão extra concluída
+        if e.get("quest_coelhos").to_float() == 2.0 {{ extras += 150.0; }}
+        if e.get("quest_cogumelos").to_float() == 2.0 {{ extras += 150.0; }}
+        if e.get("quest_tesouro").to_float() == 2.0 {{ extras += 150.0; }}
         let pontos = (e.get("item_cristal").to_float() * 100.0 + e.get("item_moeda").to_float() * 10.0
-                      + e.get("vida").to_float() * 50.0 + bonus * 2.0).to_int();
+                      + e.get("vida").to_float() * 50.0 + bonus * 2.0 + extras).to_int();
         e.set("pontuacao", pontos);
         e.set("registrado", 1);
         e.dados_empurrar("placar", pontos);

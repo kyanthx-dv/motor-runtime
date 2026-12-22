@@ -279,6 +279,26 @@ impl Renderer for RendererSdl {
         r
     }
 
+    fn desenhar_sprite_com_alfa(
+        &mut self,
+        handle: SpriteHandle,
+        alfa: u8,
+        recorte: Option<Recorte>,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_alpha_mod(alfa);
+        }
+        let r = self.desenhar_sprite(handle, recorte, destino, rotacao, flip_x, flip_y);
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_alpha_mod(255);
+        }
+        r
+    }
+
     fn desenhar_sprite_alfa(
         &mut self,
         handle: SpriteHandle,

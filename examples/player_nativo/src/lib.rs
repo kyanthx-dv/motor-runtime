@@ -31,6 +31,7 @@ pub mod pacote;
 pub mod padroes;
 pub mod particulas;
 pub mod progresso;
+pub mod props;
 pub mod quests;
 pub mod regras;
 pub mod relogio;

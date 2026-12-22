@@ -603,6 +603,22 @@ Efeitos leves e padrões da engine (não são shaders): camadas translúcidas de
 - `forca` e `alfa` aceitam número ou **nome de variável numérica** (0 a 1), lida a cada quadro. Um script ou regra muda a variável e o filtro acompanha (ciclo dia/noite, flash de dano). Exemplo completo: `jogos/ruinas-do-eco`.
 - Erros na carga (tipo/chave desconhecida, valor fora de 0 a 1, variável que não existe). Não há blur nem bloom: pesados demais para o celular.
 
+## Props e decoração (`Prop`, `Sprite.esmaecer`)
+
+Árvore, pedra, poste, barraca, flor: objetos do mundo que **não são tiles**. `Prop` é um atalho que vira `Sprite` + `Body` na carga:
+
+```json
+{"nome": "arvore1", "Transform": {"x": 400, "y": 300},
+ "Prop": {"arquivo": "props/arvore.png", "escala": 2, "tronco": {"w": 10, "h": 8}, "esmaecer": true}}
+```
+- A posição do objeto é o **pé** do desenho (`base`, padrão 0,92 da altura). Com `estado.ordenar_por_y` (ligado nas cenas `rpg`), o jogador passa por trás da copa e por cima do tronco.
+- `tronco {w, h}` ou `{raio}`: a hitbox, centrada no pé (corpo parado, `massa: 0`). `tronco.sensor: true` só avisa (item de coletar). **Sem `tronco` o objeto é só decoração** (flor, mato, mancha no chão): não bloqueia ninguém.
+- `esmaecer`: `true` (opacidade 0,4) ou a opacidade de 0 a 1. Enquanto o jogador (etiqueta ou nome `jogador`) está atrás do desenho, ele fica transparente, aos poucos. Só vale com ordenação por Y. Quem monta o `Sprite` à mão usa `Sprite.esmaecer`.
+- `quadro {w, h}`: o `Prop` é uma folha de sprites (baú que abre com `Animacao` e a ação `animar`). `escala`: tamanho do desenho. Quem já tem `Sprite`/`Body` próprios os mantém.
+- **Prop (com hitbox) ou deco?** É o mesmo objeto: com `tronco` bloqueia, sem `tronco` só enfeita. Qualquer prop aceita outros componentes (`Falar`, `Script`, `Etiquetas`, `Animacao`...): placa que se lê, baú que abre, fogueira com script.
+- **Desempenho:** cada `Body` entra na conta da física (todos os pares de corpos próximos). Mata densa e pedras grandes: use um tile sólido por baixo (poucos colisores) e props só de desenho; reserve `tronco` para o que o jogador contorna de perto (centenas de troncos pesam no celular). Props sem `Body` são baratos (só desenho).
+- `estado.fisica_grade`: `"auto"` (padrão), `"sempre"` ou `"nunca"`: escolhe como a física poda pares de colisão (mesmo resultado, só muda a velocidade). Exemplo completo: `jogos/ruinas-do-eco` (`gerar.py`, `arte_props.py`).
+
 ## Inventário e quests prontos (`estado.itens`, `estado.quests`)
 
 Exemplo completo: `examples/player_nativo/jogos/exemplo-missoes` (velho dá a missão, moedas viram item, a quest completa sozinha e dá a chave).

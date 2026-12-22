@@ -621,6 +621,8 @@ pub struct SaidaScripts {
 pub struct Scripts {
     /// Nomes dos componentes de `estado.componentes` (para o script ler os atributos do próprio objeto).
     nomes_comp: Vec<String>,
+    /// Algum script usa `atributo_de`: só então vale copiar os componentes de todos os objetos a cada passo (caro).
+    usa_outros: bool,
     outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -718,7 +720,11 @@ impl Scripts {
                 },
             );
         }
+        let usa_outros = fontes
+            .iter()
+            .any(|(_, t)| t.contains("atributo_de") || t.contains("attr_of"));
         Ok(Scripts {
+            usa_outros,
             outros: Rc::new(HashMap::new()),
             nomes_comp: crate::componentes::ler(&cena.estado)
                 .map(|d| d.nomes())
@@ -753,7 +759,7 @@ impl Scripts {
         self.instancias.retain(|id, _| cena.get(*id).is_some());
         // Componentes de todos os objetos (só quando o jogo define componentes), para `atributo_de`.
         let mut outros: HashMap<String, serde_json::Map<String, Value>> = HashMap::new();
-        if !self.nomes_comp.is_empty() {
+        if self.usa_outros && !self.nomes_comp.is_empty() {
             for i in cena.ids() {
                 let Some(ent) = cena.get(i) else { continue };
                 let comps: serde_json::Map<String, Value> = self

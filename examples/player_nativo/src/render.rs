@@ -67,6 +67,16 @@ pub enum ItemDesenho {
     Cor(Cor, RetF),
     /// Retângulo com opacidade (0 a 255): partículas.
     CorAlfa(Cor, u8, RetF),
+    /// Igual a `Sprite`, com opacidade (0 a 255): copa de árvore esmaecida.
+    SpriteAlfa {
+        alfa: u8,
+        handle: SpriteHandle,
+        recorte: Option<Recorte>,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    },
     Sprite {
         handle: SpriteHandle,
         /// `None` desenha a imagem inteira.
@@ -127,6 +137,21 @@ pub trait Renderer {
     ) -> Result<(), String> {
         let _ = alfa;
         self.desenhar_sprite(handle, recorte, destino, 0.0, false, false)
+    }
+    /// Como `desenhar_sprite`, com opacidade (0 a 255). Sem suporte a mistura, desenha opaco.
+    #[allow(clippy::too_many_arguments)]
+    fn desenhar_sprite_com_alfa(
+        &mut self,
+        handle: SpriteHandle,
+        alfa: u8,
+        recorte: Option<Recorte>,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        let _ = alfa;
+        self.desenhar_sprite(handle, recorte, destino, rotacao, flip_x, flip_y)
     }
     /// Desenha uma textura inteira com opacidade (0 a 255). Sem suporte a mistura, desenha opaca.
     fn desenhar_sprite_alfa(
@@ -343,6 +368,17 @@ impl Desenhista {
             match item {
                 ItemDesenho::Cor(cor, rect) => r.desenhar_f(cor, &[rect])?,
                 ItemDesenho::CorAlfa(cor, alfa, rect) => r.desenhar_f_alfa(cor, alfa, &[rect])?,
+                ItemDesenho::SpriteAlfa {
+                    alfa,
+                    handle,
+                    recorte,
+                    destino,
+                    rotacao,
+                    flip_x,
+                    flip_y,
+                } => r.desenhar_sprite_com_alfa(
+                    handle, alfa, recorte, destino, rotacao, flip_x, flip_y,
+                )?,
                 ItemDesenho::Sprite {
                     handle,
                     recorte,
