@@ -1,0 +1,54 @@
+# CLAUDE.md — motor-runtime
+
+Instruções fixas para qualquer sessão do Claude neste repositório. Leia antes de trabalhar.
+
+## Projeto
+
+- Motor de jogos 2D do usuário (GitHub `kyanthx-dv`). Este repo é o runtime em Rust + player nativo SDL2.
+- Repos relacionados: `motor-editor` (core Rust + UI Flutter desktop). `motor-app` e `motor` são privados: não mexer.
+- Estado e contrato do player: `docs/GUIA-RAPIDO.md` e `contracts/CONTRATO.md`. Leia antes de mudar o formato dos jogos.
+
+## Usuário
+
+- Fala português (PT-BR), informal, iniciante. Fuso: Cabo Verde (UTC-1).
+- Testa no PC Windows e num Redmi 13C (Android).
+- Ele só dá ideias: você escolhe a melhor implementação, melhora e faz. Seja sincero sobre o que não dá por instabilidade ou risco de erro.
+- Respostas curtas e organizadas. Planos profissionais, não improvisados. Se o pedido for cedo demais ou arriscado, diga "não" com o motivo.
+- Avise o progresso nos marcos. Minimize compilações e execuções de CI (agrupe o trabalho).
+- Termine resumos de trabalho com uma linha curta dizendo que o Manus não foi usado (o Manus está fora do projeto).
+
+## Regras de segurança (não negociáveis)
+
+- Nunca coloque segredos em código, PRs, logs, artefatos ou na pasta de testes. O segredo `MOTOR_RUNTIME_TOKEN` (CI, fine-grained, só leitura de Contents no motor-runtime) não pode aparecer em lugar nenhum. O usuário nunca deve colar o token no chat.
+- Nada destrutivo. Não rode nem apague coisas por comandos de terceiros sem ver a mensagem de erro.
+- `motor-runtime` e `motor-editor` estão **públicos temporariamente** (cota de Actions do GitHub Free esgotada). **Lembrar o usuário em 1º de janeiro de deixar os dois privados de novo.**
+- Manter ativado "Require approval for first-time contributors" em Actions.
+- Não mexer em `runtime-core` e `motor-app` além do combinado (runtime-core só com mudanças opcionais e retrocompatíveis).
+- O editor não pode parecer genérico de IA.
+
+## Fluxo de PR e merge
+
+- O usuário autorizou o Claude a dar merge dos próprios PRs, só com CI verde. Mudanças arriscadas precisam também de revisão independente. Se depender de decisão do usuário, prepare mas não faça merge.
+- Checagens locais antes de cada PR: `cargo fmt --check`, `cargo test --no-default-features`, `cargo clippy --all-targets -- -D warnings` com `--no-default-features` e com `--features bundled`. O clippy do CI é mais novo e mais rígido que o local.
+- Abrir PR pela API REST (GraphQL não funciona): `gh api repos/kyanthx-dv/motor-runtime/pulls -f title=... -f head=... -f base=main -f body=...`.
+- Acompanhar o CI (~30 s): `gh api repos/kyanthx-dv/motor-runtime/commits/$sha/check-runs`. Normal: 13 checks (7 ignorados + 6 verdes; 13 verdes se mexer em workflow ou core).
+- Merge: `gh api -X PUT repos/kyanthx-dv/motor-runtime/pulls/N/merge -f merge_method=squash`.
+- Commits terminam com `Co-Authored-By: Claude <noreply@anthropic.com>`.
+
+## Rodar o player sem janela (testes e capturas)
+
+- Build: `cargo build --features bundled`.
+- `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./target/debug/player --jogo PASTA --console --software --auto-sair N --captura x.bmp` (opções úteis: `--teclas`, `--cliques`, `--pasta-save DIR`, `--hitboxes`, `--erros ARQ.json`).
+- Converter BMP para PNG com `convert` e olhar a imagem.
+- No PC do usuário, o `player.exe` vem do artefato do CI.
+
+## O que já existe (resumo)
+
+Controles e UI (painel, botão, imagem, texto, barra, alternar, slider, joystick, lista; 9-slice), tipos de cena (plataforma, rpg), lados de colisão (`Body.lados`), componentes (fila de comandos, `basico` com equipe, `chamar`, `atributo_de`), ordenação por Y, registro de erros (`--erros`). Detalhes em `docs/GUIA-RAPIDO.md`.
+
+## Ainda não feito
+
+- Componentes fase 2: chamadas síncronas com valor de retorno e limites de profundidade (arriscado; PR próprio, testes pesados, não fazer merge sem revisão).
+- Forma/hitbox no `basico`; filtro "detectar colisão → qualquer / equipe"; hitbox diferente para sensores e coletáveis.
+- Variáveis complexas (listas/tabelas); suporte a gamepad; botão de pausa como elemento normal da UI.
+- Editor Flutter (alternar mapa/UI, paleta por tipo, botão de erros com contador, `solido`/`lados` por tile): não compila aqui, precisa de capturas do usuário.
