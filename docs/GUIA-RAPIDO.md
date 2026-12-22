@@ -516,3 +516,5 @@ Um componente é um pacote que você define uma vez em `estado.componentes` e us
 Todo objeto tem o componente embutido `basico` (não precisa ser definido, e não pode ser redefinido): atributo `equipe` (texto, vazio = sem equipe) e o comando `basico.mudar_equipe` (parâmetro `nome`). Escreva `"basico": {"equipe": "monstros"}` no objeto.
 
 Um comando com `"entre_equipes": true` é ignorado quando quem chamou e o alvo têm a **mesma equipe** (não vazia): sem dano entre aliados. Quem chamou é o objeto do script, ou o outro objeto da colisão numa regra. Ler no script: `e.atributo("basico", "equipe")`. A hitbox continua sendo o `Body` do objeto.
+
+`estado.ordenar_por_y`: quem está mais embaixo na tela (y maior) é desenhado por cima, para o personagem passar atrás de árvore e parede em visão de cima. Padrão: ligado em cenas `rpg`, desligado nas outras; `true` ou `false` troca. Objetos na mesma altura mantêm a ordem da cena.

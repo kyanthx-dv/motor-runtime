@@ -1482,43 +1482,59 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             } else {
                 Vec::new()
             };
+            // `estado.ordenar_por_y`: quem está mais embaixo (y maior) desenha por cima. Padrão: ligado em cenas
+            // "rpg" (visão de cima), desligado nas demais.
+            let ordenar_y = match cena.estado.get("ordenar_por_y").and_then(|v| v.as_bool()) {
+                Some(b) => b,
+                None => {
+                    crate::scripts::tipo_da_cena(&cena.estado)
+                        == Some(crate::scripts::TipoCena::Rpg)
+                }
+            };
+            let mut mundo: Vec<(f64, ItemDesenho)> = {
+                cena.posicoes()
+                    .zip(visuais.iter())
+                    .zip(sprites_prontos.iter())
+                    .enumerate()
+                    .map(|(i, (((id, x, y), v), sprite))| {
+                        let (x, y) = anterior.posicao(i, (x, y), alfa);
+                        let item = if let Some(s) = sprite {
+                            let w = s.largura * s.escala;
+                            let h = s.altura * s.escala;
+                            let recorte = s.folha.map(|f| {
+                                let (coluna, linha) = cena
+                                    .get(id)
+                                    .map_or((0.0, 0.0), animacao_sprite::quadro_atual);
+                                f.recorte(coluna, linha)
+                            });
+                            ItemDesenho::Sprite {
+                                handle: s.handle,
+                                recorte,
+                                destino: cam.retangulo(RetF {
+                                    x: x as f32 - s.origem_x * w,
+                                    y: y as f32 - s.origem_y * h,
+                                    w,
+                                    h,
+                                }),
+                                rotacao: s.rotacao,
+                                flip_x: s.flip_x,
+                                flip_y: s.flip_y,
+                            }
+                        } else {
+                            let (rx, ry, w, h) = pacote::retangulo(x, y, v);
+                            ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
+                        };
+                        (y, item)
+                    })
+                    .collect()
+            };
+            if ordenar_y {
+                // Estável: objetos na mesma altura mantêm a ordem da cena.
+                mundo.sort_by(|a, b| a.0.total_cmp(&b.0));
+            }
             let itens = camadas_atras
                 .into_iter()
-                .chain(
-                    cena.posicoes()
-                        .zip(visuais.iter())
-                        .zip(sprites_prontos.iter())
-                        .enumerate()
-                        .map(|(i, (((id, x, y), v), sprite))| {
-                            let (x, y) = anterior.posicao(i, (x, y), alfa);
-                            if let Some(s) = sprite {
-                                let w = s.largura * s.escala;
-                                let h = s.altura * s.escala;
-                                let recorte = s.folha.map(|f| {
-                                    let (coluna, linha) = cena
-                                        .get(id)
-                                        .map_or((0.0, 0.0), animacao_sprite::quadro_atual);
-                                    f.recorte(coluna, linha)
-                                });
-                                ItemDesenho::Sprite {
-                                    handle: s.handle,
-                                    recorte,
-                                    destino: cam.retangulo(RetF {
-                                        x: x as f32 - s.origem_x * w,
-                                        y: y as f32 - s.origem_y * h,
-                                        w,
-                                        h,
-                                    }),
-                                    rotacao: s.rotacao,
-                                    flip_x: s.flip_x,
-                                    flip_y: s.flip_y,
-                                }
-                            } else {
-                                let (rx, ry, w, h) = pacote::retangulo(x, y, v);
-                                ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
-                            }
-                        }),
-                )
+                .chain(mundo.into_iter().map(|(_, i)| i))
                 .chain(nuvem)
                 .chain(hitboxes)
                 .chain(camadas_frente);
