@@ -890,7 +890,7 @@
     "tipo": "painel",
     "ancora": "topo_esq",
     "x": 10,
-    "y": 10,
+    "y": 52,
     "w": 520,
     "h": 34,
     "estilo": {
@@ -949,7 +949,7 @@
     "tipo": "painel",
     "ancora": "topo_esq",
     "x": 10,
-    "y": 10,
+    "y": 52,
     "w": 520,
     "h": 34,
     "estilo": {
@@ -1008,7 +1008,7 @@
     "tipo": "painel",
     "ancora": "topo_esq",
     "x": 10,
-    "y": 10,
+    "y": 52,
     "w": 520,
     "h": 34,
     "estilo": {
@@ -1067,7 +1067,7 @@
     "tipo": "painel",
     "ancora": "topo_esq",
     "x": 10,
-    "y": 52,
+    "y": 90,
     "w": 520,
     "h": 30,
     "estilo": {
