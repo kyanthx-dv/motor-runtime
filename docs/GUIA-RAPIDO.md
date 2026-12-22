@@ -412,6 +412,9 @@ O script do jogador mostra como deixar o pulo bom só com script (sem mexer no m
 - `lista` vira um painel que **rola** com um filho por item, copiado de `modelo`. `{chave}` de cada item entra nos textos e nos `id` (aqui `item_v1`, `item_v2`...), então cada item gera os eventos `ui` (`clicou`, `entrou`, `saiu`) e as regras usam esses ids. `{variavel}` do jogo continua funcionando no mesmo texto.
 - `colunas` (1 a 8) faz grade; `rolagem: false` desliga a rolagem; até 64 itens.
 - Qualquer painel pode rolar com `"recorta": true, "rolagem": true, "conteudo": ALTURA_TOTAL`: roda do mouse sobre ele, ou arrastar com o mouse/dedo (movimento maior que 8 px deixa de ser clique).
+- **Layout automático:** `"layout": "coluna"` (de cima para baixo) ou `"linha"` (da esquerda para a direita) num painel, com `espaco` (entre filhos, padrão 8) e `margem` (nas pontas, padrão 0). Os filhos se posicionam sozinhos no eixo da fila; no outro eixo valem a âncora e o `x`/`y` de sempre (ex.: `"ancora": "topo"` centraliza na coluna). Filho invisível não ocupa lugar.
+- **Altura automática:** num painel rolável com `layout: "coluna"`, escreva `"conteudo": "auto"` e a altura do conteúdo vem da soma dos filhos (não precisa calcular).
+- **Pausar por um elemento:** a ação `{"pausar": {}}` abre o menu de pausa. Ex.: botão `btn_pausa` na interface e a regra `{"quando": {"evento": "ui", "nome": "btn_pausa"}, "fazer": [{"pausar": {}}]}`. O botão de pausa do menu (`botao_pausa`) continua valendo.
 - Exemplo completo: a loja do Pulo das Moedas (`cenas/loja.json`), aberta entre as fases: gasta moedas e compra vidas. A vitória passou a contar moedas colhidas (`colhidas`), então gastar não atrapalha.
 
 ### Interruptor e slider

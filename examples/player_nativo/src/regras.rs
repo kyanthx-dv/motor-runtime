@@ -14,6 +14,7 @@
 //!   no instante em que a regra dispara (regras e ações anteriores já mudaram as variáveis). Sem `se`, sempre vale.
 //! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara regras em eventos seguintes do mesmo lote
 //!   (várias regras do MESMO evento ainda a enxergam: ela só some no `flush`).
+//! - `{"pausar":{}}` abre o menu de pausa (ex.: regra `ui` de um botão `btn_pausa` da interface).
 //! - `{"parar":{}}` congela a simulação (fim de partida): o player continua desenhando e espera reiniciar (R ou toque).
 //! - `{"ir_para":{"cena":"fase2"}}` troca de cena (nome em `estado.cenas`) e `{"salvar":{}}` grava o progresso
 //!   (ver `progresso`). Depois de `ir_para` ou `parar` o resto do lote não vale mais.
@@ -64,6 +65,8 @@ pub struct Condicao {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Acao {
     Parar,
+    /// Abre o menu de pausa (como o botão de pausa do menu, mas por um elemento qualquer da interface).
+    Pausar,
     Somar {
         variavel: String,
         valor: f64,
@@ -135,6 +138,8 @@ pub struct Saida {
     pub emitidos: Vec<String>,
     /// Alguma regra pediu `parar` (fim de partida).
     pub parar: bool,
+    /// Alguma regra pediu `pausar` (abre o menu de pausa, se o jogo tiver um).
+    pub pausar: bool,
     /// Alguma regra pediu `ir_para` (nome da cena).
     pub ir_para: Option<String>,
     /// Transição pedida junto do `ir_para`.
@@ -431,6 +436,7 @@ fn acao(
             _ => Err(format!("{onde}: destruir precisa de `alvo` \"a\" ou \"b\"")),
         },
         "parar" => Ok(Acao::Parar),
+        "pausar" => Ok(Acao::Pausar),
         "chamar" => chamar_de(corpo, onde, componentes),
         "emitir" => {
             let n = corpo
@@ -705,6 +711,7 @@ fn executar(
                 }
             }
             Acao::Parar => saida.parar = true,
+            Acao::Pausar => saida.pausar = true,
             Acao::Salvar => saida.salvar = true,
             Acao::Alternar(v) => {
                 let atual = cena
@@ -1300,6 +1307,23 @@ mod testes {
         let s = aplicar(&r, &mut c, &et, &[ev("clicou")]).unwrap();
         assert_eq!(c.estado["vars"]["itens"].as_f64(), Some(1.0));
         assert!(s.emitidos.is_empty());
+    }
+
+    #[test]
+    fn acao_pausar_marca_a_saida_so_no_clique_do_botao() {
+        let estado = json!({
+            "vars": {"n": 0},
+            "interface": [{"id":"btn_pausa","tipo":"botao","w":40,"h":40}],
+            "regras": [{"quando":{"evento":"ui","nome":"btn_pausa"},"fazer":[{"pausar":{}}]}]
+        });
+        let r = ler(&estado).unwrap();
+        let mut c = Cena::nova();
+        c.estado = estado;
+        let et = Etiquetas::default();
+        let ev = |t: &str| ("ui".to_string(), json!({"nome":"btn_pausa","tipo":t}));
+        assert!(!aplicar(&r, &mut c, &et, &[ev("entrou")]).unwrap().pausar);
+        let s = aplicar(&r, &mut c, &et, &[ev("clicou")]).unwrap();
+        assert!(s.pausar && !s.parar);
     }
 
     #[test]
