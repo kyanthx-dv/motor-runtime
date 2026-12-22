@@ -127,7 +127,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         let ent = cena
             .get(id)
             .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id} sumiu durante o carregamento"))?;
-        visuais.push(visual_de(id, ent.componente("Retangulo"))?);
+        visuais.push(visual_da_entidade(id, ent)?);
         sprites.push(sprite_visual_de(id, ent)?);
     }
     Ok(Pacote {
@@ -400,6 +400,19 @@ where
             .png
             .insert(caminho.to_string(), (info, Arc::new(bytes)));
     }
+    // Tilesets dos mapas (`Tiles.tileset.arquivo`).
+    for m in &crate::tilemap::ler(cena)? {
+        let Some(t) = &m.tileset else { continue };
+        if !cache.png.contains_key(&t.arquivo) {
+            let bytes =
+                ler(&t.arquivo).map_err(|e| format!("Tiles: tileset {}: {e}", t.arquivo))?;
+            let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+                .map_err(|e| format!("Tiles: tileset {}: {e}", t.arquivo))?;
+            cache.png.insert(t.arquivo.clone(), (info, Arc::new(bytes)));
+        }
+        let info = &cache.png[&t.arquivo].0;
+        crate::tilemap::conferir(m, info.largura, info.altura)?;
+    }
     // Imagens da interface (`estilo.imagem`): carregadas junto; erro de `estado.interface` aparece depois, ao ler.
     if let Ok(els) = crate::ui::ler(&cena.estado) {
         for caminho in crate::ui::imagens_usadas(&els) {
@@ -440,6 +453,19 @@ fn resolver_exato(raiz: &Path, caminho: &str) -> Result<PathBuf, String> {
         return Err("asset não é um arquivo regular".into());
     }
     Ok(atual)
+}
+
+/// Entidade com `Tiles` e sem `Retangulo` é só um mapa (desenhado por `tilemap`): o visual dela é vazio (0 x 0).
+fn visual_da_entidade(id: u64, ent: &runtime_core::Entidade) -> Result<Visual, String> {
+    let ret = ent.componente("Retangulo");
+    if ret.is_none() && ent.componente("Tiles").is_some() {
+        return Ok(Visual {
+            w: 0,
+            h: 0,
+            cor: COR_PADRAO,
+        });
+    }
+    visual_de(id, ret)
 }
 
 fn visual_de(id: u64, comp: Option<Value>) -> Result<Visual, String> {

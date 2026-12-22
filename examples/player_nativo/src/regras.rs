@@ -69,6 +69,12 @@ pub enum Acao {
     Pausar,
     /// Câmera lenta / aceleração (ver `tempo`).
     Tempo(crate::tempo::Pedido),
+    /// Muda um tile de um mapa `Tiles` (ver `tilemap`): célula no ponto `onde`, `valor` = índice da paleta (0 = vazio).
+    Pintar {
+        mapa: String,
+        onde: Onde,
+        valor: f64,
+    },
     Somar {
         variavel: String,
         valor: f64,
@@ -396,7 +402,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
@@ -509,6 +515,45 @@ fn acao(
             Ok(Acao::Particulas {
                 emissor: nome.to_string(),
                 onde: onde_nasce,
+            })
+        }
+        "pintar" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: pintar precisa ser um objeto"))?;
+            if let Some(k) = m
+                .keys()
+                .find(|k| !["mapa", "em", "x", "y", "valor"].contains(&k.as_str()))
+            {
+                return Err(format!("{onde}: pintar não tem a chave \"{k}\""));
+            }
+            let mapa = m
+                .get("mapa")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    format!("{onde}: pintar precisa de `mapa` (o nome da entidade com Tiles)")
+                })?;
+            let valor = m
+                .get("valor")
+                .and_then(Value::as_f64)
+                .filter(|v| v.is_finite() && v.fract() == 0.0 && (0.0..=4096.0).contains(v))
+                .ok_or_else(|| format!("{onde}: pintar precisa de `valor` inteiro (0 = vazio)"))?;
+            let ponto = |k: &str| m.get(k).and_then(Value::as_f64).filter(|n| n.is_finite());
+            let onde_pinta = match (m.get("em").and_then(Value::as_str), ponto("x"), ponto("y")) {
+                (Some("a"), None, None) => Onde::A,
+                (Some("b"), None, None) => Onde::B,
+                (None, Some(x), Some(y)) => Onde::Ponto(x, y),
+                _ => {
+                    return Err(format!(
+                        "{onde}: pintar precisa de `em` (\"a\" ou \"b\") ou de `x` e `y`"
+                    ))
+                }
+            };
+            Ok(Acao::Pintar {
+                mapa: mapa.to_string(),
+                onde: onde_pinta,
+                valor,
             })
         }
         "efeito" => Ok(Acao::Efeito(crate::efeitos::ler_efeito(corpo, onde)?)),
@@ -646,6 +691,9 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                         Acao::Particulas {
                             onde: Onde::A | Onde::B,
                             ..
+                        } | Acao::Pintar {
+                            onde: Onde::A | Onde::B,
+                            ..
                         }
                     )
             })
@@ -742,6 +790,21 @@ fn executar(
                 };
                 if let Some((x, y)) = ponto {
                     saida.particulas.push((emissor.clone(), x, y));
+                }
+            }
+            Acao::Pintar { mapa, onde, valor } => {
+                let ponto = match onde {
+                    Onde::Ponto(x, y) => Some((*x, *y)),
+                    alvo => {
+                        let id = if *alvo == Onde::A { par.0 } else { par.1 };
+                        cena.numero(id, "Transform", "x")
+                            .zip(cena.numero(id, "Transform", "y"))
+                    }
+                };
+                let dono = cena.find(mapa).map(|e| e.id);
+                // Fora do mapa ou valor fora da paleta: nada acontece (a regra não derruba o jogo).
+                if let (Some((x, y)), Some(id)) = (ponto, dono) {
+                    let _ = cena.tile_definir(id, x, y, *valor);
                 }
             }
             Acao::IrPara { cena, transicao } => {
@@ -1314,6 +1377,51 @@ mod testes {
         let s = aplicar(&r, &mut c, &et, &[ev("clicou")]).unwrap();
         assert_eq!(c.estado["vars"]["itens"].as_f64(), Some(1.0));
         assert!(s.emitidos.is_empty());
+    }
+
+    #[test]
+    fn acao_pintar_muda_o_tile_no_ponto_e_ignora_o_resto() {
+        let estado = json!({
+            "vars": {"n": 0},
+            "interface": [{"id":"b","tipo":"botao","w":40,"h":40}],
+            "regras": [{"quando":{"evento":"ui","nome":"b"},"fazer":[
+                {"pintar":{"mapa":"chao","x":15,"y":5,"valor":0}},
+                {"pintar":{"mapa":"nao_existe","x":1,"y":1,"valor":0}},
+                {"pintar":{"mapa":"chao","x":1,"y":1,"valor":9}}]}]
+        });
+        let r = ler(&estado).unwrap();
+        let mut c = Cena::nova();
+        c.estado = estado;
+        let id = c
+            .create(&json!({"nome":"chao","Transform":{"x":0,"y":0},
+                "Tiles":{"tamanho":10,"colunas":2,"linhas":1,"dados":[1,1],"paleta":[{"solido":true}]}}))
+            .unwrap();
+        let ev = ("ui".to_string(), json!({"nome":"b","tipo":"clicou"}));
+        aplicar(&r, &mut c, &Etiquetas::default(), &[ev]).unwrap();
+        assert_eq!(c.tile_em(id, 15.0, 5.0), 0.0, "pintou a segunda célula");
+        assert_eq!(
+            c.tile_em(id, 5.0, 5.0),
+            1.0,
+            "valor fora da paleta não mexe"
+        );
+    }
+
+    #[test]
+    fn pintar_com_chave_ou_alvo_invalido_da_erro() {
+        let base = |p: serde_json::Value| {
+            ler(
+                &json!({"vars":{"n":0},"interface":[{"id":"b","tipo":"botao","w":4,"h":4}],
+                "regras":[{"quando":{"evento":"ui","nome":"b"},"fazer":[{"pintar":p}]}]}),
+            )
+        };
+        assert!(base(json!({"mapa":"c","x":1,"y":1,"valor":0})).is_ok());
+        assert!(base(json!({"x":1,"y":1,"valor":0})).is_err(), "sem mapa");
+        assert!(base(json!({"mapa":"c","x":1,"y":1,"valor":-1})).is_err());
+        assert!(base(json!({"mapa":"c","x":1,"y":1,"valor":0,"z":2})).is_err());
+        assert!(
+            base(json!({"mapa":"c","em":"a","valor":0})).is_err(),
+            "evento ui não tem entidades"
+        );
     }
 
     #[test]

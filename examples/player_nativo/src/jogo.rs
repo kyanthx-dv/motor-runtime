@@ -277,6 +277,64 @@ fn carregar_imagens_ui(
     Ok(())
 }
 
+/// Carrega as texturas dos tilesets dos mapas (uma vez por arquivo; ficam entre cenas).
+fn carregar_tilesets(
+    render: &mut RendererSdl,
+    mapas: &[crate::tilemap::Mapa],
+    assets: &pacote::AssetCache,
+    tex: &mut crate::tilemap::Texturas,
+) -> Result<(), String> {
+    for arq in crate::tilemap::tilesets_usados(mapas) {
+        if tex.contains_key(&arq) {
+            continue;
+        }
+        let (info, bytes) = assets
+            .obter(&arq)
+            .ok_or_else(|| format!("Tiles: tileset ausente {arq}"))?;
+        let h = render
+            .carregar_sprite(bytes)
+            .map_err(|e| format!("Tiles: tileset {arq}: {e}"))?;
+        tex.insert(arq, (h, info.largura, info.altura));
+    }
+    Ok(())
+}
+
+/// Mantém `visuais`, `sprites` e `ids` na MESMA ordem de `cena.posicoes()`. Entidades criadas pelo próprio runtime
+/// (colisores `_tile` dos mapas) ou clonadas por scripts entram no fim da cena em momentos diferentes; sem este
+/// acerto o desenho de um objeto poderia cair em outro. Entidade desconhecida ganha um visual vazio (0 x 0).
+/// Devolve se algo mudou.
+fn alinhar_visuais(
+    cena: &Cena,
+    visuais: &mut Vec<pacote::Visual>,
+    sprites: &mut Vec<Option<SpritePronto>>,
+    ids: &mut Vec<u64>,
+) -> bool {
+    if cena.posicoes().map(|p| p.0).eq(ids.iter().copied()) {
+        return false;
+    }
+    let indice: HashMap<u64, usize> = ids.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+    let (mut v, mut s, mut n) = (Vec::new(), Vec::new(), Vec::new());
+    for (id, _, _) in cena.posicoes() {
+        match indice.get(&id) {
+            Some(&i) => {
+                v.push(visuais[i]);
+                s.push(sprites[i]);
+            }
+            None => {
+                v.push(pacote::Visual {
+                    w: 0,
+                    h: 0,
+                    cor: Cor(0, 0, 0),
+                });
+                s.push(None);
+            }
+        }
+        n.push(id);
+    }
+    (*visuais, *sprites, *ids) = (v, s, n);
+    true
+}
+
 fn preparar_sprites(
     render: &mut RendererSdl,
     sprites: &[Option<pacote::SpriteVisual>],
@@ -506,6 +564,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         }
     }
     let mut sprites_prontos = preparar_sprites(&mut render, &sprites, &assets)?;
+    let mut mapas = crate::tilemap::ler(&cena)?;
+    let mut texturas_tiles = crate::tilemap::Texturas::new();
+    carregar_tilesets(&mut render, &mapas, &assets, &mut texturas_tiles)?;
     let mut fontes: HashMap<String, Arc<crate::texto_ttf::Fonte>> = fontes.into_iter().collect();
     let mut cache_glifos = crate::texto_ttf::CacheGlifos::default();
     // Áudio: se não houver dispositivo (CI, aparelho sem som) o jogo segue mudo, sem erro.
@@ -1187,6 +1248,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     fontes.insert(arq.clone(), f.clone());
                 }
                 cena = pk.cena;
+                mapas = crate::tilemap::ler(&cena)?;
+                carregar_tilesets(&mut render, &mapas, &pk.assets, &mut texturas_tiles)?;
                 cursor_cena_menu = cursor::cena_usa_menu(&cena.estado)?;
                 cursor_no_menu = None;
                 progresso::aplicar(&mut cena, &persistir, &vars);
@@ -1576,6 +1639,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         == Some(crate::scripts::TipoCena::Rpg)
                 }
             };
+            if alinhar_visuais(&cena, &mut visuais, &mut sprites_prontos, &mut ids_visuais) {
+                anterior.limpar();
+            }
+            let (tiles_atras, tiles_frente) = crate::tilemap::itens(
+                &mapas,
+                &cena,
+                &cam,
+                &texturas_tiles,
+                total_passos as f64 * DT_FIXO,
+            );
             let viradas_ids: HashMap<u64, bool> = cena
                 .posicoes()
                 .zip(sprites_prontos.iter())
@@ -1589,7 +1662,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     .zip(visuais.iter())
                     .zip(sprites_prontos.iter())
                     .enumerate()
-                    .map(|(i, (((id, x, y), v), sprite))| {
+                    .filter_map(|(i, (((id, x, y), v), sprite))| {
+                        if sprite.is_none() && v.w == 0 {
+                            return None; // mapa de tiles ou colisor `_tile`: não tem desenho próprio
+                        }
                         let (x, y) = anterior.posicao(i, (x, y), alfa);
                         let item = if let Some(s) = sprite {
                             let w = s.largura * s.escala;
@@ -1617,7 +1693,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             let (rx, ry, w, h) = pacote::retangulo(x, y, v);
                             ItemDesenho::Cor(v.cor, cam.retangulo(RetF { x: rx, y: ry, w, h }))
                         };
-                        (y, item)
+                        Some((y, item))
                     })
                     .collect()
             };
@@ -1627,7 +1703,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             let itens = camadas_atras
                 .into_iter()
+                .chain(tiles_atras)
                 .chain(mundo.into_iter().map(|(_, i)| i))
+                .chain(tiles_frente)
                 .chain(nuvem)
                 .chain(hitboxes)
                 .chain(camadas_frente);

@@ -81,6 +81,12 @@ impl VistaCamera {
         }
     }
 
+    /// Área do mundo que aparece na tela: `(x0, y0, x1, y1)`.
+    pub fn visivel(&self) -> (f64, f64, f64, f64) {
+        let (mx, my) = (self.tela.0 / 2.0 / self.zoom, self.tela.1 / 2.0 / self.zoom);
+        (self.x - mx, self.y - my, self.x + mx, self.y + my)
+    }
+
     /// Retângulo do mundo (canto superior esquerdo e tamanho) para a tela lógica.
     pub fn retangulo(&self, r: RetF) -> RetF {
         let z = self.zoom as f32;

@@ -474,6 +474,29 @@ Ações de regra (`fazer`):
 - Reiniciar a partida volta a velocidade para 1.
 - `estado.pausa_congela: false`: o menu de **pausa** não congela o jogo (ele segue rodando por trás, ex.: inventário em tempo real). O menu inicial sempre congela. O padrão é `true`.
 
+## Mapas de tiles (`Tiles`)
+
+Um mapa é uma entidade com `Transform` (canto superior esquerdo) e `Tiles`. O player **desenha** o mapa (só o que aparece na tela) e a física cria os colisores sozinha. Exemplo completo: `examples/player_nativo/jogos/exemplo-tilemap`.
+
+```json
+{"id": 1, "nome": "chao", "Transform": {"x": 0, "y": 0},
+ "Tiles": {"tamanho": 32, "colunas": 25, "linhas": 14, "dados": [0,1,1,2],
+   "tileset": {"arquivo": "sprites/tiles.png", "w": 16, "h": 16}, "frente": false,
+   "paleta": [
+     {"solido": true, "cor": [90, 70, 50]},
+     {"solido": true, "quadro": [0, 1], "lados": ["cima"]},
+     {"solido": true, "auto": [[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0],[7,0],[8,0],[9,0],[10,0],[11,0],[12,0],[13,0],[14,0],[15,0]]},
+     {"quadros": [[1,1],[2,1]], "fps": 2}
+   ]}}
+```
+
+- `dados`: `0` = vazio; `k` = `paleta[k-1]`. `tamanho` é o tile no mundo; na imagem cada tile mede `tileset.w` x `tileset.h` (escala sozinho). Mapas de até 512 x 512.
+- Aparência de cada item da paleta (vale a primeira que existir): `auto`, `quadros` (+ `fps`, padrão 8), `quadro` `[coluna, linha]`, `cor`. Sem nenhuma, o tile não aparece (colisão invisível). `quadro`, `quadros` e `auto` precisam de `tileset`; o player confere se os quadros cabem na imagem.
+- **Auto-tile:** `auto` tem 16 quadros; o player escolhe pelo número de vizinhos IGUAIS: cima = 1, direita = 2, baixo = 4, esquerda = 8 (índice = soma). Fora do mapa conta como vizinho diferente.
+- **Camadas:** cada entidade com `Tiles` é uma camada (até 16). Desenham na ordem da lista, atrás dos objetos; `"frente": true` desenha por cima deles.
+- **Colisão:** `solido: true` bloqueia. `lados` (como em `Body.lados`: `"cima"`, `["cima","esq"]`...) vale por tile: plataforma que só pisa por cima. Tiles com `lados` diferentes não se juntam no mesmo colisor. Os colisores têm a etiqueta `solido` e o nome `_tile`.
+- **Mudar durante o jogo:** `{"pintar": {"mapa": "chao", "em": "b", "valor": 0}}` (ou `"x"` e `"y"` no mundo). `em` a/b usa a posição da entidade da colisão (bala que quebra tijolo). `valor` é o índice da paleta (0 = vazio); valor fora da paleta ou ponto fora do mapa é ignorado. O mapa é achado pelo `nome` da entidade. Não serve em evento `ui` com `em`.
+
 ## Tipo de cena e colisão por lados
 
 `estado.tipo` (por cena): `"plataforma"` ou `"rpg"`. Sem ele, nada muda.
