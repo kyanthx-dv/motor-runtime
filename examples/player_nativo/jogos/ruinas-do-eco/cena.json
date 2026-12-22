@@ -18,7 +18,9 @@
    "aviso": 0,
    "aviso_t": 0,
    "curar_prev": 0,
-   "botao_curar": false
+   "botao_curar": false,
+   "noite": 0,
+   "dano_tom": 0
   },
   "camera": {
    "x": 400,
@@ -170,6 +172,25 @@
    "chamado": "sons/chamado.wav",
    "vitoria": "sons/vitoria.wav"
   },
+  "filtros": [
+   {
+    "tipo": "vinheta",
+    "forca": 0.35
+   },
+   {
+    "tipo": "noite",
+    "forca": "noite"
+   },
+   {
+    "tipo": "tom",
+    "cor": [
+     255,
+     30,
+     30
+    ],
+    "alfa": "dano_tom"
+   }
+  ],
   "particulas": {
    "brilho": {
     "cor": [

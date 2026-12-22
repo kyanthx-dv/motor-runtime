@@ -226,7 +226,7 @@ for c, l in list(cands):
 tr = "fontes/LiberationSans-Bold.ttf"
 V = {"vida": 5, "imune": 0, "imune_t": 0, "tempo": 0, "fim": 0, "registrado": 0, "pontuacao": 0, "melhor": 0,
      "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0,
-     "curar_prev": 0, "botao_curar": False}
+     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0}
 vidro = {"cor": [0, 0, 0], "alfa": 0.6, "raio": 10, "borda": {"largura": 1, "cor": [255, 255, 255]}}
 
 
@@ -356,6 +356,8 @@ principal = {
         "dialogos": {"fonte": tr, "congela": False, "som_letra": "voz", "falas": falas},
         "dados": {"placar": []}, "persistir_dados": ["placar"],
         "sons": {n: f"sons/{n}.wav" for n in ("voz", "moeda", "cristal", "dano", "chamado", "vitoria")},
+        "filtros": [{"tipo": "vinheta", "forca": 0.35}, {"tipo": "noite", "forca": "noite"},
+                    {"tipo": "tom", "cor": [255, 30, 30], "alfa": "dano_tom"}],
         "particulas": particulas, "interface": interface, "regras": regras},
     "entidades": ents,
 }
@@ -369,6 +371,11 @@ fn a_cada_passo(e, dt) {{
     let n = math.sqrt(ix * ix + iy * iy);
     if n > 1.0 {{ ix = ix / n; iy = iy / n; }}
     e.vx = ix * 150.0; e.vy = iy * 150.0;
+
+    // ciclo de dia e noite (filtro "noite") e vermelho de dor (filtro "tom"), conduzidos por variáveis
+    let ciclo = math.sin(e.get("tempo").to_float() * 0.03) * 1.3;
+    e.set("noite", math.clamp(ciclo, 0.0, 0.85));
+    if e.get("imune").to_float() == 1.0 {{ e.set("dano_tom", 0.4 * (1.0 - e.get("imune_t").to_float() / 1.2)); }} else {{ e.set("dano_tom", 0.0); }}
 
     // enquanto conversa, o jogador fica parado (o mundo continua)
     if e.get("dialogo_aberto") {{ e.vx = 0.0; e.vy = 0.0; }}

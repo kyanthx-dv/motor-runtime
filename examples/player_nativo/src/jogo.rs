@@ -873,6 +873,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Efeitos de tela e câmera; troca de cena com transição espera o fade de saída terminar.
     let mut fx = Efeitos::default();
     let mut particulas = Particulas::default();
+    let mut filtros = if modo_pacote {
+        crate::filtros::ler(&cena.estado)?
+    } else {
+        crate::filtros::Filtros::default()
+    };
     let mut emissores = if modo_pacote {
         particulas::ler(&cena.estado)?
     } else {
@@ -1544,6 +1549,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 ponteiro_ui.limpar();
                 controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
+                filtros = crate::filtros::ler(&cena.estado)?;
                 regras_jogo = regras::ler(&cena.estado)?;
                 dialogo = crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo);
                 quests = crate::quests::Quests::ler(&cena.estado)?;
@@ -2092,7 +2098,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 .chain(tiles_frente)
                 .chain(nuvem)
                 .chain(hitboxes)
-                .chain(camadas_frente);
+                .chain(camadas_frente)
+                .chain(filtros.desenhar(&cena.estado, (tela_viva.0 as f32, tela_viva.1 as f32)));
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
             if menu_aberto(&menu) {
                 // Menu aberto: só o menu aparece por cima do jogo parado (sem HUD nem controles).
