@@ -60,6 +60,17 @@ pub extern "C" fn SDL_main(
     _argc: std::os::raw::c_int,
     _argv: *mut *mut std::os::raw::c_char,
 ) -> std::os::raw::c_int {
+    // Um erro inesperado (panic) vira uma caixa de mensagem com o texto, em vez de o app fechar sem dizer nada.
+    std::panic::set_hook(Box::new(|info| {
+        let texto = format!("{info}");
+        eprintln!("player: falha inesperada: {texto}");
+        let _ = sdl2::messagebox::show_simple_message_box(
+            sdl2::messagebox::MessageBoxFlag::ERROR,
+            "Falha inesperada do jogo",
+            &texto,
+            None,
+        );
+    }));
     // No celular o jogo vem de dentro do APK (assets/jogo/cena.json), sem rede nem arquivos externos.
     let op = Opcoes {
         pacote: Some("jogo".to_string()),
