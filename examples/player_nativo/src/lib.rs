@@ -29,6 +29,7 @@ pub mod scripts;
 pub mod tela;
 pub mod tempo;
 pub mod texto_ttf;
+pub mod tilemap;
 pub mod ui;
 
 #[cfg(feature = "sdl")]

@@ -50,6 +50,15 @@ impl<'a> Mapa<'a> {
             .unwrap_or(0.0)
     }
 
+    /// `paleta[k-1].lados` (quais lados do tile bloqueiam; ver `Body.lados`). `None` = todos.
+    pub(crate) fn lados(&self, k: f64) -> Option<&'a Value> {
+        if k > 0.0 {
+            self.paleta.get(k as usize - 1)?.get("lados")
+        } else {
+            None
+        }
+    }
+
     /// `k > 0 && paleta[k-1].solido`.
     pub(crate) fn solido(&self, k: f64) -> bool {
         k > 0.0
@@ -162,8 +171,13 @@ impl Cena {
                         c += 1;
                         continue;
                     }
+                    // Uma sequência só junta células com os mesmos `lados` (tile "só por cima" não vira parede).
+                    let lados = m.lados(m.valor(c, r));
                     let mut c1 = c;
-                    while c1 < m.colunas && m.solido(m.valor(c1, r)) {
+                    while c1 < m.colunas
+                        && m.solido(m.valor(c1, r))
+                        && m.lados(m.valor(c1, r)) == lados
+                    {
                         c1 += 1;
                     }
                     let mut obj = Map::new();
@@ -179,6 +193,9 @@ impl Cena {
                     b.insert("h".into(), Value::from(s));
                     b.insert("massa".into(), Value::from(0.0));
                     b.insert("elasticidade".into(), Value::from(0.0));
+                    if let Some(l) = lados {
+                        b.insert("lados".into(), l.clone());
+                    }
                     obj.insert("Body".into(), Value::Object(b));
                     obj.insert(
                         "Etiquetas".into(),
@@ -202,4 +219,48 @@ fn obj1(k: &str, v: Value) -> Value {
     let mut m = Map::new();
     m.insert(k.to_string(), v);
     Value::Object(m)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use serde_json::json;
+
+    fn colisores(c: &Cena) -> Vec<(f64, Option<Value>)> {
+        let mut v: Vec<(f64, Option<Value>)> = c
+            .find_all("_tile")
+            .into_iter()
+            .map(|id| {
+                let e = c.get(id).unwrap();
+                let b = e.componente("Body").unwrap();
+                (b["w"].as_f64().unwrap(), b.get("lados").cloned())
+            })
+            .collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v
+    }
+
+    fn mapa(paleta: Value) -> Cena {
+        let mut c = Cena::nova();
+        c.create(&json!({"nome": "mapa", "Transform": {"x": 0, "y": 0},
+            "Tiles": {"tamanho": 10, "colunas": 4, "linhas": 1, "dados": [1, 1, 2, 2], "paleta": paleta}}))
+            .unwrap();
+        c.tiles();
+        c
+    }
+
+    #[test]
+    fn sem_lados_junta_a_sequencia_inteira() {
+        let c = mapa(json!([{"solido": true}, {"solido": true}]));
+        assert_eq!(colisores(&c), vec![(40.0, None)]);
+    }
+
+    #[test]
+    fn lados_diferentes_nao_se_juntam_e_vao_para_o_body() {
+        let c = mapa(json!([{"solido": true}, {"solido": true, "lados": ["cima"]}]));
+        assert_eq!(
+            colisores(&c),
+            vec![(20.0, None), (20.0, Some(json!(["cima"])))]
+        );
+    }
 }
