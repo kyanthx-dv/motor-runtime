@@ -916,6 +916,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut falar_tecla = false;
     let mut coletar_tecla = false;
     let mut falar_toque: Option<(f32, f32)> = None;
+    // Mouse/dedo para as variáveis `mouse_*` (só as que o jogo declara em `estado.vars`).
+    let mut ponteiro_tela: (f32, f32) = (0.0, 0.0);
+    let mut ponteiro_apertado = false;
+    // Qual dedo comanda o ponteiro (os outros dedos, em joysticks por exemplo, não mexem nele).
+    let mut ponteiro_dedo: Option<i64> = None;
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
     // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
@@ -1017,6 +1022,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         crate::armas::Catalogo::default()
     };
     let mut armas = crate::armas::Armas::novo();
+    // Giro extra do desenho por objeto (balas de sprite apontando para onde vão), em radianos.
+    let mut rot_extra: HashMap<u64, f64> = HashMap::new();
     let mut emissores = if modo_pacote {
         particulas::ler(&cena.estado)?
     } else {
@@ -1209,6 +1216,43 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::FingerDown { .. } => entrada_fisica = false,
                 _ => {}
             }
+            match &ev {
+                Event::MouseMotion { x, y, which, .. } if *which != MOUSE_DO_TOQUE => {
+                    ponteiro_tela = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                }
+                Event::MouseButtonDown {
+                    mouse_btn: MouseButton::Left,
+                    x,
+                    y,
+                    which,
+                    ..
+                } if *which != MOUSE_DO_TOQUE => {
+                    ponteiro_tela = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                    ponteiro_apertado = true;
+                }
+                Event::MouseButtonUp {
+                    mouse_btn: MouseButton::Left,
+                    which,
+                    ..
+                } if *which != MOUSE_DO_TOQUE => ponteiro_apertado = false,
+                Event::FingerDown {
+                    finger_id, x, y, ..
+                } if ponteiro_dedo.is_none() => {
+                    ponteiro_dedo = Some(*finger_id);
+                    ponteiro_tela = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                    ponteiro_apertado = true;
+                }
+                Event::FingerMotion {
+                    finger_id, x, y, ..
+                } if ponteiro_dedo == Some(*finger_id) => {
+                    ponteiro_tela = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
+                }
+                Event::FingerUp { finger_id, .. } if ponteiro_dedo == Some(*finger_id) => {
+                    ponteiro_dedo = None;
+                    ponteiro_apertado = false;
+                }
+                _ => {}
+            }
             // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
             if modo_pacote && !menu_aberto(&menu) && !interface.is_empty() {
                 match &ev {
@@ -1230,6 +1274,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     } if *which != MOUSE_DO_TOQUE && !mouse_oculto => {
                         let p = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         if controles_ui.baixo(-1, p) {
+                            ponteiro_apertado = false;
                             continue;
                         }
                         falar_toque = Some(p);
@@ -1256,6 +1301,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     } => {
                         let p = ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
                         if controles_ui.baixo(*finger_id, p) {
+                            if ponteiro_dedo == Some(*finger_id) {
+                                ponteiro_dedo = None;
+                                ponteiro_apertado = false;
+                            }
                             continue;
                         }
                         falar_toque = Some(p);
@@ -1698,6 +1747,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 filtros = crate::filtros::ler(&cena.estado)?;
                 cat_armas = crate::armas::ler(&cena.estado)?;
                 armas = crate::armas::Armas::novo();
+                rot_extra.clear();
                 regras_jogo = regras::ler(&cena.estado)?;
                 dialogo = crate::dialogo::ler(&cena.estado)?.map(crate::dialogo::Controle::novo);
                 quests = crate::quests::Quests::ler(&cena.estado)?;
@@ -1860,6 +1910,23 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 );
             }
             let apertados_ui = apertados.clone();
+            // Posição do mouse/dedo e clique, para quem declarar `mouse_x`, `mouse_y`, `mouse_tela_x`, `mouse_tela_y`
+            // ou `mouse_apertado` em `estado.vars`.
+            if cena.var_ler("mouse_x").is_ok() || cena.var_ler("mouse_y").is_ok() {
+                let (mx, my) =
+                    VistaCamera::ler(&cena.estado, 1.0, tela_viva).para_mundo(ponteiro_tela);
+                let _ = cena.var_definir("mouse_x", &serde_json::json!(mx));
+                let _ = cena.var_definir("mouse_y", &serde_json::json!(my));
+            }
+            let _ = cena.var_definir(
+                "mouse_tela_x",
+                &serde_json::json!(f64::from(ponteiro_tela.0)),
+            );
+            let _ = cena.var_definir(
+                "mouse_tela_y",
+                &serde_json::json!(f64::from(ponteiro_tela.1)),
+            );
+            let _ = cena.var_definir("mouse_apertado", &serde_json::json!(ponteiro_apertado));
             // Joysticks com `vars` (mira, câmera, o que o dev quiser) escrevem nas variáveis dele.
             for (vars, l) in controles_ui.joysticks_vars() {
                 let mut por = |nome: &Option<String>, valor: serde_json::Value| {
@@ -1986,6 +2053,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
                 fila_comp.extend(a.chamadas.iter().cloned());
                 evs.extend(a.eventos);
+                rot_extra.extend(a.rotacoes.iter().copied());
+                if a.destruiu || rot_extra.len() > 256 {
+                    rot_extra.retain(|id, _| cena.get(*id).is_some());
+                }
                 if let Some(d) = &mut audio {
                     for n in &a.emitidos {
                         if let Some(som) = sons.get(n) {
@@ -2035,6 +2106,25 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
                 if a.destruiu || !a.criados.is_empty() {
                     anterior.limpar();
+                }
+            }
+            // Comandos `armas.*` (regras, scripts, coletáveis) vão para o sistema de armas.
+            if fila_comp.iter().any(|c| c.comando.starts_with("armas.")) {
+                let (para_armas, resto): (Vec<_>, Vec<_>) = std::mem::take(&mut fila_comp)
+                    .into_iter()
+                    .partition(|c| c.comando.starts_with("armas."));
+                fila_comp = resto;
+                if cat_armas.vazio() {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    let erro = "armas: comando armas.* sem nenhuma arma (estado.armas ou objeto com `Arma`)";
+                    if registro_erros.registrar(cena_nome, "armas", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
+                } else {
+                    for c in &para_armas {
+                        armas.pedir(&cena, &cat_armas, c);
+                    }
                 }
             }
             if !fila_comp.is_empty() {
@@ -2396,6 +2486,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 h,
                             });
                             let flip_x = s.flip_x ^ viradas_ids.get(&id).copied().unwrap_or(false);
+                            let extra_rot = if rot_extra.is_empty() {
+                                0.0
+                            } else {
+                                rot_extra.get(&id).copied().unwrap_or(0.0)
+                            };
                             let opaco = match (s.esmaecer, pos_jogador) {
                                 (Some(minimo), Some(j)) => {
                                     let ret = (
@@ -2420,7 +2515,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     handle: s.handle,
                                     recorte,
                                     destino,
-                                    rotacao: s.rotacao,
+                                    rotacao: s.rotacao + extra_rot,
                                     flip_x,
                                     flip_y: s.flip_y,
                                 }
@@ -2430,7 +2525,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     handle: s.handle,
                                     recorte,
                                     destino,
-                                    rotacao: s.rotacao,
+                                    rotacao: s.rotacao + extra_rot,
                                     flip_x,
                                     flip_y: s.flip_y,
                                 }
@@ -2439,7 +2534,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     handle: s.handle,
                                     recorte,
                                     destino,
-                                    rotacao: s.rotacao,
+                                    rotacao: s.rotacao + extra_rot,
                                     flip_x,
                                     flip_y: s.flip_y,
                                 }

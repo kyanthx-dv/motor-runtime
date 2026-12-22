@@ -71,7 +71,7 @@ Detalhes e JSON de cada item: **`docs/GUIA-RAPIDO.md`** (leia a seção do item 
 - Várias cenas (`cenas/*.json`), menus, tela de loja, salvar/carregar, volume.
 - UI: painel, botão (com `icone`), imagem clicável, texto, barra, alternar, slider, joystick (com `vars` escreve mira/direção em variáveis suas), lista; 9-slice; `layout: "coluna"|"linha"`, `conteudo: "auto"`, rolagem.
 - Componentes prontos (ex.: `vida`) e `chamar`; scripts Rhai com `ao_iniciar`, `a_cada_passo(e, dt)` etc.
-- Armas prontas (`estado.armas` + `Armas`): espada, pistola, espingarda, munição, knockback; `estado.filtro_imagem` (`nitido`/`suave`); câmera lenta e `hit_stop` em regras e scripts.
+- Armas prontas (`estado.armas` + `Armas`): espada, pistola, espingarda, munição, knockback; qualquer objeto porta armas (inimigo, torre), mira por joystick/mouse/ângulo/alvo mais próximo, `disparo` botão/mira/soltar/automático, comandos `armas.*`, arma como objeto (`Arma` + `Coletavel`), bala de `modelo`; variáveis `mouse_x`/`mouse_y`/`mouse_apertado` (veja GUIA-RAPIDO, "Armas livres"); `estado.filtro_imagem` (`nitido`/`suave`); câmera lenta e `hit_stop` em regras e scripts.
 - Cursor: `estado.cursor` (`jogo: escondido`, `liberar: "Tab"`), `cursor_cena`.
 - Erros do jogo: `--erros`.
 
@@ -79,7 +79,7 @@ Para um jogo completo de plataforma com menu, loja, fases, UI e salvar, **copie*
 
 ## 5. Ainda NÃO existe (diga "não dá" ao usuário, não improvise)
 
-- Velocidade por objeto (só a global existe); inimigos que usam armas.
+- Velocidade por objeto (só a global existe); arma visível na mão.
 - Variáveis de lista/tabela; gamepad; cursor travado no centro.
 - Chamadas síncronas de componente com valor de retorno.
 - Editor visual pronto para uso (o editor Flutter ainda está em construção): o jogo se escreve em JSON.

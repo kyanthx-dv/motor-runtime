@@ -660,10 +660,26 @@ Espada, pistola, espingarda: você só escolhe os números. O sistema cuida de a
 - **`corpo`:** `alcance` (10 a 300 px) e `arco` (10 a 360 graus). Acerta tudo com `vida` na frente, de uma vez.
 - **`distancia`:** `municao` (1 a 999; sem o campo = infinita), `recarga` (recarrega sozinha ao esvaziar) e `projetil`: `velocidade`, `alcance`, `tamanho`, `cor`, `quantidade` (balas por tiro), `espalhamento` (graus do leque), `atravessa` (passa pelos alvos) e `modelo` (nome de um objeto da cena para clonar como bala, ex. com `Sprite`). A bala some ao bater em parede, tile ou corpo parado.
 - **Alvo** = objeto com o componente `vida`. O dano é o comando `vida.dano` (não machuca a mesma equipe, respeita `invencivel`); ao chegar a 0 sai `vida.morreu` para as regras (`destruir`, partículas, pontos). Sem `vida`, o objeto não é atingido.
-- **Mira:** a última direção apertada (teclado, direcional ou joystick); começa para a direita. O knockback vale ~0,18 s e vence a IA nesse tempo.
+- **Mira (padrão):** a última direção de movimento (teclado, direcional ou joystick); começa para a direita. O knockback vale ~0,18 s e vence a IA nesse tempo. Para mirar de outro jeito, veja "Armas livres" abaixo.
 - **Variáveis** (já declaradas): `arma_atual`, `arma_nome`, `arma_municao`, `arma_max`, `arma_infinita`, `arma_recarregando`, `botao_atacar`, `botao_trocar_arma`. Use no HUD (`{arma_nome}`, `{arma_municao}/{arma_max}`) e nas condições. Para celular, botões da interface com `"entrada": "atacar"` e `"entrada": "trocar_arma"`.
 - **Eventos** para regras (`{"evento": "componente", "nome": "arma.acertou"}`): `arma.disparou`, `arma.acertou`, `arma.vazia`, `arma.recarregou`, `arma.trocou`.
-- **Limites (v1):** um portador por cena (o primeiro objeto com `Armas`); inimigos ainda não usam armas; até 12 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
+- **Limites:** até 32 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
+
+### Armas livres (qualquer objeto, mira e disparo à sua escolha)
+
+Nada aqui é obrigatório; sem estes campos tudo funciona como acima.
+
+- **Qualquer objeto porta armas** (jogador, inimigo, NPC, torre): basta o componente `Armas` (`"tem": []` começa sem arma). Quem lê o botão de atacar é só o portador com `"controle": "jogador"` (padrão: quem tem a etiqueta `jogador`, ou o único portador da cena). Os outros usam `"controle": "nenhum"` e atacam por `disparo` ou por comando. `botoes: {"atacar": "meu_botao", "trocar": "outro"}` troca os nomes das variáveis de botão (declare-as em `estado.vars`).
+- **`mira`** (de onde vem a direção; se a fonte estiver inativa vale o movimento):
+  - `{"variaveis": {"x": "mira_x", "y": "mira_y", "ativo": "mirando"}}`: um joystick com `vars` (ou um script) escreve a direção.
+  - `{"ponto": {"x": "mouse_x", "y": "mouse_y", "ativo": "mouse_apertado"}}`: mira do portador até um ponto do mundo (mouse, toque, ou qualquer posição que seu script guarde). Com `"disparo": "mira"` ou `"automatico"`, use `ativo` (ex. `mouse_apertado`), senão a mira fica sempre ativa e atira sem parar.
+  - `{"angulo": {"variavel": "ang", "ativo": "mirando"}}`: ângulo em graus (0 = direita, 90 = baixo).
+  - `{"mais_proximo": {"etiqueta": "inimigo", "alcance": 240}}`: o objeto com `vida` mais próximo (de outra equipe; a `etiqueta` é opcional).
+- **`disparo`**: `"botao"` (padrão), `"mira"` (atira enquanto a fonte de mira está ativa: joystick de mira estilo Free Fire), `"soltar"` (atira ao soltar a mira) ou `"automatico"` (atira sempre que houver alvo/mira ativa: torres e inimigos). O botão de atacar continua valendo junto.
+- **Comandos** (regra `chamar`, script `e.chamar(alvo, "armas.atacar", #{})` ou `Coletavel.chamar`): `armas.atacar`, `armas.trocar`, `armas.recarregar`, `armas.mirar` (`x`+`y` ou `angulo`), `armas.dar` (`arma`, `equipar` = false para não equipar, `municao` = quantidade; se já tem a arma, vira munição), `armas.tirar` (`arma`), `armas.equipar` (`arma`). Valem a partir do passo seguinte. Eventos novos: `arma.pegou`, `arma.perdeu` (com `arma` e `entidade`).
+- **Arma como objeto do mapa:** um objeto com o componente `Arma` (mesmos campos de uma arma de `estado.armas`, mais `id` opcional; sem `id` vale o nome do objeto) define a arma. Junte um `Coletavel` com `"chamar": [{"comando": "armas.dar", "args": {"arma": "machado"}}]` e ele vira uma arma no chão que quem passar pega. Vários objetos podem repetir a mesma definição.
+- **Bala com visual seu:** `projetil.modelo` é o nome de qualquer objeto da cena (com `Sprite`, corpo, script...). Ele é clonado a cada tiro; `"alinhar": true` (padrão) gira a imagem para onde a bala vai, então desenhe-a apontando para a direita. Deixe o objeto-modelo fora do mapa (ex. `x: -500`).
+- **Mouse, toque e joystick em variáveis:** declare em `estado.vars` o que quiser receber: `mouse_x`/`mouse_y` (posição no mundo), `mouse_tela_x`/`mouse_tela_y` (posição na tela lógica), `mouse_apertado` (botão esquerdo ou dedo; não conta se o toque pegou um controle de jogo). Joystick: veja `vars` em "controles de jogo". Scripts leem essas variáveis como qualquer outra.
 
 ## Coletáveis (`Coletavel`)
 

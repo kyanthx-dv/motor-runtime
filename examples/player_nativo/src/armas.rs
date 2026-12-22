@@ -25,6 +25,8 @@
 //!   esvaziar) e `projetil`: `velocidade` (50 a 2000), `alcance` (20 a 3000 px), `tamanho` (2 a 40), `cor`, `quantidade`
 //!   (1 a 12 balas por tiro), `espalhamento` (0 a 180 graus), `atravessa` (a bala passa pelos alvos) e `modelo` (nome de
 //!   um objeto da cena para clonar como bala, ex. com `Sprite`; sem ele a bala é um quadradinho colorido).
+//! - Armas livres (qualquer portador, `mira`, `disparo`, comandos `armas.*`, arma como objeto com `Arma`): veja
+//!   `docs/GUIA-RAPIDO.md`, "Armas livres".
 //! - Alvo = objeto com o componente `vida`. Dano é `vida.dano` (não machuca aliado, respeita `invencivel`); quando
 //!   `atual` chega a 0 sai `vida.morreu` para as regras. A bala some ao bater numa parede ou num corpo parado.
 //! - Variáveis (declaradas sozinhas): `arma_atual` (id), `arma_nome`, `arma_municao`, `arma_max`, `arma_infinita`,
@@ -42,7 +44,7 @@ use runtime_core::Cena;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-const MAX_ARMAS: usize = 12;
+const MAX_ARMAS: usize = 32;
 const MAX_PROJETEIS: usize = 120;
 const DUR_EMPURRAO: f64 = 0.18;
 
@@ -69,6 +71,8 @@ pub struct Projetil {
     pub espalhamento: f64,
     pub atravessa: bool,
     pub modelo: Option<String>,
+    /// A bala de `modelo` gira para apontar para onde vai (o sprite do modelo deve olhar para a direita).
+    pub alinhar: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -151,6 +155,7 @@ fn ler_projetil(v: Option<&Value>, onde: &str) -> Result<Projetil, String> {
             "espalhamento",
             "atravessa",
             "modelo",
+            "alinhar",
         ],
         &onde,
     )?;
@@ -175,6 +180,11 @@ fn ler_projetil(v: Option<&Value>, onde: &str) -> Result<Projetil, String> {
         Some(Value::Bool(b)) => *b,
         Some(_) => return Err(format!("{onde}: `atravessa` é true ou false")),
     };
+    let alinhar = match o.get("alinhar") {
+        None => true,
+        Some(Value::Bool(b)) => *b,
+        Some(_) => return Err(format!("{onde}: `alinhar` é true ou false")),
+    };
     Ok(Projetil {
         velocidade: num(o, "velocidade", &onde, 50.0, 2000.0, 400.0)?,
         alcance: num(o, "alcance", &onde, 20.0, 3000.0, 400.0)?,
@@ -184,6 +194,7 @@ fn ler_projetil(v: Option<&Value>, onde: &str) -> Result<Projetil, String> {
         espalhamento: num(o, "espalhamento", &onde, 0.0, 180.0, 0.0)?,
         atravessa,
         modelo: texto(o, "modelo", &onde)?,
+        alinhar,
     })
 }
 
@@ -291,6 +302,51 @@ impl Catalogo {
 
 /// Antes de ler a cena: declara as variáveis de que o sistema precisa.
 pub fn preparar(json: &mut Value) -> Result<(), String> {
+    // Armas definidas por objetos do mapa (componente `Arma`) entram no catálogo.
+    let mut achadas: Vec<(String, Value)> = Vec::new();
+    if let Some(ents) = json.get("entidades").and_then(Value::as_array) {
+        for e in ents {
+            let Some(arma) = e.get("Arma") else { continue };
+            let nome = e.get("nome").and_then(Value::as_str).unwrap_or("");
+            let onde = format!("objeto \"{nome}\": Arma");
+            let o = arma
+                .as_object()
+                .ok_or_else(|| format!("{onde} precisa ser um objeto"))?;
+            let id = id_da_arma(nome, arma).ok_or_else(|| {
+                format!("{onde}: dê um `id` (letras minúsculas, números e _, até 24)")
+            })?;
+            let mut def = o.clone();
+            def.remove("id");
+            achadas.push((id, Value::Object(def)));
+        }
+    }
+    if !achadas.is_empty() {
+        let estado = json
+            .as_object_mut()
+            .ok_or("a cena precisa ser um objeto")?
+            .entry("estado")
+            .or_insert_with(|| Value::Object(Map::new()))
+            .as_object_mut()
+            .ok_or("estado precisa ser um objeto")?;
+        let armas = estado
+            .entry("armas")
+            .or_insert_with(|| Value::Object(Map::new()))
+            .as_object_mut()
+            .ok_or("estado.armas precisa ser um objeto")?;
+        for (id, def) in achadas {
+            match armas.get(&id) {
+                None => {
+                    armas.insert(id, def);
+                }
+                Some(x) if *x == def => {}
+                Some(_) => {
+                    return Err(format!(
+                        "a arma \"{id}\" está definida duas vezes com valores diferentes (estado.armas e/ou objetos com `Arma`)"
+                    ))
+                }
+            }
+        }
+    }
     let Some(estado) = json.get_mut("estado").and_then(Value::as_object_mut) else {
         return Ok(());
     };
@@ -337,12 +393,34 @@ pub fn validar(cena: &Cena, cat: &Catalogo) -> Result<(), String> {
         let o = c
             .as_object()
             .ok_or_else(|| format!("{quem}: Armas precisa ser um objeto"))?;
-        so_estas(o, &["tem", "atual"], &format!("{quem}: Armas"))?;
-        let tem = o
-            .get("tem")
-            .and_then(Value::as_array)
-            .filter(|t| !t.is_empty())
-            .ok_or_else(|| format!("{quem}: Armas.tem é a lista de armas (ex. [\"espada\"])"))?;
+        so_estas(
+            o,
+            &["tem", "atual", "controle", "mira", "disparo", "botoes"],
+            &format!("{quem}: Armas"),
+        )?;
+        let tem = o.get("tem").and_then(Value::as_array).ok_or_else(|| {
+            format!("{quem}: Armas.tem é a lista de armas (ex. [\"espada\"], ou [] para começar sem arma)")
+        })?;
+        let cfg = ler_config(o, true, &format!("{quem}: Armas"))?;
+        let vars = cena.estado.get("vars");
+        let declarada = |n: &str| vars.and_then(|v| v.get(n)).is_some();
+        let mut usadas: Vec<&str> = vec![&cfg.btn_atacar, &cfg.btn_trocar];
+        match &cfg.mira {
+            FonteMira::Variaveis { x, y, ativo } | FonteMira::Ponto { x, y, ativo } => {
+                usadas.extend([x.as_str(), y.as_str()]);
+                usadas.extend(ativo.as_deref());
+            }
+            FonteMira::Angulo { variavel, ativo } => {
+                usadas.push(variavel);
+                usadas.extend(ativo.as_deref());
+            }
+            _ => {}
+        }
+        if let Some(n) = usadas.into_iter().find(|n| !declarada(n)) {
+            return Err(format!(
+                "{quem}: Armas usa a variável \"{n}\", que não existe em estado.vars (declare-a)"
+            ));
+        }
         for a in tem {
             let a = a.as_str().unwrap_or("");
             if !cat.0.contains_key(a) {
@@ -362,6 +440,181 @@ pub fn validar(cena: &Cena, cat: &Catalogo) -> Result<(), String> {
     Ok(())
 }
 
+/// De onde vem a direção da mira de um portador.
+#[derive(Debug, Clone, PartialEq)]
+enum FonteMira {
+    /// A última direção de movimento (padrão).
+    Movimento,
+    /// Variáveis do jogo (joystick de mira, mouse ou script): `x`/`y` e, se quiser, `ativo`.
+    Variaveis {
+        x: String,
+        y: String,
+        ativo: Option<String>,
+    },
+    /// Um ponto do mundo guardado em variáveis (ex. `mouse_x`/`mouse_y`): a mira vai do portador até ele.
+    Ponto {
+        x: String,
+        y: String,
+        ativo: Option<String>,
+    },
+    /// Uma variável com o ângulo em graus (0 = direita, 90 = baixo).
+    Angulo {
+        variavel: String,
+        ativo: Option<String>,
+    },
+    /// O alvo (objeto com `vida`) mais próximo.
+    MaisProximo {
+        etiqueta: Option<String>,
+        alcance: f64,
+    },
+}
+
+/// Quando o portador ataca.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Disparo {
+    /// Só com o botão de atacar (padrão).
+    Botao,
+    /// Enquanto estiver mirando (e com o botão).
+    Mira,
+    /// Ao soltar a mira (e com o botão).
+    Soltar,
+    /// Sempre que houver alvo na mira (torres, inimigos).
+    Automatico,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct Config {
+    jogador: bool,
+    mira: FonteMira,
+    disparo: Disparo,
+    btn_atacar: String,
+    btn_trocar: String,
+}
+
+impl Config {
+    fn padrao(jogador: bool) -> Self {
+        Self {
+            jogador,
+            mira: FonteMira::Movimento,
+            disparo: Disparo::Botao,
+            btn_atacar: "botao_atacar".into(),
+            btn_trocar: "botao_trocar_arma".into(),
+        }
+    }
+}
+
+/// Lê os campos de controle do componente `Armas` (todos opcionais).
+fn ler_config(c: &Map<String, Value>, jogador_padrao: bool, onde: &str) -> Result<Config, String> {
+    let mut cfg = Config::padrao(jogador_padrao);
+    match c.get("controle") {
+        None => {}
+        Some(Value::String(s)) if s == "jogador" => cfg.jogador = true,
+        Some(Value::String(s)) if s == "nenhum" => cfg.jogador = false,
+        Some(_) => return Err(format!("{onde}: `controle` é \"jogador\" ou \"nenhum\"")),
+    }
+    match c.get("mira") {
+        None => {}
+        Some(Value::String(s)) if s == "movimento" => {}
+        Some(Value::Object(m)) => {
+            let onde = format!("{onde}.mira");
+            so_estas(m, &["variaveis", "ponto", "angulo", "mais_proximo"], &onde)?;
+            if m.len() != 1 {
+                return Err(format!(
+                    "{onde}: use uma fonte só (variaveis, ponto, angulo ou mais_proximo)"
+                ));
+            }
+            let (nome, v) = m.iter().next().expect("len 1");
+            let o = v
+                .as_object()
+                .ok_or_else(|| format!("{onde}.{nome}: precisa ser um objeto"))?;
+            let onde = format!("{onde}.{nome}");
+            cfg.mira = match nome.as_str() {
+                "variaveis" => {
+                    so_estas(o, &["x", "y", "ativo"], &onde)?;
+                    FonteMira::Variaveis {
+                        x: texto(o, "x", &onde)?
+                            .ok_or_else(|| format!("{onde}: falta `x` (nome da variável)"))?,
+                        y: texto(o, "y", &onde)?
+                            .ok_or_else(|| format!("{onde}: falta `y` (nome da variável)"))?,
+                        ativo: texto(o, "ativo", &onde)?,
+                    }
+                }
+                "ponto" => {
+                    so_estas(o, &["x", "y", "ativo"], &onde)?;
+                    FonteMira::Ponto {
+                        x: texto(o, "x", &onde)?
+                            .ok_or_else(|| format!("{onde}: falta `x` (nome da variável)"))?,
+                        y: texto(o, "y", &onde)?
+                            .ok_or_else(|| format!("{onde}: falta `y` (nome da variável)"))?,
+                        ativo: texto(o, "ativo", &onde)?,
+                    }
+                }
+                "angulo" => {
+                    so_estas(o, &["variavel", "ativo"], &onde)?;
+                    FonteMira::Angulo {
+                        variavel: texto(o, "variavel", &onde)?
+                            .ok_or_else(|| format!("{onde}: falta `variavel` (ângulo em graus)"))?,
+                        ativo: texto(o, "ativo", &onde)?,
+                    }
+                }
+                _ => {
+                    so_estas(o, &["etiqueta", "alcance"], &onde)?;
+                    FonteMira::MaisProximo {
+                        etiqueta: texto(o, "etiqueta", &onde)?,
+                        alcance: num(o, "alcance", &onde, 10.0, 3000.0, 240.0)?,
+                    }
+                }
+            };
+        }
+        Some(_) => {
+            return Err(format!(
+                "{onde}: `mira` é \"movimento\" ou um objeto com variaveis, ponto, angulo ou mais_proximo"
+            ))
+        }
+    }
+    match c.get("disparo") {
+        None => {}
+        Some(Value::String(s)) => {
+            cfg.disparo = match s.as_str() {
+                "botao" => Disparo::Botao,
+                "mira" => Disparo::Mira,
+                "soltar" => Disparo::Soltar,
+                "automatico" => Disparo::Automatico,
+                outro => {
+                    return Err(format!(
+                    "{onde}: `disparo` \"{outro}\" desconhecido (botao, mira, soltar, automatico)"
+                ))
+                }
+            };
+        }
+        Some(_) => return Err(format!("{onde}: `disparo` é um nome de texto")),
+    }
+    if cfg.disparo != Disparo::Botao && cfg.mira == FonteMira::Movimento {
+        return Err(format!(
+            "{onde}: `disparo` \"{}\" precisa de `mira` com variaveis, ponto, angulo ou mais_proximo",
+            match cfg.disparo {
+                Disparo::Mira => "mira",
+                Disparo::Soltar => "soltar",
+                _ => "automatico",
+            }
+        ));
+    }
+    if let Some(b) = c.get("botoes") {
+        let o = b
+            .as_object()
+            .ok_or_else(|| format!("{onde}: `botoes` é {{\"atacar\": ..., \"trocar\": ...}}"))?;
+        let bonde = format!("{onde}.botoes");
+        so_estas(o, &["atacar", "trocar"], &bonde)?;
+        if let Some(n) = texto(o, "atacar", &bonde)? {
+            cfg.btn_atacar = n;
+        }
+        if let Some(n) = texto(o, "trocar", &bonde)? {
+            cfg.btn_trocar = n;
+        }
+    }
+    Ok(cfg)
+}
+
 #[derive(Debug)]
 struct Bala {
     id: u64,
@@ -371,9 +624,19 @@ struct Bala {
     acertou: HashSet<u64>,
 }
 
+/// Pedidos feitos por comandos (`armas.atacar`, `armas.trocar`...) para o próximo passo.
 #[derive(Debug, Default)]
-pub struct Armas {
-    dono: Option<u64>,
+struct Pedidos {
+    atacar: bool,
+    trocar: bool,
+    recarregar: bool,
+    mirar: Option<(f64, f64)>,
+}
+
+/// Estado de quem porta armas (qualquer objeto com o componente `Armas`).
+#[derive(Debug)]
+struct Portador {
+    cfg: Config,
     tem: Vec<String>,
     atual: usize,
     municao: HashMap<String, u32>,
@@ -381,9 +644,21 @@ pub struct Armas {
     recarga: f64,
     mira: (f64, f64),
     trocar_antes: bool,
+    mirando_antes: bool,
+    pedidos: Pedidos,
+}
+
+#[derive(Debug, Default)]
+pub struct Armas {
+    portadores: BTreeMap<u64, Portador>,
     balas: Vec<Bala>,
     empurroes: HashMap<u64, (f64, f64, f64)>,
     iniciado: bool,
+    passos: u64,
+    avisou_sem_jogador: bool,
+    /// Eventos e erros dos comandos, entregues no próximo passo.
+    eventos_pend: Vec<(String, Value)>,
+    erros_pend: Vec<String>,
 }
 
 /// O que um quadro de armas pede ao jogo.
@@ -396,6 +671,8 @@ pub struct Saida {
     pub tempo: Vec<Pedido>,
     /// Balas novas: `(id, de onde vem o visual)`.
     pub criados: Vec<(u64, Origem)>,
+    /// Giro (radianos) a somar à rotação do desenho de um objeto: bala de sprite apontando para onde vai.
+    pub rotacoes: Vec<(u64, f64)>,
     /// Alguma entidade foi destruída (o jogo precisa limpar os visuais).
     pub destruiu: bool,
     pub erros: Vec<String>,
@@ -437,6 +714,57 @@ fn unit(x: f64, y: f64) -> (f64, f64) {
     }
 }
 
+/// Os comandos `armas.*` que o sistema entende (para regras e coletáveis validarem na carga).
+pub fn comando_valido(c: &str) -> bool {
+    matches!(
+        c,
+        "armas.atacar"
+            | "armas.trocar"
+            | "armas.recarregar"
+            | "armas.mirar"
+            | "armas.dar"
+            | "armas.tirar"
+            | "armas.equipar"
+    )
+}
+
+/// Argumentos obrigatórios de um comando `armas.*` (`armas.mirar` pede `x` e `y` ou `angulo`, conferido ao rodar).
+pub fn parametros(c: &str) -> &'static [&'static str] {
+    match c {
+        "armas.dar" | "armas.tirar" | "armas.equipar" => &["arma"],
+        _ => &[],
+    }
+}
+
+/// Id da arma de um objeto com o componente `Arma`: o campo `id` ou, sem ele, o nome do objeto.
+pub fn id_da_arma(nome: &str, arma: &Value) -> Option<String> {
+    let id = arma
+        .get("id")
+        .and_then(Value::as_str)
+        .map_or_else(|| nome.to_string(), str::to_string);
+    id_valido(&id).then_some(id)
+}
+
+fn tags_de(cena: &Cena, id: u64) -> Vec<String> {
+    cena.get(id)
+        .and_then(|e| e.componente("Etiquetas"))
+        .and_then(|t| {
+            t.as_array().map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_string))
+                    .collect()
+            })
+        })
+        .unwrap_or_default()
+}
+
+fn equipe_de(cena: &Cena, id: u64) -> String {
+    cena.get(id)
+        .and_then(|e| e.componente("basico"))
+        .and_then(|b| b.get("equipe").and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_default()
+}
+
 impl Armas {
     pub fn novo() -> Self {
         Self::default()
@@ -446,17 +774,47 @@ impl Armas {
         !cena.query(&["Armas"]).is_empty()
     }
 
-    fn iniciar(&mut self, cena: &Cena, cat: &Catalogo) {
+    /// Registra os portadores que ainda não conhecemos (os da cena e os que nasceram por clone).
+    fn registrar(&mut self, cena: &Cena, cat: &Catalogo, erros: &mut Vec<String>) {
         self.iniciado = true;
-        let Some(id) = cena.query(&["Armas"]).into_iter().next() else {
-            return;
-        };
-        let c = cena
-            .get(id)
-            .and_then(|e| e.componente("Armas"))
-            .unwrap_or(Value::Null);
-        self.dono = Some(id);
-        self.tem = c
+        let donos = cena.query(&["Armas"]);
+        let unico = donos.len() == 1;
+        for id in donos {
+            if !self.portadores.contains_key(&id) {
+                self.registrar_um(cena, cat, id, unico, erros);
+            }
+        }
+        if !self.avisou_sem_jogador
+            && self.portadores.len() > 1
+            && !self.portadores.values().any(|p| p.cfg.jogador)
+        {
+            self.avisou_sem_jogador = true;
+            erros.push(
+                "armas: há vários portadores e nenhum é o jogador: o botão de atacar não vale para ninguém. \
+                 Dê a etiqueta \"jogador\" ao seu personagem ou escreva \"controle\": \"jogador\" em Armas"
+                    .into(),
+            );
+        }
+    }
+
+    fn registrar_um(
+        &mut self,
+        cena: &Cena,
+        cat: &Catalogo,
+        id: u64,
+        unico: bool,
+        erros: &mut Vec<String>,
+    ) {
+        let Some(e) = cena.get(id) else { return };
+        let c = e.componente("Armas").unwrap_or(Value::Null);
+        let Some(o) = c.as_object() else { return };
+        let jogador_padrao = unico || tags_de(cena, id).iter().any(|t| t == "jogador");
+        let cfg =
+            ler_config(o, jogador_padrao, &format!("\"{}\": Armas", e.nome)).unwrap_or_else(|m| {
+                erros.push(format!("armas: {m}"));
+                Config::padrao(jogador_padrao)
+            });
+        let tem: Vec<String> = o
             .get("tem")
             .and_then(Value::as_array)
             .map(|t| {
@@ -465,11 +823,13 @@ impl Armas {
                     .collect()
             })
             .unwrap_or_default();
-        let atual = c.get("atual").and_then(Value::as_str);
-        self.atual = atual
-            .and_then(|a| self.tem.iter().position(|t| t == a))
+        let atual = o
+            .get("atual")
+            .and_then(Value::as_str)
+            .and_then(|a| tem.iter().position(|t| t == a))
             .unwrap_or(0);
-        for t in &self.tem {
+        let mut municao = HashMap::new();
+        for t in &tem {
             if let Some(Arma {
                 tipo: Tipo::Distancia {
                     municao: Some(m), ..
@@ -477,9 +837,24 @@ impl Armas {
                 ..
             }) = cat.0.get(t)
             {
-                self.municao.insert(t.clone(), *m);
+                municao.insert(t.clone(), *m);
             }
         }
+        self.portadores.insert(
+            id,
+            Portador {
+                cfg,
+                tem,
+                atual,
+                municao,
+                cooldown: 0.0,
+                recarga: 0.0,
+                mira: (1.0, 0.0),
+                trocar_antes: false,
+                mirando_antes: false,
+                pedidos: Pedidos::default(),
+            },
+        );
     }
 
     /// Logo depois da IA e antes da física: aplica o knockback por cima da velocidade.
@@ -500,6 +875,127 @@ impl Armas {
         }
     }
 
+    /// Comando `armas.*` chamado por regra, script ou coletável. Vale a partir do próximo passo.
+    ///
+    /// - `armas.atacar`: ataca (como apertar o botão por um passo).
+    /// - `armas.trocar`: passa para a próxima arma.
+    /// - `armas.recarregar`: começa a recarga.
+    /// - `armas.mirar` `{x, y}` ou `{angulo}` (graus): aponta a mira naquela direção.
+    /// - `armas.dar` `{arma, equipar?, municao?}`: dá a arma (ou munição, se já tiver). Pelo menos o objeto precisa
+    ///   ter o componente `Armas` (pode ser `{"tem": []}`).
+    /// - `armas.tirar` `{arma}`: tira a arma.
+    /// - `armas.equipar` `{arma}`: passa a usar a arma que já tem.
+    pub fn pedir(&mut self, cena: &Cena, cat: &Catalogo, ch: &Chamada) {
+        let comando = ch.comando.strip_prefix("armas.").unwrap_or("");
+        if !self.portadores.contains_key(&ch.alvo) {
+            let mut erros = Vec::new();
+            self.registrar_um(cena, cat, ch.alvo, false, &mut erros);
+            self.erros_pend.extend(erros);
+        }
+        let Some(p) = self.portadores.get_mut(&ch.alvo) else {
+            if cena.get(ch.alvo).is_some() {
+                self.erros_pend.push(format!(
+                    "armas: {}: o objeto precisa do componente `Armas` (pode ser {{\"tem\": []}})",
+                    ch.comando
+                ));
+            }
+            return;
+        };
+        let num = |k: &str| ch.args.get(k).and_then(Value::as_f64);
+        let arma = ch.args.get("arma").and_then(Value::as_str);
+        match comando {
+            "atacar" => p.pedidos.atacar = true,
+            "trocar" => p.pedidos.trocar = true,
+            "recarregar" => p.pedidos.recarregar = true,
+            "mirar" => {
+                if let (Some(x), Some(y)) = (num("x"), num("y")) {
+                    p.pedidos.mirar = Some(unit(x, y));
+                } else if let Some(a) = num("angulo") {
+                    let r = a.to_radians();
+                    p.pedidos.mirar = Some((r.cos(), r.sin()));
+                } else {
+                    self.erros_pend
+                        .push("armas: armas.mirar precisa de `x` e `y` ou de `angulo`".into());
+                }
+            }
+            "dar" | "tirar" | "equipar" => {
+                let Some(arma) = arma else {
+                    self.erros_pend
+                        .push(format!("armas: armas.{comando} precisa de `arma`"));
+                    return;
+                };
+                let Some(def) = cat.0.get(arma) else {
+                    self.erros_pend.push(format!(
+                        "armas: armas.{comando}: \"{arma}\" não existe (estado.armas ou objeto com `Arma`)"
+                    ));
+                    return;
+                };
+                let pos_arma = p.tem.iter().position(|t| t == arma);
+                let ev = |nome: &str| {
+                    (
+                        "componente".to_string(),
+                        json!({"nome": nome, "entidade": ch.alvo, "arma": arma}),
+                    )
+                };
+                match (comando, pos_arma) {
+                    ("dar", None) => {
+                        p.tem.push(arma.to_string());
+                        if let Tipo::Distancia {
+                            municao: Some(m), ..
+                        } = &def.tipo
+                        {
+                            let ini = num("municao").map_or(*m, |n| (n.max(0.0) as u32).min(*m));
+                            p.municao.insert(arma.to_string(), ini);
+                        }
+                        if ch.args.get("equipar").and_then(Value::as_bool) != Some(false) {
+                            p.atual = p.tem.len() - 1;
+                            p.recarga = 0.0;
+                        }
+                        self.eventos_pend.push(ev("arma.pegou"));
+                    }
+                    ("dar", Some(_)) => {
+                        // Já tem a arma: vira munição.
+                        if let Tipo::Distancia {
+                            municao: Some(m), ..
+                        } = &def.tipo
+                        {
+                            let atual = p.municao.get(arma).copied().unwrap_or(0);
+                            let novo = num("municao")
+                                .map_or(*m, |n| atual.saturating_add(n.max(0.0) as u32).min(*m));
+                            p.municao.insert(arma.to_string(), novo);
+                            self.eventos_pend.push(ev("arma.pegou"));
+                        }
+                    }
+                    ("tirar", Some(i)) => {
+                        let era_atual = p.atual == i;
+                        p.tem.remove(i);
+                        p.municao.remove(arma);
+                        if p.atual >= p.tem.len() || p.atual > i {
+                            p.atual = p.atual.saturating_sub(1).min(p.tem.len().saturating_sub(1));
+                        }
+                        if era_atual {
+                            p.recarga = 0.0;
+                        }
+                        self.eventos_pend.push(ev("arma.perdeu"));
+                    }
+                    ("equipar", Some(i)) if p.atual != i => {
+                        p.atual = i;
+                        p.recarga = 0.0;
+                        p.cooldown = 0.2;
+                        self.eventos_pend.push(ev("arma.trocou"));
+                    }
+                    ("tirar" | "equipar", None) => self.erros_pend.push(format!(
+                        "armas: armas.{comando}: o objeto não tem a arma \"{arma}\""
+                    )),
+                    _ => {}
+                }
+            }
+            outro => self.erros_pend.push(format!(
+                "armas: comando \"armas.{outro}\" desconhecido (atacar, trocar, recarregar, mirar, dar, tirar, equipar)"
+            )),
+        }
+    }
+
     /// Um passo, depois da física e antes das regras. `evs` são os eventos do passo (`gatilho` das balas).
     pub fn passo(
         &mut self,
@@ -509,36 +1005,156 @@ impl Armas {
         evs: &[(String, Value)],
         parado: bool,
     ) -> Saida {
-        let mut s = Saida::default();
-        if !self.iniciado {
-            self.iniciar(cena, cat);
-        }
-        let Some(dono) = self.dono.filter(|d| cena.get(*d).is_some()) else {
-            return s;
+        let mut s = Saida {
+            eventos: std::mem::take(&mut self.eventos_pend),
+            erros: std::mem::take(&mut self.erros_pend),
+            ..Saida::default()
         };
-        self.cooldown = (self.cooldown - dt).max(0.0);
-        // mira: a direção em que o jogador apertou por último (não a velocidade, que um empurrão também muda)
-        let (ex, ey) = cena.entrada;
-        if ex.hypot(ey) > 0.3 {
-            self.mira = unit(ex, ey);
+        // Portadores novos (clones) entram a cada ~0,17 s; os que sumiram saem na hora.
+        if !self.iniciado || self.passos.is_multiple_of(10) {
+            let mut erros = Vec::new();
+            self.registrar(cena, cat, &mut erros);
+            s.erros.extend(erros);
         }
-        if self.mira == (0.0, 0.0) {
-            self.mira = (1.0, 0.0);
+        self.passos += 1;
+        self.portadores.retain(|id, _| cena.get(*id).is_some());
+        let ids: Vec<u64> = self.portadores.keys().copied().collect();
+        for id in ids {
+            let Some(mut p) = self.portadores.remove(&id) else {
+                continue;
+            };
+            self.passo_portador(cena, cat, id, &mut p, dt, parado, &mut s);
+            self.portadores.insert(id, p);
         }
-        let id_atual = self.tem.get(self.atual).cloned().unwrap_or_default();
-        let Some(arma) = cat.0.get(&id_atual).cloned() else {
-            return s;
-        };
+        self.tratar_balas(cena, cat, evs, &mut s);
+        s
+    }
+
+    /// Direção da fonte de mira, se ela está ativa neste passo.
+    fn ler_fonte(
+        &self,
+        cena: &mut Cena,
+        id: u64,
+        cfg: &Config,
+        de: (f64, f64),
+    ) -> Option<(f64, f64)> {
+        let var_f = |cena: &mut Cena, n: &str| cena.var_ler(n).ok().and_then(|v| v.as_f64());
+        let var_b = |cena: &mut Cena, n: &str| cena.var_ler(n).ok().and_then(|v| v.as_bool());
+        match &cfg.mira {
+            FonteMira::Movimento => None,
+            FonteMira::Variaveis { x, y, ativo } => {
+                let (vx, vy) = (var_f(cena, x)?, var_f(cena, y)?);
+                let on = match ativo {
+                    Some(a) => var_b(cena, a).unwrap_or(false),
+                    None => vx.hypot(vy) > 0.3,
+                };
+                (on && vx.hypot(vy) > 1e-6).then(|| unit(vx, vy))
+            }
+            FonteMira::Ponto { x, y, ativo } => {
+                let (px, py) = (var_f(cena, x)?, var_f(cena, y)?);
+                let on = ativo
+                    .as_ref()
+                    .is_none_or(|n| var_b(cena, n).unwrap_or(false));
+                let (dx, dy) = (px - de.0, py - de.1);
+                (on && dx.hypot(dy) > 1.0).then(|| unit(dx, dy))
+            }
+            FonteMira::Angulo { variavel, ativo } => {
+                let a = var_f(cena, variavel)?.to_radians();
+                let on = ativo
+                    .as_ref()
+                    .is_none_or(|n| var_b(cena, n).unwrap_or(false));
+                on.then(|| (a.cos(), a.sin()))
+            }
+            FonteMira::MaisProximo { etiqueta, alcance } => {
+                let minha = equipe_de(cena, id);
+                let mut melhor: Option<(f64, (f64, f64))> = None;
+                for alvo in cena.query(&["vida", "Transform"]) {
+                    if alvo == id {
+                        continue;
+                    }
+                    // Distância primeiro (barata); só os que passam leem JSON de componente.
+                    let Some(t) = pos(cena, alvo) else { continue };
+                    let d = (t.0 - de.0).hypot(t.1 - de.1);
+                    if d > *alcance || melhor.is_some_and(|(m, _)| m <= d) {
+                        continue;
+                    }
+                    let vivo = cena
+                        .get(alvo)
+                        .and_then(|e| e.componente("vida"))
+                        .and_then(|v| v.get("atual").and_then(Value::as_f64))
+                        .is_none_or(|a| a > 0.0);
+                    if !vivo {
+                        continue;
+                    }
+                    if !minha.is_empty() && minha == equipe_de(cena, alvo) {
+                        continue;
+                    }
+                    if let Some(tag) = etiqueta {
+                        if !tags_de(cena, alvo).iter().any(|x| x == tag) {
+                            continue;
+                        }
+                    }
+                    melhor = Some((d, (t.0 - de.0, t.1 - de.1)));
+                }
+                melhor.map(|(_, (dx, dy))| unit(dx, dy))
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn passo_portador(
+        &mut self,
+        cena: &mut Cena,
+        cat: &Catalogo,
+        dono: u64,
+        p: &mut Portador,
+        dt: f64,
+        parado: bool,
+        s: &mut Saida,
+    ) {
+        p.cooldown = (p.cooldown - dt).max(0.0);
+        let Some(de) = pos(cena, dono) else { return };
+        // Mira: 1) a última direção de movimento (não a velocidade, que um empurrão também muda);
+        // 2) um `armas.mirar`; 3) a fonte configurada, quando ativa.
+        if p.cfg.jogador {
+            let (ex, ey) = cena.entrada;
+            if ex.hypot(ey) > 0.3 {
+                p.mira = unit(ex, ey);
+            }
+        } else if !self.empurroes.contains_key(&dono) {
+            let vx = cena.numero(dono, "Velocity", "vx").unwrap_or(0.0);
+            let vy = cena.numero(dono, "Velocity", "vy").unwrap_or(0.0);
+            if vx.hypot(vy) > 8.0 {
+                p.mira = unit(vx, vy);
+            }
+        }
+        if let Some(d) = p.pedidos.mirar.take() {
+            p.mira = d;
+        }
+        let fonte = self.ler_fonte(cena, dono, &p.cfg, de);
+        if let Some(d) = fonte {
+            p.mira = d;
+        }
+        let ativa = fonte.is_some();
+        let soltou = p.mirando_antes && !ativa;
+        p.mirando_antes = ativa;
+
+        let id_atual = p.tem.get(p.atual).cloned().unwrap_or_default();
+        let arma = cat.0.get(&id_atual).cloned();
         // recarga em andamento
-        if self.recarga > 0.0 {
-            self.recarga -= dt;
-            if self.recarga <= 0.0 {
-                self.recarga = 0.0;
-                if let Tipo::Distancia {
-                    municao: Some(m), ..
-                } = &arma.tipo
+        if p.recarga > 0.0 {
+            p.recarga -= dt;
+            if p.recarga <= 0.0 {
+                p.recarga = 0.0;
+                if let Some(Arma {
+                    tipo:
+                        Tipo::Distancia {
+                            municao: Some(m), ..
+                        },
+                    ..
+                }) = &arma
                 {
-                    self.municao.insert(id_atual.clone(), *m);
+                    p.municao.insert(id_atual.clone(), *m);
                 }
                 s.eventos.push((
                     "componente".into(),
@@ -552,36 +1168,64 @@ impl Armas {
                 .and_then(|x| x.as_bool())
                 .unwrap_or(false)
         };
-        let atacar = !parado && ler_bool(cena, "botao_atacar");
-        let trocar = !parado && ler_bool(cena, "botao_trocar_arma");
-        if trocar && !self.trocar_antes && self.tem.len() > 1 {
-            self.atual = (self.atual + 1) % self.tem.len();
-            self.recarga = 0.0;
-            self.cooldown = 0.2;
+        let pede_atacar = std::mem::take(&mut p.pedidos.atacar);
+        let pede_trocar = std::mem::take(&mut p.pedidos.trocar);
+        let pede_recarga = std::mem::take(&mut p.pedidos.recarregar);
+        let botao = p.cfg.jogador && ler_bool(cena, &p.cfg.btn_atacar);
+        let botao_trocar = p.cfg.jogador && ler_bool(cena, &p.cfg.btn_trocar);
+        let atacar = !parado
+            && (botao
+                || pede_atacar
+                || match p.cfg.disparo {
+                    Disparo::Botao => false,
+                    Disparo::Mira | Disparo::Automatico => ativa,
+                    Disparo::Soltar => soltou,
+                });
+        let trocar = !parado && ((botao_trocar && !p.trocar_antes) || pede_trocar);
+        p.trocar_antes = botao_trocar;
+        if trocar && p.tem.len() > 1 {
+            p.atual = (p.atual + 1) % p.tem.len();
+            p.recarga = 0.0;
+            p.cooldown = 0.2;
             s.eventos.push((
                 "componente".into(),
                 json!({"nome": "arma.trocou", "entidade": dono}),
             ));
         }
-        self.trocar_antes = trocar;
-        let id_atual = self.tem.get(self.atual).cloned().unwrap_or_default();
+        let id_atual = p.tem.get(p.atual).cloned().unwrap_or_default();
         let Some(arma) = cat.0.get(&id_atual).cloned() else {
-            return s;
+            if p.cfg.jogador {
+                Self::vars_sem_arma(cena);
+            }
+            return;
         };
-        if atacar && self.cooldown <= 0.0 && self.recarga <= 0.0 {
-            self.atacar(cena, dono, &id_atual, &arma, &mut s);
+        if pede_recarga && !parado {
+            self.iniciar_recarga(p, &id_atual, &arma);
         }
-        self.tratar_balas(cena, cat, dono, evs, dt, &mut s);
-        self.atualizar_vars(cena, &id_atual, &arma);
-        s
+        if atacar && p.cooldown <= 0.0 && p.recarga <= 0.0 {
+            self.atacar(cena, dono, p, &id_atual, &arma, s);
+        }
+        if p.cfg.jogador {
+            Self::atualizar_vars(cena, p, &id_atual, &arma);
+        }
     }
 
-    fn atacar(&mut self, cena: &mut Cena, dono: u64, id: &str, arma: &Arma, s: &mut Saida) {
-        let Some(p) = pos(cena, dono) else { return };
-        let (mx, my) = self.mira;
+    fn atacar(
+        &mut self,
+        cena: &mut Cena,
+        dono: u64,
+        p: &mut Portador,
+        id: &str,
+        arma: &Arma,
+        s: &mut Saida,
+    ) {
+        let Some(origem) = pos(cena, dono) else {
+            return;
+        };
+        let (mx, my) = p.mira;
         match &arma.tipo {
             Tipo::Corpo { alcance, arco } => {
-                self.cooldown = arma.cadencia;
+                p.cooldown = arma.cadencia;
                 s.eventos.push((
                     "componente".into(),
                     json!({"nome": "arma.disparou", "entidade": dono}),
@@ -595,7 +1239,7 @@ impl Armas {
                         continue;
                     }
                     let Some(t) = pos(cena, alvo) else { continue };
-                    let (dx, dy) = (t.0 - p.0, t.1 - p.1);
+                    let (dx, dy) = (t.0 - origem.0, t.1 - origem.1);
                     let d = dx.hypot(dy);
                     if d > alcance + meia_caixa(cena, alvo) {
                         continue;
@@ -611,8 +1255,8 @@ impl Armas {
             Tipo::Distancia {
                 municao, projetil, ..
             } => {
-                if municao.is_some() && self.municao.get(id).copied().unwrap_or(0) == 0 {
-                    self.cooldown = arma.cadencia;
+                if municao.is_some() && p.municao.get(id).copied().unwrap_or(0) == 0 {
+                    p.cooldown = arma.cadencia;
                     s.eventos.push((
                         "componente".into(),
                         json!({"nome": "arma.vazia", "entidade": dono}),
@@ -620,15 +1264,15 @@ impl Armas {
                     if let Some(n) = &arma.som_vazio {
                         s.emitidos.push(n.clone());
                     }
-                    self.iniciar_recarga(arma);
+                    self.iniciar_recarga(p, id, arma);
                     return;
                 }
                 if self.balas.len() + projetil.quantidade as usize > MAX_PROJETEIS {
                     return;
                 }
-                self.cooldown = arma.cadencia;
+                p.cooldown = arma.cadencia;
                 if municao.is_some() {
-                    let m = self.municao.entry(id.to_string()).or_insert(0);
+                    let m = p.municao.entry(id.to_string()).or_insert(0);
                     *m = m.saturating_sub(1);
                 }
                 let folga = meia_caixa(cena, dono) + projetil.tamanho / 2.0 + 2.0;
@@ -642,11 +1286,14 @@ impl Armas {
                     };
                     let a = base + desvio;
                     let (ux, uy) = (a.cos(), a.sin());
-                    let (x, y) = (p.0 + ux * folga, p.1 + uy * folga);
+                    let (x, y) = (origem.0 + ux * folga, origem.1 + uy * folga);
                     let (vx, vy) = (ux * projetil.velocidade, uy * projetil.velocidade);
                     match self.criar_bala(cena, projetil, (x, y), (vx, vy)) {
-                        Ok((novo, origem)) => {
-                            s.criados.push((novo, origem));
+                        Ok((novo, origem_visual)) => {
+                            s.criados.push((novo, origem_visual));
+                            if projetil.alinhar && matches!(origem_visual, Origem::Modelo(_)) {
+                                s.rotacoes.push((novo, a));
+                            }
                             self.balas.push(Bala {
                                 id: novo,
                                 dono,
@@ -665,17 +1312,23 @@ impl Armas {
                 if let Some(n) = &arma.som_disparo {
                     s.emitidos.push(n.clone());
                 }
-                if municao.is_some() && self.municao.get(id).copied().unwrap_or(0) == 0 {
-                    self.iniciar_recarga(arma);
+                if municao.is_some() && p.municao.get(id).copied().unwrap_or(0) == 0 {
+                    self.iniciar_recarga(p, id, arma);
                 }
             }
         }
     }
 
-    fn iniciar_recarga(&mut self, arma: &Arma) {
-        if let Tipo::Distancia { recarga, .. } = &arma.tipo {
-            if self.recarga <= 0.0 {
-                self.recarga = recarga.max(0.01);
+    /// Só recarrega arma com munição limitada e pente que não está cheio.
+    fn iniciar_recarga(&self, p: &mut Portador, id: &str, arma: &Arma) {
+        if let Tipo::Distancia {
+            recarga,
+            municao: Some(max),
+            ..
+        } = &arma.tipo
+        {
+            if p.recarga <= 0.0 && p.municao.get(id).copied().unwrap_or(0) < *max {
+                p.recarga = recarga.max(0.01);
             }
         }
     }
@@ -771,9 +1424,7 @@ impl Armas {
         &mut self,
         cena: &mut Cena,
         cat: &Catalogo,
-        dono: u64,
         evs: &[(String, Value)],
-        _dt: f64,
         s: &mut Saida,
     ) {
         let mut remover: Vec<u64> = Vec::new();
@@ -821,9 +1472,9 @@ impl Armas {
                     if b.acertou.insert(outro) {
                         let dir = match (pos(cena, b.id), pos(cena, outro)) {
                             (Some(a), Some(t)) => unit(t.0 - a.0, t.1 - a.1),
-                            _ => self.mira,
+                            _ => (1.0, 0.0),
                         };
-                        self.acertar(cena, dono, outro, &arma, dir, s);
+                        self.acertar(cena, b.dono, outro, &arma, dir, s);
                     }
                     if !projetil.atravessa {
                         morreu = true;
@@ -865,11 +1516,11 @@ impl Armas {
         }
     }
 
-    fn atualizar_vars(&self, cena: &mut Cena, id: &str, arma: &Arma) {
+    fn atualizar_vars(cena: &mut Cena, p: &Portador, id: &str, arma: &Arma) {
         let (m, max, inf) = match &arma.tipo {
             Tipo::Distancia {
                 municao: Some(max), ..
-            } => (self.municao.get(id).copied().unwrap_or(0), *max, false),
+            } => (p.municao.get(id).copied().unwrap_or(0), *max, false),
             _ => (0, 0, true),
         };
         let mut def = |k: &str, v: Value| {
@@ -880,7 +1531,20 @@ impl Armas {
         def("arma_municao", json!(m));
         def("arma_max", json!(max));
         def("arma_infinita", json!(inf));
-        def("arma_recarregando", json!(self.recarga > 0.0));
+        def("arma_recarregando", json!(p.recarga > 0.0));
+    }
+
+    fn vars_sem_arma(cena: &mut Cena) {
+        for (k, v) in [
+            ("arma_atual", json!("")),
+            ("arma_nome", json!("")),
+            ("arma_municao", json!(0)),
+            ("arma_max", json!(0)),
+            ("arma_infinita", json!(true)),
+            ("arma_recarregando", json!(false)),
+        ] {
+            let _ = cena.var_definir(k, &v);
+        }
     }
 }
 
@@ -920,7 +1584,7 @@ mod testes {
     #[test]
     fn erros_claros_do_catalogo() {
         let ruim = |a: Value| ler(&json!({"armas": a})).unwrap_err();
-        assert!(ruim(json!({})).contains("1 a 12"));
+        assert!(ruim(json!({})).contains("1 a 32"));
         assert!(ruim(json!({"Mau": {"tipo": "corpo"}})).contains("id inválido"));
         assert!(ruim(json!({"a": {"dano": 1}})).contains("falta `tipo`"));
         assert!(ruim(json!({"a": {"tipo": "laser"}})).contains("desconhecido"));
@@ -1008,7 +1672,7 @@ mod testes {
             a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
         }
         let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
-        assert!(!s.chamadas.is_empty() || a.cooldown > 0.0);
+        assert!(!s.chamadas.is_empty() || a.portadores.values().any(|p| p.cooldown > 0.0));
     }
 
     #[test]
@@ -1142,5 +1806,341 @@ mod testes {
         c.var_definir("botao_atacar", &json!(true)).unwrap();
         let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], true);
         assert!(s.criados.is_empty(), "com diálogo ou menu aberto não ataca");
+    }
+
+    // ---- armas livres: portadores quaisquer, mira e disparo configuráveis, comandos e armas-objeto ----
+
+    fn cena_livre(vars: Value, portadores: Vec<Value>) -> (Cena, Catalogo, Vec<u64>) {
+        let mut est = estado();
+        est["vars"] = vars;
+        let mut j = json!({"estado": est, "entidades": []});
+        preparar(&mut j).unwrap();
+        let mut c = Cena::nova();
+        c.estado = j["estado"].clone();
+        let ids = portadores.iter().map(|p| c.create(p).unwrap()).collect();
+        let cat = ler(&c.estado).unwrap();
+        validar(&c, &cat).unwrap();
+        (c, cat, ids)
+    }
+
+    fn passos(a: &mut Armas, c: &mut Cena, cat: &Catalogo, n: usize) -> Vec<Saida> {
+        (0..n)
+            .map(|_| a.passo(c, cat, 1.0 / 60.0, &[], false))
+            .collect()
+    }
+
+    fn heroi(extra: Value) -> Value {
+        let mut h = json!({"nome": "heroi", "Transform": {"x": 100, "y": 100}, "Velocity": {"vx": 0, "vy": 0},
+            "Body": {"w": 14, "h": 10, "massa": 1}, "Etiquetas": ["jogador"],
+            "Armas": {"tem": ["pistola"], "atual": "pistola"}});
+        for (k, v) in extra.as_object().unwrap() {
+            h["Armas"][k] = v.clone();
+        }
+        h
+    }
+
+    #[test]
+    fn joystick_de_mira_aponta_e_dispara_enquanto_mira() {
+        let vars = json!({"mira_x": 0, "mira_y": 0, "mirando": false});
+        let (mut c, cat, _) = cena_livre(
+            vars,
+            vec![heroi(json!({
+                "mira": {"variaveis": {"x": "mira_x", "y": "mira_y", "ativo": "mirando"}},
+                "disparo": "mira"}))],
+        );
+        let mut a = Armas::novo();
+        assert!(passos(&mut a, &mut c, &cat, 3)
+            .iter()
+            .all(|s| s.criados.is_empty()));
+        c.var_definir("mira_x", &json!(0.0)).unwrap();
+        c.var_definir("mira_y", &json!(1.0)).unwrap();
+        c.var_definir("mirando", &json!(true)).unwrap();
+        let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert_eq!(s.criados.len(), 1, "atira sem apertar botão");
+        let b = s.criados[0].0;
+        assert!(c.numero(b, "Velocity", "vy").unwrap() > 299.0);
+        assert!(c.numero(b, "Velocity", "vx").unwrap().abs() < 1.0);
+    }
+
+    #[test]
+    fn disparo_soltar_atira_so_ao_soltar_a_mira() {
+        let vars = json!({"mx": 0, "my": 0, "mirando": false});
+        let (mut c, cat, _) = cena_livre(
+            vars,
+            vec![heroi(json!({
+                "mira": {"variaveis": {"x": "mx", "y": "my", "ativo": "mirando"}},
+                "disparo": "soltar"}))],
+        );
+        let mut a = Armas::novo();
+        c.var_definir("mx", &json!(-1.0)).unwrap();
+        c.var_definir("mirando", &json!(true)).unwrap();
+        let s = passos(&mut a, &mut c, &cat, 10);
+        assert!(s.iter().all(|s| s.criados.is_empty()), "mirando não atira");
+        c.var_definir("mirando", &json!(false)).unwrap();
+        let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert_eq!(s.criados.len(), 1);
+        assert!(c.numero(s.criados[0].0, "Velocity", "vx").unwrap() < -299.0);
+    }
+
+    #[test]
+    fn mira_por_ponto_do_mouse() {
+        let vars = json!({"mouse_x": 100, "mouse_y": 100, "mouse_apertado": false});
+        let (mut c, cat, _) = cena_livre(
+            vars,
+            vec![heroi(json!({
+                "mira": {"ponto": {"x": "mouse_x", "y": "mouse_y", "ativo": "mouse_apertado"}},
+                "disparo": "mira"}))],
+        );
+        let mut a = Armas::novo();
+        c.var_definir("mouse_x", &json!(100.0)).unwrap();
+        c.var_definir("mouse_y", &json!(40.0)).unwrap();
+        assert!(passos(&mut a, &mut c, &cat, 3)
+            .iter()
+            .all(|s| s.criados.is_empty()));
+        c.var_definir("mouse_apertado", &json!(true)).unwrap();
+        let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert!(
+            c.numero(s.criados[0].0, "Velocity", "vy").unwrap() < -299.0,
+            "para cima, onde está o mouse"
+        );
+    }
+
+    #[test]
+    fn inimigo_com_arma_ataca_por_comando_e_mira_no_mais_proximo() {
+        let inimigo = json!({"nome": "torre", "Transform": {"x": 300, "y": 100}, "Velocity": {"vx": 0, "vy": 0},
+            "Body": {"w": 14, "h": 10, "massa": 0}, "basico": {"equipe": "mal"},
+            "Armas": {"tem": ["pistola"], "controle": "nenhum",
+                      "mira": {"mais_proximo": {"alcance": 300}}, "disparo": "automatico"}});
+        let (mut c, cat, ids) = cena_livre(
+            json!({}),
+            vec![heroi(json!({"controle": "nenhum"})), inimigo],
+        );
+        let (heroi, torre) = (ids[0], ids[1]);
+        c.create(&json!({"nome": "lobo", "Transform": {"x": 180, "y": 100}, "vida": {"atual": 3}, "basico": {"equipe": "mal"}}))
+            .unwrap();
+        c.create(
+            &json!({"nome": "cobaia", "Transform": {"x": 200, "y": 100}, "vida": {"atual": 3}}),
+        )
+        .unwrap();
+        let mut a = Armas::novo();
+        // O botão de atacar só vale para quem é "jogador": o herói (controle nenhum) não atira para a direita;
+        // a torre atira sozinha na "cobaia" (outra equipe, 100 px à esquerda), ignorando o lobo aliado.
+        c.var_definir("botao_atacar", &json!(true)).unwrap();
+        let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert_eq!(s.criados.len(), 1, "só a torre atira");
+        assert!(c.numero(s.criados[0].0, "Velocity", "vx").unwrap() < -299.0);
+        let _ = (heroi, torre);
+    }
+
+    #[test]
+    fn comandos_atacar_mirar_trocar_e_dar() {
+        let (mut c, cat, ids) = cena_livre(
+            json!({}),
+            vec![
+                json!({"nome": "npc", "Transform": {"x": 50, "y": 50}, "Velocity": {"vx": 0, "vy": 0},
+                "Body": {"w": 14, "h": 10, "massa": 1}, "Armas": {"tem": [], "controle": "nenhum"}}),
+            ],
+        );
+        let npc = ids[0];
+        let mut a = Armas::novo();
+        let ch = |comando: &str, args: Value| Chamada {
+            alvo: npc,
+            origem: 0,
+            comando: comando.into(),
+            args: args.as_object().unwrap().clone(),
+        };
+        a.pedir(&c, &cat, &ch("armas.atacar", json!({})));
+        assert!(
+            passos(&mut a, &mut c, &cat, 2)
+                .iter()
+                .all(|s| s.criados.is_empty()),
+            "sem arma não atira"
+        );
+        a.pedir(&c, &cat, &ch("armas.dar", json!({"arma": "pistola"})));
+        a.pedir(&c, &cat, &ch("armas.mirar", json!({"angulo": 270})));
+        a.pedir(&c, &cat, &ch("armas.atacar", json!({})));
+        let s = passos(&mut a, &mut c, &cat, 1).remove(0);
+        assert!(s
+            .eventos
+            .iter()
+            .any(|(_, d)| d["nome"] == "arma.pegou" && d["entidade"] == npc));
+        assert_eq!(s.criados.len(), 1);
+        assert!(
+            c.numero(s.criados[0].0, "Velocity", "vy").unwrap() < -299.0,
+            "270° = para cima"
+        );
+        // já tem a pistola: dar de novo vira munição
+        a.pedir(
+            &c,
+            &cat,
+            &ch("armas.dar", json!({"arma": "pistola", "municao": 5})),
+        );
+        // arma inexistente e comando desconhecido viram erro
+        a.pedir(&c, &cat, &ch("armas.dar", json!({"arma": "laser"})));
+        a.pedir(&c, &cat, &ch("armas.voar", json!({})));
+        let s = passos(&mut a, &mut c, &cat, 1).remove(0);
+        assert_eq!(s.erros.len(), 2, "{:?}", s.erros);
+        // tirar
+        a.pedir(&c, &cat, &ch("armas.tirar", json!({"arma": "pistola"})));
+        passos(&mut a, &mut c, &cat, 1);
+        a.pedir(&c, &cat, &ch("armas.atacar", json!({})));
+        assert!(passos(&mut a, &mut c, &cat, 30)
+            .iter()
+            .all(|s| s.criados.is_empty()));
+    }
+
+    #[test]
+    fn dar_arma_ja_equipada_recarrega_municao_e_dois_portadores_sao_independentes() {
+        let outro = json!({"nome": "amigo", "Transform": {"x": 10, "y": 10}, "Velocity": {"vx": 0, "vy": 0},
+            "Body": {"w": 14, "h": 10, "massa": 1}, "Armas": {"tem": ["pistola"], "controle": "nenhum"}});
+        let (mut c, cat, ids) = cena_livre(json!({}), vec![heroi(json!({})), outro]);
+        let mut a = Armas::novo();
+        c.var_definir("botao_atacar", &json!(true)).unwrap();
+        let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert_eq!(s.criados.len(), 1, "só o jogador atira com o botão");
+        assert_eq!(c.var_ler("arma_municao").unwrap(), json!(1));
+        let ch = Chamada {
+            alvo: ids[0],
+            origem: 0,
+            comando: "armas.dar".into(),
+            args: json!({"arma": "pistola", "municao": 1})
+                .as_object()
+                .unwrap()
+                .clone(),
+        };
+        a.pedir(&c, &cat, &ch);
+        c.var_definir("botao_atacar", &json!(false)).unwrap();
+        a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert_eq!(
+            c.var_ler("arma_municao").unwrap(),
+            json!(2),
+            "1 + 1 de munição"
+        );
+    }
+
+    #[test]
+    fn bala_de_modelo_gira_para_onde_vai() {
+        let mut est = estado();
+        est["armas"]["pistola"]["projetil"]["modelo"] = json!("bala_modelo");
+        let mut j = json!({"estado": est, "entidades": []});
+        preparar(&mut j).unwrap();
+        let mut c = Cena::nova();
+        c.estado = j["estado"].clone();
+        c.create(&json!({"nome": "bala_modelo", "Transform": {"x": -500, "y": 0}, "Velocity": {"vx": 0, "vy": 0},
+            "Body": {"raio": 3, "massa": 1, "sensor": true, "semGravidade": true}}))
+            .unwrap();
+        c.create(&heroi(json!({}))).unwrap();
+        let cat = ler(&c.estado).unwrap();
+        c.var_definir("botao_atacar", &json!(true)).unwrap();
+        let mut a = Armas::novo();
+        let s = a.passo(&mut c, &cat, 1.0 / 60.0, &[], false);
+        assert_eq!(s.rotacoes.len(), 1);
+        assert!(s.rotacoes[0].1.abs() < 1e-9, "para a direita = 0 rad");
+    }
+
+    #[test]
+    fn objetos_com_arma_entram_no_catalogo_e_conflito_e_erro() {
+        let mut j = json!({"entidades": [
+            {"nome": "lanca", "Arma": {"tipo": "corpo", "dano": 3, "alcance": 80}},
+            {"nome": "x", "Arma": {"id": "arco", "tipo": "distancia", "projetil": {"velocidade": 500}}}]});
+        preparar(&mut j).unwrap();
+        let cat = ler(&j["estado"]).unwrap();
+        assert_eq!(cat.0.len(), 2);
+        assert_eq!(cat.0["lanca"].dano, 3.0);
+        assert!(cat.0.contains_key("arco"));
+        // mesma definição repetida (duas lanças no chão) é aceita; definições diferentes, não
+        let mut j = json!({"entidades": [
+            {"nome": "lanca", "Arma": {"tipo": "corpo"}}, {"nome": "lanca", "Arma": {"tipo": "corpo"}}]});
+        preparar(&mut j).unwrap();
+        let mut j = json!({"entidades": [
+            {"nome": "lanca", "Arma": {"tipo": "corpo"}}, {"nome": "lanca", "Arma": {"tipo": "corpo", "dano": 9}}]});
+        assert!(preparar(&mut j).unwrap_err().contains("duas vezes"));
+        let mut j = json!({"entidades": [{"nome": "Lança Longa", "Arma": {"tipo": "corpo"}}]});
+        assert!(preparar(&mut j).unwrap_err().contains("`id`"));
+    }
+
+    #[test]
+    fn contrato_ruim_do_portador() {
+        let ruim = |extra: Value, vars: Value| {
+            let mut est = estado();
+            est["vars"] = vars;
+            let mut j = json!({"estado": est, "entidades": []});
+            preparar(&mut j).unwrap();
+            let mut c = Cena::nova();
+            c.estado = j["estado"].clone();
+            c.create(&heroi(extra)).unwrap();
+            let cat = ler(&c.estado).unwrap();
+            validar(&c, &cat).unwrap_err()
+        };
+        assert!(ruim(json!({"disparo": "mira"}), json!({})).contains("precisa de `mira`"));
+        assert!(ruim(json!({"disparo": "rajada"}), json!({})).contains("rajada"));
+        assert!(ruim(json!({"controle": "bot"}), json!({})).contains("controle"));
+        assert!(ruim(
+            json!({"mira": {"variaveis": {"x": "a", "y": "b"}}}),
+            json!({"a": 0})
+        )
+        .contains("\"b\""));
+        assert!(
+            ruim(json!({"mira": {"variaveis": {"x": "a"}}}), json!({"a": 0})).contains("falta `y`")
+        );
+        assert!(ruim(
+            json!({"mira": {"ponto": {"x": "a", "y": "b"}, "angulo": {"variavel": "a"}}}),
+            json!({})
+        )
+        .contains("uma fonte só"));
+        assert!(ruim(json!({"botoes": {"atacar": "meu_btn"}}), json!({})).contains("meu_btn"));
+        assert!(ruim(json!({"tem": ["pistola", "laser"]}), json!({})).contains("laser"));
+    }
+
+    #[test]
+    fn recarregar_so_vale_com_municao_limitada_e_pente_nao_cheio() {
+        let (mut c, cat, ids) = cena_livre(
+            json!({}),
+            vec![heroi(
+                json!({"tem": ["espingarda", "pistola"], "atual": "espingarda"}),
+            )],
+        );
+        let mut a = Armas::novo();
+        let ch = |comando: &str, args: Value| Chamada {
+            alvo: ids[0],
+            origem: 0,
+            comando: comando.into(),
+            args: args.as_object().unwrap().clone(),
+        };
+        // espingarda do teste tem munição infinita: recarregar não trava nada
+        a.pedir(&c, &cat, &ch("armas.recarregar", json!({})));
+        passos(&mut a, &mut c, &cat, 2);
+        assert_eq!(c.var_ler("arma_recarregando").unwrap(), json!(false));
+        // pistola de pente cheio também não
+        a.pedir(&c, &cat, &ch("armas.equipar", json!({"arma": "pistola"})));
+        a.pedir(&c, &cat, &ch("armas.recarregar", json!({})));
+        passos(&mut a, &mut c, &cat, 2);
+        assert_eq!(c.var_ler("arma_recarregando").unwrap(), json!(false));
+        // tirar/equipar arma que não tem vira erro
+        a.pedir(&c, &cat, &ch("armas.tirar", json!({"arma": "espada"})));
+        let s = passos(&mut a, &mut c, &cat, 1).remove(0);
+        assert!(
+            s.erros.iter().any(|e| e.contains("não tem a arma")),
+            "{:?}",
+            s.erros
+        );
+    }
+
+    #[test]
+    fn avisa_quando_ha_varios_portadores_e_nenhum_jogador() {
+        let sem_tag = |nome: &str| {
+            json!({"nome": nome, "Transform": {"x": 10, "y": 10}, "Velocity": {"vx": 0, "vy": 0},
+            "Body": {"w": 14, "h": 10, "massa": 1}, "Armas": {"tem": ["pistola"]}})
+        };
+        let (mut c, cat, _) = cena_livre(json!({}), vec![sem_tag("a"), sem_tag("b")]);
+        let mut a = Armas::novo();
+        let s = passos(&mut a, &mut c, &cat, 1).remove(0);
+        assert!(
+            s.erros.iter().any(|e| e.contains("nenhum é o jogador")),
+            "{:?}",
+            s.erros
+        );
+        let s = passos(&mut a, &mut c, &cat, 25);
+        assert!(s.iter().all(|s| s.erros.is_empty()), "avisa uma vez só");
     }
 }

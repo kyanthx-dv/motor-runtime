@@ -219,7 +219,10 @@ jog = nova("jogador", SC, SL, [85, 221, 255], 20, 20, ["jogador"],
            {"w": 14, "h": 10, "massa": 1}, {"Velocity": {"vx": 0, "vy": 0},
                                            "Script": {"arquivo": "scripts/jogador.rhai"},
                                            "basico": {"equipe": "herois"},
-                                           "Armas": {"tem": ["espada", "pistola", "espingarda"], "atual": "espada"}})
+                                           # Mira livre: o joystick da direita escreve mira_x/mira_y/mirando; arrastar = apontar e atirar.
+                                           "Armas": {"tem": ["espada", "pistola", "espingarda"], "atual": "espada",
+                                                     "mira": {"variaveis": {"x": "mira_x", "y": "mira_y", "ativo": "mirando"}},
+                                                     "disparo": "mira"}})
 anc_c, anc_l = SC + 3, SL - 2
 mer_c, mer_l = SC + 3, SL + 2
 FALAR_TODOS = ["tecla", "toque", "botao"]
@@ -241,6 +244,39 @@ for i in range(5):
     usados.append((c, l))
     nova(f"cristal{i + 1}", c, l, [120, 255, 240], 14, 14, ["cristal"], {"w": 18, "h": 18, "massa": 0, "sensor": True},
          {"Script": {"arquivo": "scripts/brilho.rhai"}})
+# Arte da bala (aponta para a direita; o motor gira para onde ela vai) e do machado.
+from PIL import Image as _Im
+_b = _Im.new("RGBA", (14, 6), (0, 0, 0, 0))
+for _x in range(2, 12):
+    for _y in (2, 3):
+        _b.putpixel((_x, _y), (255, 214, 90, 255))
+for _y in (1, 2, 3, 4):
+    _b.putpixel((12, _y), (255, 255, 230, 255))
+_b.putpixel((13, 2), (255, 255, 255, 255))
+_b.putpixel((13, 3), (255, 255, 255, 255))
+for _x in range(0, 3):
+    _b.putpixel((_x, 2), (255, 150, 60, 200))
+_b.save("assets/sprites/bala.png")
+_m = _Im.new("RGBA", (16, 16), (0, 0, 0, 0))
+for _y in range(3, 15):
+    _m.putpixel((7, _y), (140, 90, 50, 255))
+    _m.putpixel((8, _y), (110, 70, 40, 255))
+for _y in range(2, 8):
+    for _x in range(8, 14 - abs(_y - 5)):
+        _m.putpixel((_x, _y), (200, 205, 215, 255))
+_m.save("assets/sprites/machado.png")
+# Modelo da bala da pistola (fica fora da mapa): qualquer objeto serve de bala, com sprite, corpo e script próprios.
+nova("bala_modelo", (-500.0, -500.0), None, [255, 214, 90], 14, 6, ["projetil"],
+     {"raio": 3, "massa": 1, "sensor": True, "semGravidade": True, "amortecimento": 0},
+     {"Velocity": {"vx": 0, "vy": 0}, "Sprite": {"arquivo": "sprites/bala.png"}})
+# Arma como objeto do mapa: o machado no chão define a arma (componente Arma) e o coletável a entrega a quem pegar.
+nova("machado", SC + 2, SL + 1, [200, 205, 215], 16, 16, ["item"], {"w": 16, "h": 16, "massa": 0, "sensor": True},
+     {"Sprite": {"arquivo": "sprites/machado.png"},
+      "Arma": {"nome": "Machado", "tipo": "corpo", "dano": 3, "knockback": 420, "cadencia": 0.7, "alcance": 40, "arco": 200,
+               "som_disparo": "golpe", "som_acerto": "acerto", "feedback": {"tremer": 4, "hit_stop": 0.06}},
+      "Coletavel": {"modo": ["tocar", "tecla"], "distancia": 22,
+                    "chamar": [{"comando": "armas.dar", "args": {"arma": "machado"}}],
+                    "som": "cristal", "particulas": "brilho"}})
 for i in range(14):
     c, l = pega(5, usados, 3)
     usados.append((c, l))
@@ -487,7 +523,8 @@ ents[0]["Tiles"]["dados"] = [k for row in vis for k in row]
 tr = "fontes/LiberationSans-Bold.ttf"
 V = {"vida": 5, "imune": 0, "imune_t": 0, "tempo": 0, "fim": 0, "registrado": 0, "pontuacao": 0, "melhor": 0,
      "ruina": 0, "altar_ativo": 0, "dica": 1, "dica_t": 0, "aviso": 0, "aviso_t": 0,
-     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0, "bau_aberto": 0, "lobos_abatidos": 0, "guardas_abatidos": 0}
+     "curar_prev": 0, "botao_curar": False, "noite": 0, "dano_tom": 0, "bau_aberto": 0, "lobos_abatidos": 0, "guardas_abatidos": 0,
+     "mira_x": 0, "mira_y": 0, "mirando": False}
 vidro = {"cor": [0, 0, 0], "alfa": 0.6, "raio": 10, "borda": {"largura": 1, "cor": [255, 255, 255]}}
 
 
@@ -528,6 +565,8 @@ interface = [
                                                            txt("Tab troca de arma", 12, 24, 12, [200, 200, 200])],
            cond("dialogo_aberto", "==", False) + cond("arma_infinita", "==", True)),
     {"id": "stick", "tipo": "joystick", "ancora": "base_esq", "x": 30, "y": -66, "w": 170, "h": 170, "some_com_teclado": True},
+    {"id": "stick_mira", "tipo": "joystick", "ancora": "base_dir", "x": -16, "y": -126, "w": 130, "h": 130, "some_com_teclado": True,
+     "vars": {"x": "mira_x", "y": "mira_y", "ativo": "mirando"}, "cor_botao": [255, 200, 120]},
     {"id": "bt_atacar", "tipo": "botao", "forma": "circulo", "ancora": "base_dir", "x": -24, "y": -24, "w": 84, "h": 84,
      "texto": "ATACAR", "entrada": "atacar", "some_com_teclado": True, "estilo": vidro},
     {"id": "bt_trocar", "tipo": "botao", "forma": "circulo", "ancora": "base_dir", "x": -118, "y": -30, "w": 56, "h": 56,
@@ -693,7 +732,7 @@ principal = {
             "espada": {"nome": "Espada", "tipo": "corpo", "dano": 1, "knockback": 320, "cadencia": 0.38, "alcance": 34, "arco": 150,
                        "som_disparo": "golpe", "som_acerto": "acerto", "feedback": {"tremer": 2, "hit_stop": 0.04}},
             "pistola": {"nome": "Pistola", "tipo": "distancia", "dano": 1, "knockback": 180, "cadencia": 0.28, "municao": 8, "recarga": 1.1,
-                        "projetil": {"velocidade": 420, "alcance": 300, "tamanho": 6, "cor": [255, 236, 130]},
+                        "projetil": {"velocidade": 420, "alcance": 300, "tamanho": 6, "cor": [255, 236, 130], "modelo": "bala_modelo"},
                         "som_disparo": "tiro", "som_acerto": "acerto", "som_vazio": "vazio", "feedback": {"tremer": 1}},
             "espingarda": {"nome": "Espingarda", "tipo": "distancia", "dano": 1, "knockback": 260, "cadencia": 0.85, "municao": 4, "recarga": 1.8,
                            "projetil": {"quantidade": 5, "espalhamento": 34, "velocidade": 360, "alcance": 170, "tamanho": 5, "cor": [255, 190, 90]},
