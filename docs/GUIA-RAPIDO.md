@@ -269,6 +269,7 @@ Exemplo pronto: o Pulo das Moedas tem duas fases (10 moedas levam à fase 2, e m
 - `tipo`: `sistema` (com `forma`: `seta`, `texto`, `espera`, `cruz`, `mao`, `mover`, `proibido`, `redimensionar_h`, `redimensionar_v`, `redimensionar_d1`, `redimensionar_d2`), `escondido` ou `sprite`.
 - `sprite`: PNG em `assets/` de até 128x128 (o ideal é 32x32). `ponto` é o pixel da imagem que clica (padrão `[0, 0]`). É um cursor do próprio sistema: não atrasa e funciona em qualquer modo de tela.
 - No celular não há cursor e `estado.cursor` é ignorado. Só o `cena.json` principal define `cursor`.
+- `jogo` vale com o jogo rodando, `menu` com um menu aberto e `botao` sobre um clicável. **Cena com o mouse na mão** (uma loja, por exemplo): escreva `"cursor_cena": "menu"` no `estado` dessa cena (pode ser numa cena extra) e ela usa o cursor de `menu` o tempo todo, mesmo com `jogo` escondido no resto do jogo. O padrão é `"jogo"`.
 
 ## Efeitos de tela e câmera
 
