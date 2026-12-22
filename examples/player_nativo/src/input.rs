@@ -188,6 +188,10 @@ pub struct Entrada {
     ui_acao: bool,
     ui_eixo: (f32, f32),
     ui_botoes: Vec<String>,
+    /// Controle (gamepad): direcional, analógico esquerdo (já sem zona morta) e botão de ação.
+    pad_dirs: [bool; 4],
+    pad_eixo: (f32, f32),
+    pad_acao: bool,
 }
 
 fn indice(d: Direcao) -> usize {
@@ -286,7 +290,11 @@ impl Entrada {
 
     /// Botão de ação apertado agora (teclado ou toque).
     pub fn acao(&self) -> bool {
-        self.acao_tecla || self.acao_dedo.is_some() || self.botao("acao") || self.ui_acao
+        self.acao_tecla
+            || self.acao_dedo.is_some()
+            || self.botao("acao")
+            || self.ui_acao
+            || self.pad_acao
     }
 
     /// Janela perdeu o foco etc.: nada fica "preso" apertado.
@@ -300,6 +308,24 @@ impl Entrada {
         self.ui_acao = false;
         self.ui_eixo = (0.0, 0.0);
         self.ui_botoes.clear();
+        self.pad_dirs = [false; 4];
+        self.pad_eixo = (0.0, 0.0);
+        self.pad_acao = false;
+    }
+
+    /// Direcional do controle apertado ou solto.
+    pub fn pad_direcao(&mut self, d: Direcao, apertada: bool) {
+        self.pad_dirs[indice(d)] = apertada;
+    }
+
+    /// Analógico esquerdo, de -1 a 1 (a zona morta é descontada antes de chamar).
+    pub fn pad_analogico(&mut self, x: f32, y: f32) {
+        self.pad_eixo = (x, y);
+    }
+
+    /// Botão de ação do controle.
+    pub fn pad_acao(&mut self, apertada: bool) {
+        self.pad_acao = apertada;
     }
 
     /// Toque começou em (x, y) normalizados 0..1. A metade esquerda comanda o direcional (um dedo por vez); a
@@ -410,8 +436,14 @@ impl Entrada {
         let (jx, jy) = self.eixos_toque();
         let ui = |a: bool, b: bool| (b as i32 - a as i32) as f32;
         let (ux, uy) = (
-            ui(self.ui_dirs[0], self.ui_dirs[1]) + self.ui_eixo.0,
-            ui(self.ui_dirs[2], self.ui_dirs[3]) + self.ui_eixo.1,
+            ui(self.ui_dirs[0], self.ui_dirs[1])
+                + self.ui_eixo.0
+                + ui(self.pad_dirs[0], self.pad_dirs[1])
+                + self.pad_eixo.0,
+            ui(self.ui_dirs[2], self.ui_dirs[3])
+                + self.ui_eixo.1
+                + ui(self.pad_dirs[2], self.pad_dirs[3])
+                + self.pad_eixo.1,
         );
         let (x, y) = (tx + jx + ux, ty + jy + uy);
         let m = x.hypot(y);
