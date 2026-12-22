@@ -257,4 +257,44 @@ altar = [
     "........................",
     "........................"]
 desenha("altar", altar, {"o": (40, 36, 52), "s": (120, 114, 134), "l": (170, 164, 184), "w": (255, 255, 230), "y": (255, 220, 120)})
+
+# ---------- retratos (recorte do rosto, ampliado 8x sem suavizar) ----------
+os.makedirs("assets/retratos", exist_ok=True)
+for nome in ("anciao", "mercador"):
+    im = Image.open(f"assets/sprites/{nome}.png").crop((6, 2, 18, 14))
+    fundo_r = Image.new("RGBA", im.size, (24, 22, 36, 255))
+    fundo_r.alpha_composite(im)
+    fundo_r.resize((96, 96), Image.NEAREST).save(f"assets/retratos/{nome}.png")
+
+# ---------- sons sintetizados (ondas simples, 22,05 kHz, 16 bits) ----------
+import wave, struct, math
+os.makedirs("assets/sons", exist_ok=True)
+
+
+def tom(nome, notas, vol=0.3, forma="quadrada", ruido=False):
+    taxa, dados = 22050, []
+    for hz, dur in notas:
+        n = int(taxa * dur)
+        for i in range(n):
+            env = min(1.0, i / 80) * (1 - i / n)
+            if ruido:
+                v = rng.uniform(-1, 1)
+            elif forma == "quadrada":
+                v = 1.0 if math.sin(2 * math.pi * hz * i / taxa) >= 0 else -1.0
+            else:
+                v = math.sin(2 * math.pi * hz * i / taxa)
+            dados.append(int(32767 * vol * env * v))
+    with wave.open(f"assets/sons/{nome}.wav", "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(taxa)
+        w.writeframes(b"".join(struct.pack("<h", d) for d in dados))
+
+
+tom("voz", [(520, 0.035)], 0.12)
+tom("moeda", [(880, 0.06), (1320, 0.1)], 0.25)
+tom("cristal", [(660, 0.07), (880, 0.07), (1320, 0.16)], 0.25, "seno")
+tom("dano", [(150, 0.18)], 0.35, ruido=True)
+tom("chamado", [(440, 0.08), (660, 0.12)], 0.25, "seno")
+tom("vitoria", [(523, 0.12), (659, 0.12), (784, 0.12), (1047, 0.3)], 0.3, "seno")
 print("arte ok")

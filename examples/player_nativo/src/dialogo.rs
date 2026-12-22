@@ -28,6 +28,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
 pub const LINHAS: usize = 3;
+/// A voz (`som_letra`) toca a cada tantas letras reveladas.
+const LETRAS_POR_SOM: f32 = 3.0;
 pub const MAX_ESCOLHAS: usize = 4;
 const MAX_FALAS: usize = 64;
 const MAX_NOS: usize = 256;
@@ -54,6 +56,10 @@ struct No {
     escolhas: Vec<Escolha>,
     ir: Destino,
     emitir: Option<String>,
+    /// Retrato (1 + posição em `retratos`, 0 = sem), ícone (idem) e som da fala.
+    retrato: usize,
+    icone: usize,
+    som: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +67,26 @@ pub struct Dialogos {
     falas: HashMap<String, Vec<No>>,
     velocidade: f32,
     congela: bool,
+    /// Som tocado a cada poucas letras (voz da "máquina de escrever").
+    som_letra: Option<String>,
+}
+
+/// Imagens usadas (`campo` = "retrato" ou "icone") em ordem alfabética, sem repetir: a posição + 1 vira o número da variável.
+fn imagens(estado: &Value, campo: &str) -> Vec<String> {
+    let mut v: Vec<String> = estado
+        .get("dialogos")
+        .and_then(|d| d.get("falas"))
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|f| f.values())
+        .filter_map(Value::as_array)
+        .flatten()
+        .filter_map(|n| n.get(campo).and_then(Value::as_str))
+        .map(str::to_string)
+        .collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 fn texto<'a>(v: &'a Value, k: &str, onde: &str) -> Result<Option<&'a str>, String> {
@@ -118,6 +144,7 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
             "interface",
             "fonte",
             "tamanho",
+            "som_letra",
         ]
         .contains(&k.as_str())
         {
@@ -146,6 +173,15 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
                 .ok_or("estado.dialogos.colunas precisa estar entre 10 e 200")? as usize
         }
     };
+    let som_letra = match o.get("som_letra") {
+        None => None,
+        Some(Value::String(s)) if !s.is_empty() && s.len() <= 64 => Some(s.clone()),
+        Some(_) => {
+            return Err("estado.dialogos.som_letra é o nome de um som de `estado.sons`".into())
+        }
+    };
+    let retratos = imagens(estado, "retrato");
+    let icones = imagens(estado, "icone");
     let falas = o
         .get("falas")
         .and_then(Value::as_object)
@@ -194,7 +230,11 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
                 .as_object()
                 .ok_or_else(|| format!("{onde}: precisa ser um objeto"))?;
             for k in obj.keys() {
-                if !["id", "quem", "texto", "escolhas", "ir", "emitir"].contains(&k.as_str()) {
+                if ![
+                    "id", "quem", "texto", "escolhas", "ir", "emitir", "retrato", "icone", "som",
+                ]
+                .contains(&k.as_str())
+                {
                     return Err(format!("{onde}: chave desconhecida \"{k}\""));
                 }
             }
@@ -238,6 +278,13 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
                 escolhas,
                 ir: destino(f.get("ir"), &onde)?,
                 emitir: texto(f, "emitir", &onde)?.map(str::to_string),
+                retrato: texto(f, "retrato", &onde)?
+                    .and_then(|t| retratos.iter().position(|x| x == t))
+                    .map_or(0, |i| i + 1),
+                icone: texto(f, "icone", &onde)?
+                    .and_then(|t| icones.iter().position(|x| x == t))
+                    .map_or(0, |i| i + 1),
+                som: texto(f, "som", &onde)?.map(str::to_string),
             });
         }
         saida.insert(nome.clone(), nos);
@@ -246,6 +293,7 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
         falas: saida,
         velocidade,
         congela,
+        som_letra,
     }))
 }
 
@@ -273,6 +321,8 @@ const VARS: &[(&str, Inicial)] = &[
     ("dialogo_op4", || json!("")),
     ("dialogo_sel", || json!(1)),
     ("dialogo_n", || json!(0)),
+    ("dialogo_retrato", || json!(0)),
+    ("dialogo_icone", || json!(0)),
 ];
 
 /// Antes de ler a cena: declara as variáveis e, sem `"interface": "propria"`, põe a caixa padrão na interface.
@@ -286,6 +336,10 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
     let propria = d.get("interface").and_then(Value::as_str) == Some("propria");
     let fonte = d.get("fonte").and_then(Value::as_str).map(str::to_string);
     let tamanho = d.get("tamanho").and_then(Value::as_u64).unwrap_or(16);
+    let (retratos, icones) = (
+        imagens(&Value::Object(estado.clone()), "retrato"),
+        imagens(&Value::Object(estado.clone()), "icone"),
+    );
     let vars = estado
         .entry("vars")
         .or_insert_with(|| Value::Object(Map::new()))
@@ -302,11 +356,16 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
         .or_insert_with(|| Value::Array(Vec::new()))
         .as_array_mut()
         .ok_or("estado.interface precisa ser uma lista")?;
-    lista.push(caixa_padrao(fonte.as_deref(), tamanho));
+    lista.push(caixa_padrao(fonte.as_deref(), tamanho, &retratos, &icones));
     Ok(())
 }
 
-fn caixa_padrao(fonte: Option<&str>, tamanho: u64) -> Value {
+fn caixa_padrao(
+    fonte: Option<&str>,
+    tamanho: u64,
+    retratos: &[String],
+    icones: &[String],
+) -> Value {
     let aberto = json!([{"variavel": "dialogo_aberto", "op": "==", "valor": true}]);
     // Texto com a fonte escolhida (a de pixels não tem letras acentuadas).
     let txt = |mut v: Value| {
@@ -331,20 +390,32 @@ fn caixa_padrao(fonte: Option<&str>, tamanho: u64) -> Value {
              "estilo": {"cor": [255, 214, 64], "raio": 4}}]}),
         )
     };
-    let mut filhos = vec![
-        txt(
-            json!({"tipo": "texto", "texto": "{dialogo_quem}", "x": 18, "y": 10, "tamanho": tamanho + 2, "cor": [255, 214, 64]}),
-        ),
-        txt(
-            json!({"tipo": "texto", "texto": "{dialogo_l1}", "x": 18, "y": 38, "tamanho": tamanho}),
-        ),
-        txt(
-            json!({"tipo": "texto", "texto": "{dialogo_l2}", "x": 18, "y": 62, "tamanho": tamanho}),
-        ),
-        txt(
-            json!({"tipo": "texto", "texto": "{dialogo_l3}", "x": 18, "y": 86, "tamanho": tamanho}),
-        ),
-    ];
+    // Textos em duas versões: sem retrato (colados à esquerda) e com retrato (deslocados para dar lugar à imagem).
+    let mut filhos = Vec::new();
+    for (x, cond) in [(18, "=="), (116, "!=")] {
+        let se = json!([{"variavel": "dialogo_retrato", "op": cond, "valor": 0}]);
+        let mut t = |mut v: Value| {
+            v["x"] = json!(x);
+            v["se"] = se.clone();
+            filhos.push(txt(v));
+        };
+        t(
+            json!({"tipo": "texto", "texto": "{dialogo_quem}", "y": 10, "tamanho": tamanho + 2, "cor": [255, 214, 64]}),
+        );
+        t(json!({"tipo": "texto", "texto": "{dialogo_l1}", "y": 38, "tamanho": tamanho}));
+        t(json!({"tipo": "texto", "texto": "{dialogo_l2}", "y": 62, "tamanho": tamanho}));
+        t(json!({"tipo": "texto", "texto": "{dialogo_l3}", "y": 86, "tamanho": tamanho}));
+    }
+    for (i, arq) in retratos.iter().enumerate() {
+        filhos.push(
+            json!({"tipo": "imagem", "arquivo": arq, "w": 96, "h": 96, "ancora": "esq", "x": 10,
+            "se": [{"variavel": "dialogo_retrato", "op": "==", "valor": i + 1}]}),
+        );
+    }
+    for (i, arq) in icones.iter().enumerate() {
+        filhos.push(json!({"tipo": "imagem", "arquivo": arq, "w": 24, "h": 24, "ancora": "topo_dir", "x": -12, "y": 10,
+            "se": [{"variavel": "dialogo_icone", "op": "==", "valor": i + 1}]}));
+    }
     for k in 1..=4 {
         for n in 1..=k {
             filhos.push(opcao(n, k));
@@ -368,6 +439,7 @@ pub struct Controle {
     revelado: f32,
     sel: usize,
     eventos: Vec<String>,
+    sons: Vec<String>,
     mudou: bool,
 }
 
@@ -379,6 +451,7 @@ impl Controle {
             revelado: 0.0,
             sel: 0,
             eventos: Vec::new(),
+            sons: Vec::new(),
             mudou: true,
         }
     }
@@ -426,6 +499,9 @@ impl Controle {
         if let Some(e) = self.no().and_then(|n| n.emitir.clone()) {
             self.eventos.push(format!("dialogo.{e}"));
         }
+        if let Some(som) = self.no().and_then(|n| n.som.clone()) {
+            self.sons.push(som);
+        }
     }
 
     fn ir(&mut self, destino: Destino) {
@@ -453,8 +529,15 @@ impl Controle {
 
     pub fn passo(&mut self, dt: f32) {
         if self.aberto() && self.digitando() {
+            let antes = (self.revelado / LETRAS_POR_SOM) as usize;
             self.revelado += dt.max(0.0) * self.d.velocidade;
             self.mudou = true;
+            // Um "blip" a cada poucas letras (no máximo um por passo, para não encher o áudio).
+            if let Some(s) = &self.d.som_letra {
+                if (self.revelado / LETRAS_POR_SOM) as usize > antes {
+                    self.sons.push(s.clone());
+                }
+            }
         }
     }
 
@@ -504,6 +587,11 @@ impl Controle {
         self.mudou = true;
     }
 
+    /// Sons pedidos (`som` da fala e `som_letra`): o jogo toca os de `estado.sons`.
+    pub fn tomar_sons(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.sons)
+    }
+
     /// Eventos de regra acumulados (`dialogo.<x>` e `dialogo.fim`).
     pub fn tomar_eventos(&mut self) -> Vec<String> {
         std::mem::take(&mut self.eventos)
@@ -547,6 +635,9 @@ impl Controle {
                 json!(o),
             ));
         }
+        let (retrato, icone) = self.no().map_or((0, 0), |n| (n.retrato, n.icone));
+        v.push(("dialogo_retrato", json!(retrato)));
+        v.push(("dialogo_icone", json!(icone)));
         v.push(("dialogo_sel", json!(self.sel + 1)));
         v.push((
             "dialogo_n",
@@ -581,6 +672,51 @@ mod testes {
             .find(|(n, _)| *n == nome)
             .unwrap()
             .1
+    }
+
+    fn estado_rico() -> Value {
+        json!({"dialogos": {"velocidade": 30, "som_letra": "voz", "falas": {"v": [
+            {"quem": "A", "texto": "Oi", "retrato": "r/b.png", "icone": "i/x.png", "som": "chamado"},
+            {"quem": "B", "texto": "Tchau", "retrato": "r/a.png"},
+            {"quem": "C", "texto": "Sem imagem"}]}}})
+    }
+
+    #[test]
+    fn retrato_icone_e_som_viram_variaveis_e_pedidos_de_som() {
+        let mut c = Controle::novo(ler(&estado_rico()).unwrap().unwrap());
+        c.iniciar("v").unwrap();
+        // retratos em ordem alfabética: a.png = 1, b.png = 2
+        assert_eq!(var(&mut c, "dialogo_retrato"), json!(2));
+        assert_eq!(var(&mut c, "dialogo_icone"), json!(1));
+        assert_eq!(c.tomar_sons(), vec!["chamado"]);
+        c.passo(0.5); // 15 letras/s pedidas, o texto tem 2: a voz toca no máximo uma vez
+        let sons = c.tomar_sons();
+        assert!(
+            sons.len() <= 1 && sons.iter().all(|s| s == "voz"),
+            "{sons:?}"
+        );
+        c.confirmar();
+        c.confirmar();
+        assert_eq!(var(&mut c, "dialogo_retrato"), json!(1));
+        assert_eq!(var(&mut c, "dialogo_icone"), json!(0));
+        c.confirmar();
+        c.confirmar();
+        assert_eq!(var(&mut c, "dialogo_retrato"), json!(0), "sem imagem");
+    }
+
+    #[test]
+    fn caixa_padrao_cria_uma_imagem_por_retrato_e_icone() {
+        let mut j = json!({"estado": estado_rico()});
+        preparar(&mut j).unwrap();
+        let t = serde_json::to_string(&j["estado"]["interface"]).unwrap();
+        assert!(
+            t.contains("r/a.png") && t.contains("r/b.png") && t.contains("i/x.png"),
+            "{t}"
+        );
+        assert!(
+            ler(&json!({"dialogos": {"som_letra": 3, "falas": {"v": [{"texto": "a"}]}}})).is_err()
+        );
+        assert!(ler(&json!({"dialogos": {"falas": {"v": [{"texto": "a", "som": 3}]}}})).is_err());
     }
 
     #[test]

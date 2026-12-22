@@ -96,18 +96,23 @@
   "dialogos": {
    "fonte": "fontes/LiberationSans-Bold.ttf",
    "congela": false,
+   "som_letra": "voz",
    "falas": {
     "anciao": [
      {
       "quem": "Ancião",
+      "retrato": "retratos/anciao.png",
+      "som": "chamado",
       "texto": "Viajante... as Ruínas do Eco acordaram. Lobos rondam o vale."
      },
      {
       "quem": "Ancião",
+      "retrato": "retratos/anciao.png",
       "texto": "Cinco cristais do eco estão espalhados pelo mapa. Traga todos e leve ao altar."
      },
      {
       "quem": "Ancião",
+      "retrato": "retratos/anciao.png",
       "texto": "Você me ajuda?",
       "escolhas": [
        {
@@ -124,6 +129,7 @@
      {
       "id": "sim",
       "quem": "Ancião",
+      "retrato": "retratos/anciao.png",
       "texto": "Obrigado! Fuja dos lobos e cuidado com os guardas laranja.",
       "ir": "fim"
      }
@@ -131,18 +137,22 @@
     "anciao_dica": [
      {
       "quem": "Ancião",
+      "retrato": "retratos/anciao.png",
       "texto": "Procure os cristais brilhantes. O altar fica no centro das ruínas."
      }
     ],
     "anciao_ok": [
      {
       "quem": "Ancião",
+      "retrato": "retratos/anciao.png",
       "texto": "Você tem todos os cristais! Corra para o altar, no meio das ruínas."
      }
     ],
     "mercador": [
      {
       "quem": "Mercador",
+      "retrato": "retratos/mercador.png",
+      "som": "chamado",
       "texto": "Poção de cura por 3 moedas. Use com a tecla Q.",
       "escolhas": [
        {
@@ -165,6 +175,14 @@
   "persistir_dados": [
    "placar"
   ],
+  "sons": {
+   "voz": "sons/voz.wav",
+   "moeda": "sons/moeda.wav",
+   "cristal": "sons/cristal.wav",
+   "dano": "sons/dano.wav",
+   "chamado": "sons/chamado.wav",
+   "vitoria": "sons/vitoria.wav"
+  },
   "particulas": {
    "brilho": {
     "cor": [
@@ -831,6 +849,11 @@
       }
      },
      {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
       "particulas": {
        "emissor": "brilho",
        "em": "b"
@@ -857,6 +880,11 @@
      {
       "dar_item": {
        "item": "cristal"
+      }
+     },
+     {
+      "emitir": {
+       "nome": "cristal"
       }
      },
      {
@@ -901,6 +929,11 @@
       }
      },
      {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
       "particulas": {
        "emissor": "poeira",
        "em": "b"
@@ -928,6 +961,11 @@
       "somar": {
        "variavel": "vida",
        "valor": -1
+      }
+     },
+     {
+      "emitir": {
+       "nome": "dano"
       }
      },
      {
@@ -1164,6 +1202,11 @@
       }
      },
      {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
       "efeito": {
        "tipo": "flash",
        "cor": [
@@ -1265,6 +1308,11 @@
       "definir": {
        "variavel": "fim",
        "valor": 1
+      }
+     },
+     {
+      "emitir": {
+       "nome": "vitoria"
       }
      },
      {

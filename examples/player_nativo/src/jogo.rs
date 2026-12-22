@@ -1630,6 +1630,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let _ = cena.var_definir(nome, &v);
             }
             eventos_dialogo.extend(d.tomar_eventos());
+            let falados = d.tomar_sons();
+            if let Some(a) = &mut audio {
+                for n in &falados {
+                    if let Some(som) = sons.get(n) {
+                        a.lock().0.tocar(som.clone());
+                    }
+                }
+            }
         }
         let dialogo_trava = dialogo.as_ref().is_some_and(|d| d.congela());
         // Menu aberto congela o jogo, salvo o de pausa com `estado.pausa_congela: false`.
