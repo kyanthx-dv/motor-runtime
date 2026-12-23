@@ -65,6 +65,8 @@ pub struct Condicao {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Acao {
+    /// Pausa a lista de ações por N segundos do jogo (ver `Sequencias`).
+    Esperar(f64),
     Parar,
     /// Abre o menu de pausa (como o botão de pausa do menu, mas por um elemento qualquer da interface).
     Pausar,
@@ -453,6 +455,11 @@ fn acao(
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     match chave.as_str() {
+        "esperar" => corpo
+            .as_f64()
+            .filter(|s| s.is_finite() && *s > 0.0 && *s <= ESPERA_MAX)
+            .map(Acao::Esperar)
+            .ok_or_else(|| format!("{onde}: `esperar` é um número de segundos (até {ESPERA_MAX})")),
         "somar" => {
             let v = nome_var(corpo, onde, vars)?;
             if tipo(&vars[v]) != "número" {
@@ -932,17 +939,86 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
     Ok(saida)
 }
 
-/// Roda as ações de uma regra. `par` são as entidades ligadas a `a` e `b` (0 e 0 em eventos de interface).
-fn executar(
-    fazer: &[Acao],
+/// Maior espera de um passo `esperar` (segundos).
+const ESPERA_MAX: f64 = 600.0;
+const MAX_SEQUENCIAS: usize = 128;
+
+#[derive(Debug, Clone, Copy)]
+struct Pendente {
+    regra: usize,
+    prox: usize,
+    par: (u64, u64),
+    resta: f64,
+}
+
+/// Regras paradas num `esperar`. Quem chama guarda entre os passos e limpa na troca de cena.
+#[derive(Debug, Default)]
+pub struct Sequencias(Vec<Pendente>);
+
+impl Sequencias {
+    pub fn limpar(&mut self) {
+        self.0.clear();
+    }
+
+    pub fn vazio(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn rodando(&self, regra: usize, par: (u64, u64)) -> bool {
+        self.0.iter().any(|p| p.regra == regra && p.par == par)
+    }
+
+    fn guardar(&mut self, p: Pendente, saida: &mut Saida) {
+        if self.0.len() >= MAX_SEQUENCIAS {
+            saida.erros.push(format!(
+                "regras[{}]: esperas demais ao mesmo tempo (máx. {MAX_SEQUENCIAS})",
+                p.regra
+            ));
+            return;
+        }
+        self.0.push(p);
+    }
+}
+
+/// Dispara a regra `i`. Se ela já está parada num `esperar` para o mesmo par, não começa de novo.
+fn disparar(
+    r: &Regra,
     i: usize,
     par: (u64, u64),
     cena: &mut Cena,
     saida: &mut Saida,
     mortos: &mut HashSet<u64>,
+    seq: &mut Sequencias,
 ) -> Result<(), String> {
-    for ac in fazer {
+    if seq.rodando(i, par) {
+        return Ok(());
+    }
+    if let Some((prox, resta)) = executar(&r.fazer, 0, i, par, cena, saida, mortos)? {
+        let p = Pendente {
+            regra: i,
+            prox,
+            par,
+            resta,
+        };
+        seq.guardar(p, saida);
+    }
+    Ok(())
+}
+
+/// Roda as ações de uma regra a partir da ação `de`. `par` são as entidades ligadas a `a` e `b` (0 e 0 em eventos de
+/// interface). `Some((próxima, segundos))` = parou num `esperar`.
+fn executar(
+    fazer: &[Acao],
+    de: usize,
+    i: usize,
+    par: (u64, u64),
+    cena: &mut Cena,
+    saida: &mut Saida,
+    mortos: &mut HashSet<u64>,
+) -> Result<Option<(usize, f64)>, String> {
+    for (j, ac) in fazer.iter().enumerate().skip(de) {
         match ac {
+            Acao::Esperar(s) => return Ok((j + 1 < fazer.len()).then_some((j + 1, *s))),
             Acao::Somar { variavel, valor } => {
                 cena.var_somar(variavel, *valor)
                     .map_err(|e| format!("regras[{i}]: {}", e.detalhe))?;
@@ -969,7 +1045,11 @@ fn executar(
                     AlvoChamada::B => (vec![par.1], par.0),
                     AlvoChamada::Nome(n) => (cena.find_all(n), par.0),
                 };
-                for id in ids {
+                // Depois de um `esperar` o objeto pode já ter sumido.
+                for id in ids
+                    .into_iter()
+                    .filter(|id| de == 0 || cena.get(*id).is_some())
+                {
                     saida.chamadas.push(crate::componentes::Chamada {
                         alvo: id,
                         origem,
@@ -1091,7 +1171,7 @@ fn executar(
             }
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Consome os eventos de um passo (ou de vários) e executa as regras que casam. Só `gatilho`/`colisao` interessam;
@@ -1102,12 +1182,50 @@ pub fn aplicar(
     etiquetas: &Etiquetas,
     eventos: &[(String, Value)],
 ) -> Result<Saida, String> {
+    let mut seq = Sequencias::default();
+    passo(regras, cena, etiquetas, eventos, &mut seq, 0.0)
+}
+
+/// Como `aplicar`, mas com `esperar`: primeiro anda `dt` segundos nas esperas de `seq`, depois trata os eventos.
+pub fn passo(
+    regras: &[Regra],
+    cena: &mut Cena,
+    etiquetas: &Etiquetas,
+    eventos: &[(String, Value)],
+    seq: &mut Sequencias,
+    dt: f64,
+) -> Result<Saida, String> {
     let mut saida = Saida::default();
     if regras.is_empty() {
         return Ok(saida);
     }
     let mut disparou: HashSet<(usize, u64, u64)> = HashSet::new();
     let mut mortos: HashSet<u64> = HashSet::new();
+    for mut p in std::mem::take(&mut seq.0) {
+        if saida.parar || saida.ir_para.is_some() {
+            break;
+        }
+        p.resta -= dt;
+        if p.resta > 1e-9 {
+            seq.guardar(p, &mut saida);
+            continue;
+        }
+        let Some(r) = regras.get(p.regra) else {
+            continue;
+        };
+        let parou = executar(
+            &r.fazer,
+            p.prox,
+            p.regra,
+            p.par,
+            cena,
+            &mut saida,
+            &mut mortos,
+        )?;
+        if let Some((prox, resta)) = parou {
+            seq.guardar(Pendente { prox, resta, ..p }, &mut saida);
+        }
+    }
     for (nome, dados) in eventos {
         // Depois de `parar` o resto do lote não vale mais (evita vitória e derrota no mesmo passo).
         if saida.parar || saida.ir_para.is_some() {
@@ -1128,7 +1246,7 @@ pub fn aplicar(
                 if rid != id || rtipo != tipo || !avaliar(&r.se, &cena.estado) {
                     continue;
                 }
-                executar(&r.fazer, i, (0, 0), cena, &mut saida, &mut mortos)?;
+                disparar(r, i, (0, 0), cena, &mut saida, &mut mortos, seq)?;
             }
             continue;
         }
@@ -1151,7 +1269,7 @@ pub fn aplicar(
                 }
                 // `b` = o outro objeto do evento, quando há (quem coletou, por exemplo).
                 let outro = dados.get("outro").and_then(Value::as_u64).unwrap_or(0);
-                executar(&r.fazer, i, (id, outro), cena, &mut saida, &mut mortos)?;
+                disparar(r, i, (id, outro), cena, &mut saida, &mut mortos, seq)?;
             }
             continue;
         }
@@ -1194,7 +1312,7 @@ pub fn aplicar(
             if !disparou.insert((i, par.0.min(par.1), par.0.max(par.1))) {
                 continue;
             }
-            executar(&r.fazer, i, par, cena, &mut saida, &mut mortos)?;
+            disparar(r, i, par, cena, &mut saida, &mut mortos, seq)?;
         }
     }
     Ok(saida)
@@ -1631,6 +1749,36 @@ mod testes {
         let s = aplicar(&r, &mut c, &et, &[ev("colisao", 1, 2)]).unwrap();
         assert!(!s.parar);
         assert_eq!(c.var_ler("fim").unwrap(), json!(false));
+    }
+
+    #[test]
+    fn esperar_continua_depois_e_nao_empilha() {
+        let e = json!({"vars": {"n": 0}, "regras": [{"quando": {"evento":"ui","nome":"b"}, "fazer": [
+                {"somar":{"variavel":"n","valor":1}}, {"esperar": 0.5},
+                {"somar":{"variavel":"n","valor":10}}, {"esperar": 0.5},
+                {"somar":{"variavel":"n","valor":100}}]}],
+            "interface": [{"id":"b","tipo":"botao","w":40,"h":40}]});
+        let regras = ler(&e).unwrap();
+        let mut cena = Cena::nova();
+        cena.estado = e.clone();
+        let et = Etiquetas::de_cena(&cena);
+        let mut seq = Sequencias::default();
+        let clique = vec![("ui".to_string(), json!({"nome":"b","tipo":"clicou"}))];
+        let n = |c: &mut Cena| c.var_ler("n").unwrap().as_f64().unwrap();
+        passo(&regras, &mut cena, &et, &clique, &mut seq, 0.1).unwrap();
+        assert_eq!(n(&mut cena), 1.0);
+        passo(&regras, &mut cena, &et, &clique, &mut seq, 0.25).unwrap();
+        assert_eq!(n(&mut cena), 1.0, "não recomeça enquanto espera");
+        passo(&regras, &mut cena, &et, &[], &mut seq, 0.25).unwrap();
+        assert_eq!(n(&mut cena), 11.0);
+        passo(&regras, &mut cena, &et, &[], &mut seq, 0.5).unwrap();
+        assert_eq!(n(&mut cena), 111.0);
+        assert!(seq.vazio());
+        for ruim in [json!(0), json!(-1), json!("1"), json!(601)] {
+            let mut x = e.clone();
+            x["regras"][0]["fazer"][1] = json!({ "esperar": ruim });
+            assert!(ler(&x).is_err());
+        }
     }
 
     #[test]
