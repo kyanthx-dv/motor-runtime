@@ -2240,6 +2240,19 @@ impl EntradasUi {
         self.tocados.clear();
     }
 
+    /// Posições para desenhar no modo celular: joystick que anda e não está com um dedo acompanha o teclado.
+    pub fn knobs_com_teclado(&self, eixo: (f32, f32)) -> HashMap<usize, (f32, f32)> {
+        let mut k = self.knobs.clone();
+        for a in &self.alvos {
+            let anda =
+                a.entrada.as_deref() == Some("@joystick") && a.joy.as_ref().is_none_or(|j| j.mover);
+            if anda && !self.dedos.iter().any(|(_, i)| *i == a.indice) {
+                k.insert(a.indice, eixo);
+            }
+        }
+        k
+    }
+
     pub fn solta_tudo(&mut self) {
         self.tocados.clear();
         self.dedos.clear();

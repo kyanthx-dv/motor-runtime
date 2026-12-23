@@ -1,4 +1,4 @@
-//! Player nativo (computador). Uso: `player [--jogo PASTA] [--carga N] [--auto-sair SEGUNDOS] [--software] [--console] [--hud|--sem-hud]`
+//! Player nativo (computador). Uso: `player [--jogo PASTA] [--carga N] [--auto-sair SEGUNDOS] [--software] [--console] [--hud|--sem-hud] [--celular LxA]`
 //! Jogo em arquivo único: `player --empacotar PASTA jogo.motor` (abre com `--jogo jogo.motor`) ou
 //! `player --empacotar-exe PASTA jogo.exe` (o .exe já abre o jogo sozinho).
 //! ou `player --jogo PASTA --despejar PASSOS` (sem janela: imprime os retângulos de desenho após N passos fixos).
@@ -65,6 +65,17 @@ fn main() {
                 }
             }
             "--hitboxes" => o.hitboxes = true,
+            "--celular" => match a
+                .next()
+                .as_deref()
+                .and_then(player_nativo::celular::ler_tamanho)
+            {
+                Some(t) => o.celular = Some(t),
+                None => {
+                    eprintln!("--celular precisa de LARGURAxALTURA (ex.: 900x405)");
+                    std::process::exit(2);
+                }
+            },
             "--hud" => o.hud = Some(true),
             "--sem-hud" => o.hud = Some(false),
             "--despejar" => match a.next().and_then(|v| v.parse().ok()) {

@@ -909,3 +909,10 @@ O jogo não cai por erro de script ou de componente: a parte com erro é ignorad
 Mensagens iguais da mesma cena e origem viram um item só com `contagem`. Guarda até 64 itens diferentes; o resto entra só no `total`.
 
 Script: `e.atributo_de("inimigo", "vida", "atual")` lê o atributo de **outro** objeto (pelo nome; o primeiro com esse nome) e dá `()` se não existir. O valor é o do começo do passo; não muda nada.
+
+## Modo celular no computador
+
+`player --jogo PASTA --celular 900x405` (deitado) ou `--celular 405x900` (em pé) abre o jogo numa janela do formato do
+aparelho: controles de toque sempre visíveis, o mouse faz o papel do dedo, o teclado continua valendo e o direcional da
+tela (e o joystick da interface que anda) acompanha as teclas. É uma simulação: desempenho, tamanho real dos dedos e
+vários toques ao mesmo tempo só se testam no aparelho.

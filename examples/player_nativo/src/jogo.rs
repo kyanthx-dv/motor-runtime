@@ -104,6 +104,8 @@ pub struct Opcoes {
     pub pasta_save: Option<String>,
     /// Arquivo JSON onde o player grava os erros de execução (total, cena, origem, mensagem, contagem).
     pub erros: Option<String>,
+    /// Simula um celular no computador: janela deste tamanho e controles de toque (ver `celular`).
+    pub celular: Option<(u32, u32)>,
 }
 
 impl Opcoes {
@@ -115,6 +117,7 @@ impl Opcoes {
             pacote: None,
             hud: None,
             hitboxes: false,
+            celular: None,
             caixa_de_erro: false,
             captura: None,
             teclas: Vec::new(),
@@ -208,6 +211,81 @@ fn toque_logico<R: Renderer>(
         render.tamanho_janela(),
         (x, y),
     )
+}
+
+/// Modo celular: botão esquerdo do mouse vira um dedo; o resto do mouse é descartado.
+fn como_dedo(ev: Event, apertado: &mut bool, base: (f64, f64)) -> Option<Event> {
+    let dedo = |x: i32, y: i32| crate::celular::dedo_do_mouse(x, y, base);
+    let (touch_id, finger_id, dx, dy, pressure) = (0i64, 1i64, 0.0f32, 0.0f32, 1.0f32);
+    match ev {
+        Event::MouseButtonDown {
+            timestamp,
+            mouse_btn: MouseButton::Left,
+            which,
+            x,
+            y,
+            ..
+        } if which != MOUSE_DO_TOQUE => {
+            *apertado = true;
+            let (x, y) = dedo(x, y);
+            Some(Event::FingerDown {
+                timestamp,
+                touch_id,
+                finger_id,
+                x,
+                y,
+                dx,
+                dy,
+                pressure,
+            })
+        }
+        Event::MouseMotion {
+            timestamp,
+            which,
+            x,
+            y,
+            ..
+        } if which != MOUSE_DO_TOQUE => {
+            let (x, y) = dedo(x, y);
+            apertado.then_some(Event::FingerMotion {
+                timestamp,
+                touch_id,
+                finger_id,
+                x,
+                y,
+                dx,
+                dy,
+                pressure,
+            })
+        }
+        Event::MouseButtonUp {
+            timestamp,
+            mouse_btn: MouseButton::Left,
+            which,
+            x,
+            y,
+            ..
+        } if which != MOUSE_DO_TOQUE => {
+            *apertado = false;
+            let (x, y) = dedo(x, y);
+            Some(Event::FingerUp {
+                timestamp,
+                touch_id,
+                finger_id,
+                x,
+                y,
+                dx,
+                dy,
+                pressure,
+            })
+        }
+        Event::MouseButtonDown { which, .. } | Event::MouseButtonUp { which, .. }
+            if which != MOUSE_DO_TOQUE =>
+        {
+            None
+        }
+        outro => Some(outro),
+    }
 }
 
 /// Identificador do "mouse" que o SDL inventa a partir do toque. Esses eventos já chegam como `Finger*`.
@@ -804,7 +882,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut tela_cheia = false;
     let mut resolucao = 0usize;
     reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
-    if !cfg!(target_os = "android") {
+    // No celular (de verdade ou simulado) não há tela cheia, F10/F11 nem "Sair" no menu.
+    let celular = op.celular.is_some();
+    let aparelho = cfg!(target_os = "android") || celular;
+    if let Some((w, h)) = op.celular {
+        render.definir_tamanho_janela(w, h)?;
+        reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
+    } else if !cfg!(target_os = "android") {
         if cfg_tela.tela_cheia {
             render.tela_cheia(true)?;
             tela_cheia = true;
@@ -869,7 +953,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             .get("botao_acao")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
-    let mut toque_usado = false;
+    let mut toque_usado = celular;
+    let mut mouse_como_dedo = false;
     // Erros de execução: nunca derrubam o jogo; o editor lê o arquivo de `--erros` (contador e origem de cada um).
     let mut registro_erros =
         crate::erros::Registro::novo(op.erros.as_ref().map(std::path::PathBuf::from));
@@ -1048,7 +1133,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut menu = if modo_pacote {
         match menu::ler(&cena.estado, TELA.1 as f32)? {
             Some(m) => {
-                let m = m.para_plataforma(cfg!(target_os = "android"));
+                let m = m.para_plataforma(aparelho);
                 m.conferir(&fontes)?;
                 for (k, n) in [
                     ("som_mover", &m.estilo.som_mover),
@@ -1073,7 +1158,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         m.abrir_inicio();
         // Celular: com menu de pausa, o botão Voltar do aparelho vira a tecla `AcBack` (abre a pausa ou volta no menu)
         // em vez de fechar o app.
-        if cfg!(target_os = "android") && m.tem_pausa() {
+        if aparelho && m.tem_pausa() {
             sdl2::hint::set("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
         }
     }
@@ -1174,6 +1259,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 cursores.as_ref().and_then(|c| c.jogo.as_ref()),
                 Some(Forma::Escondido)
             );
+        if celular {
+            // O mouse faz o papel do dedo: mesmo caminho dos toques num aparelho de verdade.
+            let base = match cfg_tela.modo {
+                crate::tela::ModoTela::Esticar | crate::tela::ModoTela::Preencher => {
+                    let (w, h) = render.tamanho_janela();
+                    (f64::from(w), f64::from(h))
+                }
+                _ => tela_viva,
+            };
+            recebidos = recebidos
+                .into_iter()
+                .filter_map(|ev| como_dedo(ev, &mut mouse_como_dedo, base))
+                .collect();
+        }
         for ev in recebidos {
             if let (
                 Event::KeyDown {
@@ -1219,6 +1318,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Event::FingerDown { .. } => entrada_fisica = false,
                 _ => {}
             }
+            // No celular simulado o teclado não esconde os controles: ele os movimenta.
+            entrada_fisica &= !celular;
             match &ev {
                 Event::MouseMotion { x, y, which, .. } if *which != MOUSE_DO_TOQUE => {
                     ponteiro_tela = mouse_logico(&render, cfg_tela.modo, tela_viva, *x, *y);
@@ -1475,11 +1576,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::F3 => mostrar_hitboxes = !mostrar_hitboxes,
                     // F11: tela cheia. F10: próxima resolução da lista `estado.tela.resolucoes` (janela).
-                    Keycode::F11 if !cfg!(target_os = "android") => {
+                    Keycode::F11 if !aparelho => {
                         tela_cheia = !tela_cheia;
                         render.tela_cheia(tela_cheia)?;
                     }
-                    Keycode::F10 if !cfg!(target_os = "android") && !tela_cheia => {
+                    Keycode::F10 if !aparelho && !tela_cheia => {
                         if let Some((i, (w, h))) = cfg_tela.proxima(resolucao) {
                             resolucao = i;
                             render.definir_tamanho_janela(w, h)?;
@@ -2626,10 +2727,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             } else if entrada.controles().is_some() {
                 // Controles configurados: ficam sempre na tela do celular; no PC, só depois do primeiro toque.
                 if modo_pacote && (toque_usado || cfg!(target_os = "android")) {
-                    textos.extend(crate::input::desenho_controles(&entrada, tela_viva));
+                    let vista = if celular {
+                        entrada.com_teclado_na_tela()
+                    } else {
+                        entrada.clone()
+                    };
+                    textos.extend(crate::input::desenho_controles(&vista, tela_viva));
                 }
             } else {
-                textos.extend(crate::input::desenho_direcional(&entrada, tela_viva));
+                let vista = if celular {
+                    entrada.com_teclado_na_tela()
+                } else {
+                    entrada.clone()
+                };
+                textos.extend(crate::input::desenho_direcional(&vista, tela_viva));
                 if botao_acao && toque_usado {
                     textos.extend(crate::input::desenho_acao(&entrada, tela_viva));
                 }
@@ -2670,7 +2781,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         ..ponteiro_ui.inter
                     },
                     &ponteiro_ui.rolagem,
-                    &controles_ui.knobs,
+                    &if celular {
+                        controles_ui.knobs_com_teclado(entrada.eixos_de_fora_da_interface())
+                    } else {
+                        controles_ui.knobs.clone()
+                    },
                 );
                 controles_ui.definir_alvos(&m.alvos);
                 ponteiro_ui.alvos = m.alvos;
