@@ -824,6 +824,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut tintas = crate::tintas::Tintas::default();
     // Propriedades universais e transições (`interpolar`): cor, alfa, giro e escala do desenho, variáveis, campos.
     let mut trans = crate::transicoes::Transicoes::default();
+    let mut seq = regras::Sequencias::default();
     let mut formas_tex: HashMap<crate::particulas::Forma, SpriteHandle> = HashMap::new();
     let mut mapas = crate::tilemap::ler(&cena)?;
     let mut texturas_tiles = crate::tilemap::Texturas::new();
@@ -1709,6 +1710,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 particulas.limpar();
                 tintas.limpar();
                 trans.limpar();
+                seq.limpar();
                 if let Some((cor, d)) = fade_ao_entrar.take() {
                     fx.iniciar(efeitos::Efeito {
                         tipo: efeitos::Tipo::FadeEntrada { cor },
@@ -2162,7 +2164,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 evs.extend(r.eventos);
             }
             if !regras_jogo.is_empty() {
-                let saida = regras::aplicar(&regras_jogo, &mut cena, &etiquetas, &evs)?;
+                let saida = regras::passo(
+                    &regras_jogo,
+                    &mut cena,
+                    &etiquetas,
+                    &evs,
+                    &mut seq,
+                    DT_CHAMADA,
+                )?;
                 for erro in &saida.erros {
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");
                     if registro_erros.registrar(cena_nome, "regras", erro) {

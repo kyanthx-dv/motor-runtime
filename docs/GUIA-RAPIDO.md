@@ -703,6 +703,24 @@ Script: `e.interpolar("Sprite.alfa", 0.0, 0.5)` ou `e.interpolar("Sprite.cor", [
 - **`alvo`:** `"a"`, `"b"` ou o nome de um objeto; só é obrigatório para `Sprite.*` e `Componente.campo`.
 - Pedir de novo a mesma propriedade do mesmo objeto troca a anterior; se o objeto some, a transição some. O tempo anda com o jogo (câmera lenta vale; com o jogo pausado, em diálogo ou em menu as transições congelam). Números vão de -1e9 a 1e9 e `Sprite.escala` fica entre 0 e 100. Transições de variável e de `estado` seguem mesmo se o objeto do script for destruído; as de `Sprite.*` e campos somem com o objeto. Limite: 512 transições ao mesmo tempo. Erros de caminho aparecem em `--erros`.
 
+## Passos com espera (`esperar`)
+
+Dentro do `fazer` de qualquer regra, `{"esperar": segundos}` pausa a lista ali e continua depois:
+
+```json
+{"quando": {"evento": "componente", "nome": "vida.morreu"}, "fazer": [
+  {"interpolar": {"alvo": "a", "prop": "Sprite.alfa", "para": 0, "duracao": 0.4}},
+  {"esperar": 0.4},
+  {"destruir": {"alvo": "a"}},
+  {"esperar": 1},
+  {"somar": {"variavel": "pontos", "valor": 10}}
+]}
+```
+- Enquanto uma regra espera, um novo evento **não** a recomeça para o mesmo par de objetos (uma colisão contínua não empilha cópias).
+- `se` é conferido só no começo. Se o objeto sumir durante a espera, o resto continua e as ações nele são ignoradas.
+- O tempo é o do jogo (pausa, diálogo e menu congelam; câmera lenta vale). Troca de cena e reinício cancelam as esperas.
+- Vai de mais que 0 até 600 segundos; até 128 regras esperando ao mesmo tempo. Vale só para regras, não para scripts.
+
 ## Coletáveis (`Coletavel`)
 
 Componente em qualquer objeto (moeda, poção, munição, página de diário). Todos os campos são opcionais.
