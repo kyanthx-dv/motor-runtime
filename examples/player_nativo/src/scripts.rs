@@ -102,6 +102,199 @@ enum Cmd {
     Tinta(crate::tintas::Pedido),
     /// `interpolar`: (nome do alvo, ou o próprio objeto) e o pedido.
     Prop(Option<String>, Box<crate::transicoes::Pedido>),
+    /// Pedidos feitos por um parente (`e.pai().destruir()` etc.).
+    PropEm(u64, Box<crate::transicoes::Pedido>),
+    DestruirEm(u64),
+    ChamarEm(u64, String, serde_json::Map<String, Value>),
+}
+
+/// Um objeto da hierarquia como o script o vê (valores do começo do passo).
+struct No {
+    nome: String,
+    x: f64,
+    y: f64,
+    comps: Value,
+    pai: Option<u64>,
+    filhos: Vec<u64>,
+}
+
+type Arvore = Rc<HashMap<u64, No>>;
+
+/// Referência a um pai ou filho; os pedidos entram na fila do script que a obteve.
+#[derive(Clone)]
+struct Obj {
+    dono: Ent,
+    arvore: Arvore,
+    id: u64,
+}
+
+impl Obj {
+    fn de(dono: &Ent, arvore: &Arvore, id: u64) -> Dynamic {
+        if arvore.contains_key(&id) {
+            Dynamic::from(Obj {
+                dono: dono.clone(),
+                arvore: Rc::clone(arvore),
+                id,
+            })
+        } else {
+            Dynamic::UNIT
+        }
+    }
+
+    fn pai(dono: &Ent, arvore: &Arvore, id: u64) -> Dynamic {
+        arvore
+            .get(&id)
+            .and_then(|n| n.pai)
+            .map_or(Dynamic::UNIT, |p| Self::de(dono, arvore, p))
+    }
+
+    fn filhos(dono: &Ent, arvore: &Arvore, id: u64) -> rhai::Array {
+        arvore.get(&id).map_or_else(Vec::new, |n| {
+            n.filhos
+                .iter()
+                .map(|f| Self::de(dono, arvore, *f))
+                .collect()
+        })
+    }
+
+    fn filho_nome(dono: &Ent, arvore: &Arvore, id: u64, nome: &str) -> Dynamic {
+        arvore
+            .get(&id)
+            .and_then(|n| {
+                n.filhos
+                    .iter()
+                    .find(|f| arvore.get(f).is_some_and(|f| f.nome == nome))
+            })
+            .map_or(Dynamic::UNIT, |f| Self::de(dono, arvore, *f))
+    }
+
+    fn filho_numero(dono: &Ent, arvore: &Arvore, id: u64, i: INT) -> Dynamic {
+        arvore
+            .get(&id)
+            .and_then(|n| n.filhos.get(usize::try_from(i).ok()?))
+            .map_or(Dynamic::UNIT, |f| Self::de(dono, arvore, *f))
+    }
+
+    fn pedir(&self, c: Cmd) {
+        self.dono.0.borrow_mut().cmds.push(c);
+    }
+}
+
+fn arvore_da_cena(cena: &Cena) -> HashMap<u64, No> {
+    let mut filhos: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
+    let mut pais: HashMap<u64, u64> = HashMap::new();
+    for id in cena.ids() {
+        if let Some(p) = crate::parentes::pai(cena, id) {
+            filhos.entry(p).or_default().push(id);
+            pais.insert(id, p);
+        }
+    }
+    let envolvidos: HashSet<u64> = filhos.keys().chain(pais.keys()).copied().collect();
+    envolvidos
+        .into_iter()
+        .filter_map(|id| {
+            let e = cena.get(id)?;
+            let mut f = filhos.get(&id).cloned().unwrap_or_default();
+            f.sort_unstable();
+            let no = No {
+                nome: e.nome.clone(),
+                x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
+                y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
+                comps: e.para_json(),
+                pai: pais.get(&id).copied(),
+                filhos: f,
+            };
+            Some((id, no))
+        })
+        .collect()
+}
+
+fn registrar_parentes(e: &mut Engine) {
+    e.register_type_with_name::<Obj>("objeto");
+    e.register_fn("pai", |e: &mut Ent| {
+        let (a, id) = (Rc::clone(&e.0.borrow().arvore), e.0.borrow().id);
+        Obj::pai(e, &a, id)
+    });
+    e.register_fn("filhos", |e: &mut Ent| {
+        let (a, id) = (Rc::clone(&e.0.borrow().arvore), e.0.borrow().id);
+        Obj::filhos(e, &a, id)
+    });
+    e.register_fn("filho", |e: &mut Ent, nome: ImmutableString| {
+        let (a, id) = (Rc::clone(&e.0.borrow().arvore), e.0.borrow().id);
+        Obj::filho_nome(e, &a, id, &nome)
+    });
+    e.register_fn("filho", |e: &mut Ent, i: INT| {
+        let (a, id) = (Rc::clone(&e.0.borrow().arvore), e.0.borrow().id);
+        Obj::filho_numero(e, &a, id, i)
+    });
+    e.register_fn("pai", |o: &mut Obj| Obj::pai(&o.dono, &o.arvore, o.id));
+    e.register_fn("filhos", |o: &mut Obj| {
+        Obj::filhos(&o.dono, &o.arvore, o.id)
+    });
+    e.register_fn("filho", |o: &mut Obj, nome: ImmutableString| {
+        Obj::filho_nome(&o.dono, &o.arvore, o.id, &nome)
+    });
+    e.register_fn("filho", |o: &mut Obj, i: INT| {
+        Obj::filho_numero(&o.dono, &o.arvore, o.id, i)
+    });
+    e.register_get("id", |o: &mut Obj| o.id as INT);
+    for chave in ["nome", "name"] {
+        e.register_get(chave, |o: &mut Obj| o.arvore[&o.id].nome.clone());
+    }
+    e.register_get("x", |o: &mut Obj| o.arvore[&o.id].x);
+    e.register_get("y", |o: &mut Obj| o.arvore[&o.id].y);
+    e.register_fn(
+        "atributo",
+        |o: &mut Obj, comp: ImmutableString, attr: ImmutableString| -> Dynamic {
+            json_para_dyn(
+                o.arvore[&o.id]
+                    .comps
+                    .get(comp.as_str())
+                    .and_then(|c| c.get(attr.as_str())),
+            )
+        },
+    );
+    e.register_fn("destruir", |o: &mut Obj| o.pedir(Cmd::DestruirEm(o.id)));
+    e.register_fn("chamar", |o: &mut Obj, comando: ImmutableString| {
+        o.pedir(Cmd::ChamarEm(
+            o.id,
+            comando.to_string(),
+            serde_json::Map::new(),
+        ));
+    });
+    e.register_fn(
+        "chamar",
+        |o: &mut Obj, comando: ImmutableString, args: rhai::Map| {
+            let a = args
+                .iter()
+                .filter_map(|(k, v)| dyn_para_json(v).map(|j| (k.to_string(), j)))
+                .collect();
+            o.pedir(Cmd::ChamarEm(o.id, comando.to_string(), a));
+        },
+    );
+    fn interpolar_em(
+        o: &mut Obj,
+        prop: &str,
+        para: Dynamic,
+        dur: f64,
+        opcoes: rhai::Map,
+    ) -> Result<(), Box<rhai::EvalAltResult>> {
+        let p = ler_interpolar(prop, &para, dur, &opcoes)?.1;
+        o.pedir(Cmd::PropEm(o.id, Box::new(p)));
+        Ok(())
+    }
+    e.register_fn(
+        "interpolar",
+        |o: &mut Obj, prop: ImmutableString, para: Dynamic, dur: f64| {
+            interpolar_em(o, &prop, para, dur, rhai::Map::new())
+        },
+    );
+    e.register_fn(
+        "interpolar",
+        |o: &mut Obj, prop: ImmutableString, para: Dynamic, dur: f64, opcoes: rhai::Map| {
+            interpolar_em(o, &prop, para, dur, opcoes)
+        },
+    );
 }
 
 struct Dados {
@@ -123,6 +316,8 @@ struct Dados {
     comps: serde_json::Map<String, Value>,
     /// Componentes de todos os objetos com nome, no começo do passo (só leitura): `atributo_de`.
     outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
+    /// Pais e filhos, no começo do passo (só leitura).
+    arvore: Arvore,
     cmds: Vec<Cmd>,
 }
 
@@ -208,6 +403,35 @@ fn rhai_para_json(v: &Dynamic, prof: usize) -> Option<Value> {
         return Some(Value::from(i));
     }
     dyn_para_json(v)
+}
+
+/// Lê os argumentos de `interpolar`: (nome do alvo, se veio em `alvo`) e o pedido.
+fn ler_interpolar(
+    prop: &str,
+    para: &Dynamic,
+    dur: f64,
+    opcoes: &rhai::Map,
+) -> Result<(Option<String>, crate::transicoes::Pedido), Box<rhai::EvalAltResult>> {
+    let mut m = serde_json::Map::new();
+    m.insert("prop".into(), Value::String(prop.to_string()));
+    m.insert(
+        "para".into(),
+        rhai_para_json(para, 0).ok_or("interpolar: `para` precisa ser número ou [r, g, b]")?,
+    );
+    m.insert("duracao".into(), serde_json::json!(dur));
+    let mut alvo = None;
+    for (k, v) in opcoes {
+        if k.as_str() == "alvo" {
+            alvo = v.clone().into_string().ok();
+            continue;
+        }
+        m.insert(
+            k.to_string(),
+            rhai_para_json(v, 0).ok_or_else(|| format!("interpolar: opção `{k}` inválida"))?,
+        );
+    }
+    let p = crate::transicoes::ler(&m, "script: interpolar")?;
+    Ok((alvo, p))
 }
 
 fn criar_engine() -> (Engine, Foto) {
@@ -452,25 +676,7 @@ fn criar_engine() -> (Engine, Foto) {
         dur: f64,
         opcoes: rhai::Map,
     ) -> Result<(), Box<rhai::EvalAltResult>> {
-        let mut m = serde_json::Map::new();
-        m.insert("prop".into(), Value::String(prop.to_string()));
-        m.insert(
-            "para".into(),
-            rhai_para_json(&para, 0).ok_or("interpolar: `para` precisa ser número ou [r, g, b]")?,
-        );
-        m.insert("duracao".into(), serde_json::json!(dur));
-        let mut alvo = None;
-        for (k, v) in &opcoes {
-            if k.as_str() == "alvo" {
-                alvo = v.clone().into_string().ok();
-                continue;
-            }
-            m.insert(
-                k.to_string(),
-                rhai_para_json(v, 0).ok_or_else(|| format!("interpolar: opção `{k}` inválida"))?,
-            );
-        }
-        let p = crate::transicoes::ler(&m, "script: interpolar")?;
+        let (alvo, p) = ler_interpolar(prop, &para, dur, &opcoes)?;
         e.0.borrow_mut().cmds.push(Cmd::Prop(alvo, Box::new(p)));
         Ok(())
     }
@@ -495,6 +701,7 @@ fn criar_engine() -> (Engine, Foto) {
     let foto: Foto = Rc::new(RefCell::new((Value::Null, None)));
     registrar_math(&mut e, &foto);
     registrar_dados(&mut e);
+    registrar_parentes(&mut e);
     e.register_get("time", |e: &mut Ent| e.0.borrow().tempo);
     e.register_get("input_x", |e: &mut Ent| e.0.borrow().entrada.0);
     e.register_get("input_y", |e: &mut Ent| e.0.borrow().entrada.1);
@@ -615,6 +822,10 @@ fn attr(comp, name) { this.atributo(comp, name) }
 fn attr_of(who, comp, name) { this.atributo_de(who, comp, name) }
 fn invoke(target, cmd) { this.chamar(target, cmd) }
 fn invoke(target, cmd, args) { this.chamar(target, cmd, args) }
+fn invoke(cmd) { this.chamar(cmd) }
+fn parent() { this.pai() }
+fn children() { this.filhos() }
+fn child(which) { this.filho(which) }
 "#;
 
 /// `math`: aleatório com semente e ruído (ver `matematica.rs`), mais algumas contas comuns.
@@ -758,6 +969,9 @@ pub struct Scripts {
     /// Algum script usa `atributo_de`: só então vale copiar os componentes de todos os objetos a cada passo (caro).
     usa_outros: bool,
     outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
+    /// Algum script procura pai ou filho: só então a árvore é montada a cada passo.
+    usa_arvore: bool,
+    arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
     foto: Foto,
@@ -857,7 +1071,14 @@ impl Scripts {
         let usa_outros = fontes
             .iter()
             .any(|(_, t)| t.contains("atributo_de") || t.contains("attr_of"));
+        let usa_arvore = fontes.iter().any(|(_, t)| {
+            ["pai(", "filho", "parent(", "child"]
+                .iter()
+                .any(|p| t.contains(p))
+        });
         Ok(Scripts {
+            usa_arvore,
+            arvore: Rc::new(HashMap::new()),
             usa_outros,
             outros: Rc::new(HashMap::new()),
             nomes_comp: crate::componentes::ler(&cena.estado)
@@ -907,6 +1128,9 @@ impl Scripts {
             }
         }
         self.outros = Rc::new(outros);
+        if self.usa_arvore {
+            self.arvore = Rc::new(arvore_da_cena(cena));
+        }
         *self.foto.borrow_mut() = (foto_dados(cena), None);
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
@@ -1034,6 +1258,7 @@ impl Scripts {
                 })
                 .collect(),
             outros: Rc::clone(&self.outros),
+            arvore: Rc::clone(&self.arvore),
             cmds: Vec::new(),
         };
         let ent = Ent(Rc::new(RefCell::new(dados)));
@@ -1098,6 +1323,24 @@ impl Scripts {
                         }
                     }
                 },
+                Cmd::PropEm(alvo, p) => {
+                    let dono = p.caminho.precisa_alvo().then_some(alvo);
+                    saida.props.push((dono, *p));
+                }
+                Cmd::DestruirEm(alvo) => {
+                    if cena.get(alvo).is_some() && mortos.insert(alvo) {
+                        cena.destroy(alvo);
+                        saida.destruiu = true;
+                    }
+                }
+                Cmd::ChamarEm(alvo, comando, args) => {
+                    saida.chamadas.push(crate::componentes::Chamada {
+                        alvo,
+                        origem: id,
+                        comando,
+                        args,
+                    });
+                }
                 Cmd::Destruir => {
                     cena.destroy(id);
                     mortos.insert(id);
@@ -1731,5 +1974,41 @@ mod testes {
             "{:?}",
             saida.erros
         );
+    }
+
+    #[test]
+    fn script_acha_pai_e_filhos() {
+        let mut c = Cena::nova();
+        c.estado = serde_json::json!({"vars": {"n": 0, "nome": "", "vida": 0}});
+        let pai = c
+            .create(
+                &serde_json::json!({"nome": "arvore", "Transform": {"x": 5, "y": 0},
+                "Script": {"arquivo": "a.rhai"}}),
+            )
+            .unwrap();
+        for n in ["copa", "tronco"] {
+            c.create(
+                &serde_json::json!({"nome": n, "Transform": {"x": 0, "y": 0},
+                "Pai": {"id": pai}, "madeira": {"vida": 7}}),
+            )
+            .unwrap();
+        }
+        let fonte = r#"fn a_cada_passo(e, dt) {
+            e.definir("n", e.filhos().len);
+            e.definir("nome", e.filho(1).pai().filho("copa").nome + e.filho(1).nome);
+            e.definir("vida", e.child("copa").attr("madeira", "vida"));
+            if e.pai() == () && e.filho("nada") == () && e.filho(9) == () {
+                e.filho("tronco").destruir();
+            }
+        }"#;
+        let mut s = Scripts::novo(&[("a.rhai".into(), fonte.into())], &c).unwrap();
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert!(saida.destruiu);
+        assert_eq!(c.var_ler("n").unwrap().as_f64(), Some(2.0));
+        assert_eq!(c.var_ler("nome").unwrap(), serde_json::json!("copatronco"));
+        assert_eq!(c.var_ler("vida").unwrap().as_f64(), Some(7.0));
+        c.flush();
+        assert!(c.find("tronco").is_none());
     }
 }

@@ -32,6 +32,7 @@ Cada item tem o nome em inglês e o original em português (os dois funcionam; o
 | `e.piscar(s)` | — | o objeto pisca por `s` segundos |
 | `e.set_sprite("arq.png")` | `e.trocar_sprite(...)` | troca o desenho do próprio objeto (imagem na cena ou em `estado.sprites_extra`) |
 | `e.save("k", v)` / `e.load("k")` | `e.salvar` / `e.obter` | memória da própria entidade entre passos (até 64 chaves) |
+| `e.parent()`, `e.children()`, `e.child("nome")` / `e.child(0)` | `e.pai()`, `e.filhos()`, `e.filho(..)` | pai e filhos (componente `Pai`); o objeto devolvido tem `id`, `nome`, `x`, `y`, `attr`, `interpolar`, `destruir`, `chamar`, `pai`, `filhos`, `filho`. `()` = não existe |
 | `e.destroy()` | `e.destruir()` | remove a entidade |
 | `e.stop()` | `e.parar()` | fim de partida |
 | `e.clone("modelo", x, y)` / `e.clone("modelo", x, y, vx, vy)` | `e.clonar(...)` | cria cópia da entidade chamada "modelo" |
