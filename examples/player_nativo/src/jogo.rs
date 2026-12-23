@@ -822,6 +822,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut assets_vivos = assets.clone();
     let mut texturas_troca: HashMap<String, SpriteHandle> = HashMap::new();
     let mut tintas = crate::tintas::Tintas::default();
+    // Propriedades universais e transições (`interpolar`): cor, alfa, giro e escala do desenho, variáveis, campos.
+    let mut trans = crate::transicoes::Transicoes::default();
     let mut formas_tex: HashMap<crate::particulas::Forma, SpriteHandle> = HashMap::new();
     let mut mapas = crate::tilemap::ler(&cena)?;
     let mut texturas_tiles = crate::tilemap::Texturas::new();
@@ -1706,6 +1708,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 fx.limpar();
                 particulas.limpar();
                 tintas.limpar();
+                trans.limpar();
                 if let Some((cor, d)) = fade_ao_entrar.take() {
                     fx.iniciar(efeitos::Efeito {
                         tipo: efeitos::Tipo::FadeEntrada { cor },
@@ -1973,6 +1976,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
             anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
+            let (ev_trans, er_trans) = trans.avancar(&mut cena, DT_CHAMADA);
+            for erro in &er_trans {
+                let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                if registro_erros.registrar(cena_nome, "interpolar", erro) {
+                    eprintln!("player: {erro}");
+                    registro_erros.gravar();
+                }
+            }
             crate::animacao_auto::antes(&mut cena);
             crate::ia::antes(&mut cena, DT_CHAMADA);
             if !cat_armas.vazio() {
@@ -1981,6 +1992,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
             // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
             let mut evs = cena.eventos_pendentes();
+            evs.extend(ev_trans);
             evs.extend(crate::animacao_auto::depois(&mut cena));
             if let Some(q) = &mut quests {
                 eventos_dialogo.extend(q.passo(&mut cena));
@@ -2206,6 +2218,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 for (id, p) in &saida.tintas {
                     tintas.pedir(*id, *p);
                 }
+                for (id, p) in &saida.props {
+                    if let Err(erro) = trans.pedir(&mut cena, *id, p.clone()) {
+                        let erro = format!("interpolar: {erro}");
+                        let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                        if registro_erros.registrar(cena_nome, "interpolar", &erro) {
+                            eprintln!("player: {erro}");
+                            registro_erros.gravar();
+                        }
+                    }
+                }
                 for (nome, x, y) in &saida.particulas {
                     if let Some(e) = emissores.get(nome) {
                         particulas.emitir(e, *x, *y);
@@ -2267,6 +2289,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
                 for (id, p) in &s.tintas {
                     tintas.pedir(*id, *p);
+                }
+                for (id, p) in &s.props {
+                    if let Err(erro) = trans.pedir(&mut cena, *id, p.clone()) {
+                        let erro = format!("interpolar: {erro}");
+                        let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                        if registro_erros.registrar(cena_nome, "interpolar", &erro) {
+                            eprintln!("player: {erro}");
+                            registro_erros.gravar();
+                        }
+                    }
                 }
                 for (id, caminho) in &s.sprites {
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");
@@ -2470,9 +2502,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             return None; // mapa de tiles ou colisor `_tile`: não tem desenho próprio
                         }
                         let (x, y) = anterior.posicao(i, (x, y), alfa);
+                        let ap = trans.aparencia(id).copied();
+                        let tinta = combinar_aparencia(tintas.de(id), ap.as_ref());
                         let item = if let Some(s) = sprite {
-                            let w = s.largura * s.escala;
-                            let h = s.altura * s.escala;
+                            let esc = ap.map_or(1.0, |a| a.escala as f32);
+                            let w = s.largura * s.escala * esc;
+                            let h = s.altura * s.escala * esc;
                             let recorte = s.folha.map(|f| {
                                 let (coluna, linha) = cena
                                     .get(id)
@@ -2486,11 +2521,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 h,
                             });
                             let flip_x = s.flip_x ^ viradas_ids.get(&id).copied().unwrap_or(false);
-                            let extra_rot = if rot_extra.is_empty() {
-                                0.0
-                            } else {
-                                rot_extra.get(&id).copied().unwrap_or(0.0)
-                            };
+                            let extra_rot = ap.map_or(0.0, |a| a.rot)
+                                + if rot_extra.is_empty() {
+                                    0.0
+                                } else {
+                                    rot_extra.get(&id).copied().unwrap_or(0.0)
+                                };
                             let opaco = match (s.esmaecer, pos_jogador) {
                                 (Some(minimo), Some(j)) => {
                                     let ret = (
@@ -2508,7 +2544,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 }
                                 _ => 1.0,
                             };
-                            if let Some((cor, a)) = tintas.de(id) {
+                            if let Some((cor, a)) = tinta {
                                 ItemDesenho::SpriteCor {
                                     cor,
                                     alfa: (f32::from(a) * opaco).round() as u8,
@@ -2542,7 +2578,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         } else {
                             let (rx, ry, w, h) = pacote::retangulo(x, y, v);
                             let r = cam.retangulo(RetF { x: rx, y: ry, w, h });
-                            match tintas.de(id) {
+                            match tinta {
                                 Some((c, a)) => {
                                     let m =
                                         |p: u8, q: u8| (u16::from(p) * u16::from(q) / 255) as u8;
@@ -2749,6 +2785,20 @@ fn trocar(cena: &mut Cena, relogio: &mut Relogio, n: u32, desde: &mut f64) -> Re
 /// O aviso fica vermelho só por 2 s depois da última saturação (o total continua no console).
 fn recente(ultima: Option<Instant>, agora: Instant) -> bool {
     ultima.is_some_and(|t| agora.duration_since(t).as_secs_f64() < 2.0)
+}
+
+/// Junta a tinta/pisca de `tingir`/`piscar` com a aparência de `interpolar` (cor multiplica, opacidade multiplica).
+fn combinar_aparencia(
+    t: Option<(crate::render::Cor, u8)>,
+    ap: Option<&crate::transicoes::Aparencia>,
+) -> Option<(crate::render::Cor, u8)> {
+    let Some(ap) = ap else { return t };
+    let (c, a) = t.unwrap_or((crate::render::Cor(255, 255, 255), 255));
+    let m = |x: u8, k: f64| (f64::from(x) * k / 255.0).round().clamp(0.0, 255.0) as u8;
+    Some((
+        crate::render::Cor(m(c.0, ap.cor[0]), m(c.1, ap.cor[1]), m(c.2, ap.cor[2])),
+        (f64::from(a) * ap.alfa).round().clamp(0.0, 255.0) as u8,
+    ))
 }
 
 /// Botão de toque da interface (`entrada`) com o mesmo nome de uma ação de `estado.acoes` (ex.: ATACAR e a tecla J):

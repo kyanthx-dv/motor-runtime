@@ -100,6 +100,8 @@ enum Cmd {
     /// `trocar_sprite("arquivo.png")`: o desenho do próprio objeto passa a ser outra imagem.
     Sprite(String),
     Tinta(crate::tintas::Pedido),
+    /// `interpolar`: (nome do alvo, ou o próprio objeto) e o pedido.
+    Prop(Option<String>, Box<crate::transicoes::Pedido>),
 }
 
 struct Dados {
@@ -441,6 +443,49 @@ fn criar_engine() -> (Engine, Foto) {
                 }));
         }
     });
+    // `e.interpolar("Sprite.alfa", 0.0, 0.5)`, `e.interpolar("Sprite.cor", [255, 60, 60], 0.3, #{vai_e_volta: true})`.
+    // Opções: de, curva, repetir, vai_e_volta, ao_terminar e `alvo` (nome de outro objeto; padrão: o próprio).
+    fn interpolar(
+        e: &mut Ent,
+        prop: &str,
+        para: Dynamic,
+        dur: f64,
+        opcoes: rhai::Map,
+    ) -> Result<(), Box<rhai::EvalAltResult>> {
+        let mut m = serde_json::Map::new();
+        m.insert("prop".into(), Value::String(prop.to_string()));
+        m.insert(
+            "para".into(),
+            rhai_para_json(&para, 0).ok_or("interpolar: `para` precisa ser número ou [r, g, b]")?,
+        );
+        m.insert("duracao".into(), serde_json::json!(dur));
+        let mut alvo = None;
+        for (k, v) in &opcoes {
+            if k.as_str() == "alvo" {
+                alvo = v.clone().into_string().ok();
+                continue;
+            }
+            m.insert(
+                k.to_string(),
+                rhai_para_json(v, 0).ok_or_else(|| format!("interpolar: opção `{k}` inválida"))?,
+            );
+        }
+        let p = crate::transicoes::ler(&m, "script: interpolar")?;
+        e.0.borrow_mut().cmds.push(Cmd::Prop(alvo, Box::new(p)));
+        Ok(())
+    }
+    e.register_fn(
+        "interpolar",
+        |e: &mut Ent, prop: ImmutableString, para: Dynamic, dur: f64| {
+            interpolar(e, prop.as_str(), para, dur, rhai::Map::new())
+        },
+    );
+    e.register_fn(
+        "interpolar",
+        |e: &mut Ent, prop: ImmutableString, para: Dynamic, dur: f64, opcoes: rhai::Map| {
+            interpolar(e, prop.as_str(), para, dur, opcoes)
+        },
+    );
     e.register_fn("destruir", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Destruir);
     });
@@ -703,6 +748,8 @@ pub struct SaidaScripts {
     pub sprites: Vec<(u64, String)>,
     /// `e.tingir` / `e.piscar`: (objeto, pedido).
     pub tintas: Vec<(u64, crate::tintas::Pedido)>,
+    /// `e.interpolar`: (objeto, pedido).
+    pub props: Vec<(Option<u64>, crate::transicoes::Pedido)>,
 }
 
 pub struct Scripts {
@@ -1040,6 +1087,17 @@ impl Scripts {
                 Cmd::Tempo(p) => saida.tempo.push(p),
                 Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
                 Cmd::Tinta(p) => saida.tintas.push((id, p)),
+                Cmd::Prop(alvo, p) => match alvo {
+                    // Variável/estado não pertencem ao objeto: a transição segue mesmo se ele morrer.
+                    _ if !p.caminho.precisa_alvo() => saida.props.push((None, *p)),
+                    None => saida.props.push((Some(id), *p)),
+                    Some(n) if n == "eu" => saida.props.push((Some(id), *p)),
+                    Some(n) => {
+                        for outro in cena.find_all(&n) {
+                            saida.props.push((Some(outro), (*p).clone()));
+                        }
+                    }
+                },
                 Cmd::Destruir => {
                     cena.destroy(id);
                     mortos.insert(id);
@@ -1635,6 +1693,43 @@ mod testes {
         );
         assert!(
             matches!(saida.tintas[1].1, crate::tintas::Pedido::Piscar { duracao, .. } if duracao == 1.0)
+        );
+    }
+
+    #[test]
+    fn script_interpola_propriedades_do_proprio_objeto_e_de_outros() {
+        let mut c = cena();
+        let mut s = scripts(
+            r##"fn a_cada_passo(e, dt) {
+                e.interpolar("Sprite.alfa", 0.0, 0.5);
+                e.interpolar("Sprite.cor", [255, 0, 0], 0.3, #{vai_e_volta: true, curva: "quica"});
+                e.interpolar("pontos", 10, 1.0, #{ao_terminar: "fim"});
+            }"##,
+            &c,
+        );
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+        assert_eq!(saida.props.len(), 3);
+        let eu = saida.props[0].0;
+        assert!(eu.is_some());
+        assert_eq!(saida.props[1].0, eu);
+        assert!(saida.props[1].1.vai_e_volta);
+        assert_eq!(saida.props[2].1.ao_terminar.as_deref(), Some("fim"));
+    }
+
+    #[test]
+    fn script_com_interpolar_invalido_da_erro_claro() {
+        let mut c = cena();
+        let mut s = scripts(
+            r##"fn a_cada_passo(e, dt) { e.interpolar("Sprite.alfa", 0.0, 0.5, #{curva: "pulo"}); }"##,
+            &c,
+        );
+        let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+        assert!(saida.props.is_empty());
+        assert!(
+            saida.erros.iter().any(|e| e.contains("curva")),
+            "{:?}",
+            saida.erros
         );
     }
 }

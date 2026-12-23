@@ -27,6 +27,7 @@ Cada item tem o nome em inglês e o original em português (os dois funcionam; o
 | `e.emit("som")` | `e.emitir("som")` | toca/emite um som ou evento |
 | `e.speed(0.3, 2)` / `e.speed(1)` | `e.velocidade(...)` | câmera lenta (0 a 4; 2 = segundos reais; sem duração fica até outro pedido; 0 exige duração) |
 | `e.hit_stop(0.06)` | igual | congela o jogo um instante (até 2 s; pedidos repetidos em 0,3 s são ignorados) |
+| `e.interpolar(prop, para, s)` / `e.interpolar(prop, para, s, #{...})` | — | muda uma propriedade aos poucos (`"Sprite.alfa"`, `"Sprite.cor"`, `"Sprite.escala"`, `"Sprite.rot"`, `"Componente.campo"`, `"estado.a.b"` ou uma variável). Opções: `de`, `curva`, `repetir`, `vai_e_volta`, `ao_terminar`, `alvo` (outro objeto). Ver GUIA-RAPIDO, "Propriedades e transições" |
 | `e.tingir(r, g, b, s)` | — | multiplica a cor do desenho do objeto e volta ao normal em `s` segundos |
 | `e.piscar(s)` | — | o objeto pisca por `s` segundos |
 | `e.set_sprite("arq.png")` | `e.trocar_sprite(...)` | troca o desenho do próprio objeto (imagem na cena ou em `estado.sprites_extra`) |
