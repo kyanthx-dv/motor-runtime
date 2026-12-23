@@ -141,7 +141,7 @@ fn sorteio_e_ruido_iguais_aos_do_rhai_e_sem_acesso_ao_sistema() {
     let mut luau = rodar(
         "function a_cada_passo(e, dt)
            math.randomSeed(42)
-           e:set('r', math.random() + math.random(10, 20) + math.noise(0.3, 0.7))
+           e:set('r', math.random() + math.noise(0.3, 0.7))
            if os == nil and io == nil and require == nil and loadstring == nil then e:set('pontos', 1) end
          end",
     );
@@ -149,7 +149,7 @@ fn sorteio_e_ruido_iguais_aos_do_rhai_e_sem_acesso_ao_sistema() {
     assert_eq!(var(&mut luau.0, "pontos").as_f64(), Some(1.0));
     let mut c = cena();
     let rhai = "fn a_cada_passo(e, dt) { math.randomSeed(42);
-        e.definir(\"r\", math.random() + math.random(10, 20) + math.noise(0.3, 0.7)); }";
+        e.definir(\"r\", math.random() + math.noise(0.3, 0.7)); }";
     c.create(&json!({"id": 20, "nome": "r", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/b.rhai"}}))
         .expect("rhai");
     let mut s = Scripts::novo(
@@ -185,4 +185,55 @@ fn script_que_estoura_a_memoria_nao_derruba_os_outros() {
         assert!(s.passo(&mut c, 0.1, &[], false).erros.is_empty());
     }
     assert_eq!(var(&mut c, "pontos").as_f64(), Some(21.0));
+}
+
+/// Cada caso tentava derrubar ou congelar o jogo; agora termina rápido, com erro ou sem efeito.
+#[test]
+fn scripts_abusivos_nao_derrubam_nem_congelam() {
+    for corpo in [
+        "local t = table.create(64, 1) for i = 1, 4 do t = table.create(64, t) end e:dados_empurrar('placar', t)",
+        "local s = string.rep('a', 1000000) for i = 1, 5000 do e:emitir(s) end",
+        "e:set('nome', string.rep('a', 100000))",
+        "pcall(table.move, {}, 1, 2 ^ 31 - 3, 2, {}) string.rep('', 2 ^ 31) table.move({}, 1, 1e18, 2)",
+        "local s = string.rep('a', 1000000) while true do local x = s .. 'b' end",
+        "for i = 1, 6000 do e:emitir('x') end",
+        "local t = {} table.move({9}, 1, 1, 1, dados.placar)",
+    ] {
+        let mut c = cena();
+        let mut s = novo(&format!("function a_cada_passo(e, dt) {corpo} end"), &c);
+        let inicio = std::time::Instant::now();
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert!(inicio.elapsed().as_secs() < 5, "{corpo}");
+        assert!(saida.emitidos.len() <= 4096, "{corpo}");
+        assert_eq!(c.estado["dados"]["placar"], json!([10, 20]), "{corpo}");
+        assert_eq!(var(&mut c, "nome"), json!(""), "{corpo}");
+    }
+}
+
+#[test]
+fn e_guardado_nao_vale_depois_e_dados_funciona_de_qualquer_jeito() {
+    let mut c = cena();
+    let mut s = novo(
+        "function a_cada_passo(e, dt)
+           if velho then velho:emitir('x') end
+           velho = e
+         end",
+        &c,
+    );
+    assert!(s.passo(&mut c, 0.1, &[], false).erros.is_empty());
+    let saida = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(saida.erros.len(), 1);
+    assert!(saida.emitidos.is_empty());
+
+    let (mut c, s) = rodar(
+        "function a_cada_passo(e, dt)
+           local d = data
+           for _, v in pairs(d.placar) do e:add('pontos', v) end
+           dados = { meu = 1 }
+           if dados.meu == 1 then e:set('r', math.random(3, 3) + math.random(1)) end
+         end",
+    );
+    assert!(s.erros.is_empty(), "{:?}", s.erros);
+    assert_eq!(var(&mut c, "pontos").as_f64(), Some(30.0));
+    assert_eq!(var(&mut c, "r").as_f64(), Some(4.0));
 }

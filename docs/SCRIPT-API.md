@@ -106,10 +106,15 @@ Tudo o que está nas tabelas acima vale, com estas diferenças:
 | `outro.etiquetas.contains("chao")` | `table.find(outro.etiquetas, "chao")` |
 
 - `dados` e `data` são somente leitura; para escrever use `e:dados_empurrar(...)` e as outras.
-- `math` tem as funções do Lua mais `random`, `randomSeed`, `noise`, `noiseSeed`, `clamp`, `lerp` e `dist`; o sorteio
-  e o ruído são repetíveis e dão os mesmos números dos scripts Rhai.
+- `math` tem as funções do Lua mais `randomSeed`, `noise`, `noiseSeed`, `clamp`, `lerp` e `dist`. `math.random()` dá
+  0 a 1; com inteiros, como no Lua, `math.random(n)` sorteia de 1 a n e `math.random(a, b)` de a até b (inteiros). Com a
+  mesma semente, `random()` e `noise` dão os mesmos números dos scripts Rhai.
 - Variável global do arquivo é do **script**, não do objeto: objetos que usam o mesmo arquivo a compartilham. Para
-  guardar algo por objeto use `e:salvar` / `e:obter`.
+  guardar algo por objeto use `e:salvar` / `e:obter`. `e` e os objetos de pai/filho só valem durante a função em que
+  foram recebidos.
 - O código fora das funções roda uma vez, ao carregar o jogo; um erro nele impede o jogo de abrir.
-- Não existem `os`, `io`, `require`, `loadstring`, `getfenv`, `setfenv` e `collectgarbage`. `print` sai no console.
-- Limites: número de voltas de laço e chamadas por função, e 16 MB de memória para todos os scripts Lua juntos.
+- Não existem `os`, `io`, `require`, `loadstring`, `getfenv`, `setfenv`, `collectgarbage`, `gcinfo`, `newproxy` e
+  `buffer`. `print` sai no console. Não dependa da ordem de `pairs` nem do texto de `tostring(tabela)`.
+- Limites por chamada: número de voltas de laço e chamadas, meio segundo, 4096 pedidos, textos de até 4096 bytes,
+  listas de até 4096 itens, `table.move` de até 10 mil itens e `string.rep` de até 1 MB. Cada arquivo Lua tem 4 MB de
+  memória.

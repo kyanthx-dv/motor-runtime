@@ -355,8 +355,8 @@ fn json_para_dyn(v: Option<&Value>) -> Dynamic {
 }
 
 /// `dados` visto pelos scripts: o valor do começo do passo e a conversão para Rhai (feita só se o script usar).
-/// (valor, convertido para Rhai, convertido para Luau).
-type Foto = Rc<RefCell<(Value, Option<Dynamic>, Option<mlua::Value>)>>;
+/// (valor, convertido para Rhai, marca que muda a cada valor novo, usada pelo Luau).
+type Foto = Rc<RefCell<(Value, Option<Dynamic>, Rc<()>)>>;
 
 fn json_para_rhai(v: &Value, prof: usize) -> Dynamic {
     if prof > 8 {
@@ -701,7 +701,7 @@ fn criar_engine() -> (Engine, Foto) {
     e.register_fn("parar", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Parar);
     });
-    let foto: Foto = Rc::new(RefCell::new((Value::Null, None, None)));
+    let foto: Foto = Rc::new(RefCell::new((Value::Null, None, Rc::new(()))));
     registrar_math(&mut e, &foto);
     registrar_dados(&mut e);
     registrar_parentes(&mut e);
@@ -932,6 +932,8 @@ fn registrar_math(e: &mut Engine, foto: &Foto) {
 enum Codigo {
     Rhai(AST),
     Luau(luau::Script),
+    /// Script Luau que deu erro: o Lua dele é descartado.
+    Desligado,
 }
 
 struct Compilado {
@@ -981,8 +983,6 @@ pub struct Scripts {
     usa_arvore: bool,
     arvore: Arvore,
     engine: Engine,
-    /// Só existe quando o jogo tem algum `.luau`.
-    luau: Option<luau::Motor>,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
     foto: Foto,
     scripts: Vec<Compilado>,
@@ -1027,16 +1027,9 @@ impl Scripts {
         let apelidos = engine
             .compile(APELIDOS_EM_INGLES)
             .map_err(|e| format!("apelidos em inglês: {e}"))?;
-        let mut motor_luau = None;
         for (caminho, texto) in &fontes {
             let (codigo, tem_iniciar, tem_passo, tem_colidir) = if caminho.ends_with(".luau") {
-                if motor_luau.is_none() {
-                    motor_luau = Some(luau::Motor::novo().map_err(|e| format!("Luau: {e}"))?);
-                }
-                let c = motor_luau
-                    .as_ref()
-                    .expect("criado acima")
-                    .carregar(caminho, texto)
+                let c = luau::Script::carregar(caminho, texto)
                     .map_err(|e| format!("script {caminho}: {e}"))?;
                 let tem = (
                     c.tem("ao_iniciar"),
@@ -1119,7 +1112,6 @@ impl Scripts {
                 .map(|d| d.nomes())
                 .unwrap_or_default(),
             engine,
-            luau: motor_luau,
             foto,
             scripts,
             instancias,
@@ -1166,7 +1158,7 @@ impl Scripts {
         if self.usa_arvore {
             self.arvore = Rc::new(arvore_da_cena(cena));
         }
-        *self.foto.borrow_mut() = (foto_dados(cena), None, None);
+        *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(()));
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {
@@ -1314,20 +1306,18 @@ impl Scripts {
                     .map(|_| ())
                     .map_err(|e| e.to_string())
             }
-            Codigo::Luau(c) => match &self.luau {
-                Some(m) => m
-                    .chamar(c, funcao, ent.clone(), extra.as_ref(), &self.foto)
-                    .map_err(|e| e.to_string()),
-                None => Err("Luau não foi iniciado".into()),
-            },
+            Codigo::Luau(c) => c
+                .chamar(funcao, ent.clone(), extra.as_ref(), &self.foto)
+                .map_err(|e| e.to_string()),
+            Codigo::Desligado => return,
         };
         if let Err(e) = r {
             let msg = format!("script {} ({funcao}, entidade {id}): {e}", comp.caminho);
             saida.erros.push(msg);
             // Um script quebrado é desligado: o jogo continua, sem repetir o mesmo erro a cada passo.
             self.scripts[idx].ativo = false;
-            if let (Some(m), Codigo::Luau(c)) = (&self.luau, &self.scripts[idx].codigo) {
-                m.soltar(c);
+            if matches!(self.scripts[idx].codigo, Codigo::Luau(_)) {
+                self.scripts[idx].codigo = Codigo::Desligado;
             }
             return;
         }
@@ -1428,7 +1418,7 @@ impl Scripts {
                 }
                 Cmd::Erro(msg) => saida.erros.push(format!("script: {msg}")),
                 Cmd::Dados(nome, op) => match crate::dados::aplicar(cena, &nome, &op) {
-                    Ok(()) => *self.foto.borrow_mut() = (foto_dados(cena), None, None),
+                    Ok(()) => *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(())),
                     Err(e) => saida.erros.push(format!("script: {e}")),
                 },
                 Cmd::Clonar { modelo, x, y, vel } => {

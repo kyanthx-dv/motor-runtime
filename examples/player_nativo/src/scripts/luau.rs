@@ -4,29 +4,49 @@
 use super::{Cmd, Dados, Ent, Foto, MAX_OPERACOES};
 use crate::matematica::{lerp, Aleatorio, Ruido};
 use mlua::{
-    Function, Lua, MultiValue, Table, UserData, UserDataFields, UserDataMethods, Value as L,
-    VmState,
+    AnyUserData, FromLua, Function, Lua, MultiValue, Table, UserData, UserDataFields,
+    UserDataMethods, Value as L, VmState,
 };
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
+use std::cmp::Ordering;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-/// Teto de memória de todos os scripts Luau juntos.
-const MEMORIA: usize = 16 * 1024 * 1024;
+/// Teto de memória de cada arquivo de script (cada um tem o seu Lua: um não derruba o outro).
+const MEMORIA: usize = 4 * 1024 * 1024;
+/// Rede de segurança para o que a contagem de passos não vê (ex.: juntar textos enormes em laço).
+const PRAZO: Duration = Duration::from_millis(500);
+/// Maior texto que um script entrega ao player (o mesmo teto dos scripts Rhai).
+const MAX_TEXTO: usize = 4096;
+/// Maior quantidade de pedidos numa chamada.
+const MAX_PEDIDOS: usize = 4096;
+/// Maior lista/mapa (somando tudo que há dentro) e total de texto numa conversão para o player.
+const MAX_NOS: usize = 4096;
+const MAX_BYTES: usize = 64 * 1024;
+/// Maiores resultados de `table.move` e `string.rep`, que não passam pela contagem de passos.
+const MAX_MOVER: i64 = 10_000;
+const MAX_REP: usize = 1024 * 1024;
 
-pub(super) struct Motor {
+/// Um script carregado, com o Lua dele.
+pub(super) struct Script {
     lua: Lua,
+    env: Table,
     /// Passos (voltas de laço e chamadas) que a chamada atual ainda pode dar. Conta, não relógio: mesmo
     /// resultado em qualquer aparelho.
     resta: Rc<Cell<u64>>,
+    prazo: Rc<Cell<Instant>>,
 }
 
-/// Um script carregado: o ambiente próprio dele, onde ficam as funções e variáveis globais que declarou.
-pub(super) struct Script {
-    env: Table,
-    usa_dados: bool,
-    usa_data: bool,
+/// `dados` da chamada atual, convertido só se o script pedir.
+struct Atual {
+    foto: Foto,
+    pronto: Option<(Rc<()>, L)>,
 }
+
+/// Objetos entregues ao script na chamada atual; morrem quando ela termina.
+#[derive(Default)]
+struct Vivos(Vec<AnyUserData>);
 
 pub(super) enum Arg {
     Dt(f64),
@@ -34,94 +54,118 @@ pub(super) enum Arg {
 }
 
 impl Script {
-    pub(super) fn tem(&self, nome: &str) -> bool {
-        matches!(self.env.raw_get::<L>(nome), Ok(L::Function(_)))
-    }
-}
-
-impl Motor {
-    pub(super) fn novo() -> mlua::Result<Motor> {
+    pub(super) fn carregar(caminho: &str, texto: &str) -> mlua::Result<Script> {
         let lua = Lua::new();
         lua.set_memory_limit(MEMORIA)?;
         let resta = Rc::new(Cell::new(MAX_OPERACOES));
-        let r = Rc::clone(&resta);
+        let prazo = Rc::new(Cell::new(Instant::now() + PRAZO));
+        let (r, p) = (Rc::clone(&resta), Rc::clone(&prazo));
         lua.set_interrupt(move |_| match r.get().checked_sub(1) {
-            Some(n) => {
+            Some(n) if Instant::now() < p.get() => {
                 r.set(n);
                 Ok(VmState::Continue)
             }
             // Continua falhando depois do limite: `pcall` dentro do script não segura o laço.
-            None => Err(mlua::Error::runtime(
-                "o script passou do limite de operações",
-            )),
+            _ => {
+                r.set(0);
+                Err(mlua::Error::runtime(
+                    "o script passou do limite de operações",
+                ))
+            }
         });
         preparar_globais(&lua)?;
         lua.sandbox(true)?;
-        Ok(Motor { lua, resta })
-    }
+        lua.set_app_data(Vivos::default());
 
-    pub(super) fn carregar(&self, caminho: &str, texto: &str) -> mlua::Result<Script> {
-        let env = self.lua.create_table()?;
-        let meta = self.lua.create_table()?;
-        meta.set("__index", self.lua.globals())?;
+        let env = lua.create_table()?;
+        let meta = lua.create_table()?;
+        let globais = lua.globals();
+        meta.set(
+            "__index",
+            lua.create_function(move |lua, (_, k): (Table, L)| {
+                if let L::String(n) = &k {
+                    if matches!(n.to_str().as_deref(), Ok("dados" | "data")) {
+                        return dados(lua);
+                    }
+                }
+                globais.get::<L>(k)
+            })?,
+        )?;
         env.set_metatable(Some(meta))?;
-        self.resta.set(MAX_OPERACOES);
-        self.lua
-            .load(texto)
+        lua.load(texto)
             .set_name(format!("@{caminho}"))
             .set_environment(env.clone())
             .exec()?;
         Ok(Script {
+            lua,
             env,
-            usa_dados: texto.contains("dados"),
-            usa_data: texto.contains("data.") || texto.contains("data["),
+            resta,
+            prazo,
         })
     }
 
-    /// Libera a memória de um script desligado, para os outros não ficarem sem.
-    pub(super) fn soltar(&self, script: &Script) {
-        let _ = script.env.clear();
-        let _ = self.lua.gc_collect();
+    pub(super) fn tem(&self, nome: &str) -> bool {
+        matches!(self.env.raw_get::<L>(nome), Ok(L::Function(_)))
     }
 
     /// Chama `funcao(e, arg)` do script.
     pub(super) fn chamar(
         &self,
-        script: &Script,
         funcao: &str,
         ent: Ent,
         arg: Option<&Arg>,
         foto: &Foto,
     ) -> mlua::Result<()> {
-        let f: Function = script.env.raw_get(funcao)?;
+        let f: Function = self.env.raw_get(funcao)?;
+        match self.lua.app_data_mut::<Atual>() {
+            Some(mut a) => a.foto = Rc::clone(foto),
+            None => {
+                self.lua.set_app_data(Atual {
+                    foto: Rc::clone(foto),
+                    pronto: None,
+                });
+            }
+        }
         self.resta.set(MAX_OPERACOES);
-        if script.usa_dados || script.usa_data {
-            let t = self.dados(foto)?;
-            if script.usa_dados {
-                script.env.raw_set("dados", t.clone())?;
-            }
-            if script.usa_data {
-                script.env.raw_set("data", t)?;
-            }
+        self.prazo.set(Instant::now() + PRAZO);
+        let ud = self.lua.create_userdata(ent)?;
+        let r = match arg {
+            None => f.call::<()>(&ud),
+            Some(Arg::Dt(dt)) => f.call::<()>((&ud, *dt)),
+            Some(Arg::Outro(v)) => para_lua(&self.lua, v, 0).and_then(|v| f.call::<()>((&ud, v))),
+        };
+        // `e` e os parentes guardados em variável não funcionam depois da chamada, nem seguram memória.
+        let _ = ud.destroy();
+        let vivos = self
+            .lua
+            .app_data_mut::<Vivos>()
+            .map(|mut v| std::mem::take(&mut v.0))
+            .unwrap_or_default();
+        for o in vivos {
+            let _ = o.destroy();
         }
-        match arg {
-            None => f.call::<()>(ent),
-            Some(Arg::Dt(dt)) => f.call::<()>((ent, *dt)),
-            Some(Arg::Outro(v)) => f.call::<()>((ent, para_lua(&self.lua, v, 0)?)),
-        }
+        r
     }
+}
 
-    /// `estado.dados` como tabela somente leitura (listas começam em 1), refeita só quando muda.
-    fn dados(&self, foto: &Foto) -> mlua::Result<L> {
-        let mut f = foto.borrow_mut();
-        if let Some(t) = &f.2 {
-            return Ok(t.clone());
+/// `estado.dados` como tabela somente leitura (listas começam em 1), refeita só quando muda.
+fn dados(lua: &Lua) -> mlua::Result<L> {
+    let (foto, pronto) = match lua.app_data_ref::<Atual>() {
+        Some(a) => (Rc::clone(&a.foto), a.pronto.clone()),
+        None => return Ok(L::Nil),
+    };
+    let f = foto.borrow();
+    if let Some((marca, t)) = pronto {
+        if Rc::ptr_eq(&marca, &f.2) {
+            return Ok(t);
         }
-        let t = para_lua(&self.lua, &f.0, 0)?;
-        travar(&t);
-        f.2 = Some(t.clone());
-        Ok(t)
     }
+    let t = para_lua(lua, &f.0, 0)?;
+    travar(&t);
+    if let Some(mut a) = lua.app_data_mut::<Atual>() {
+        a.pronto = Some((Rc::clone(&f.2), t.clone()));
+    }
+    Ok(t)
 }
 
 fn travar(v: &L) {
@@ -144,6 +188,9 @@ fn preparar_globais(lua: &Lua) -> mlua::Result<()> {
         "getfenv",
         "setfenv",
         "collectgarbage",
+        "gcinfo",
+        "newproxy",
+        "buffer",
     ] {
         g.set(nome, L::Nil)?;
     }
@@ -154,8 +201,47 @@ fn preparar_globais(lua: &Lua) -> mlua::Result<()> {
                 .iter()
                 .map(|v| v.to_string().unwrap_or_default())
                 .collect();
-            eprintln!("[script] {}", t.join(" "));
+            let linha: String = t.join(" ").chars().take(MAX_TEXTO).collect();
+            eprintln!("[script] {linha}");
             Ok(())
+        })?,
+    )?;
+
+    // As duas funções nativas que rodam muito tempo sem passar pela contagem ganham um teto.
+    let table: Table = g.get("table")?;
+    table.set(
+        "move",
+        lua.create_function(
+            |_, (de, a, b, t, para): (Table, i64, i64, i64, Option<Table>)| {
+                let para = para.unwrap_or_else(|| de.clone());
+                if b >= a {
+                    let n = b.checked_sub(a).filter(|n| *n < MAX_MOVER);
+                    let n = n.ok_or_else(|| mlua::Error::runtime("table.move: itens demais"))?;
+                    let itens = (0..=n)
+                        .map(|i| de.raw_get::<L>(a.saturating_add(i)))
+                        .collect::<mlua::Result<Vec<_>>>()?;
+                    for (i, v) in (0..).zip(itens) {
+                        para.set(t.saturating_add(i), v)?;
+                    }
+                }
+                Ok(para)
+            },
+        )?,
+    )?;
+    let string: Table = g.get("string")?;
+    string.set(
+        "rep",
+        lua.create_function(|lua, (s, n): (mlua::String, f64)| {
+            let b = s.as_bytes();
+            let n = if b.is_empty() {
+                0.0
+            } else {
+                n.max(0.0).floor()
+            };
+            if n * b.len() as f64 > MAX_REP as f64 {
+                return Err(mlua::Error::runtime("string.rep: texto grande demais"));
+            }
+            lua.create_string(b.repeat(n as usize))
         })?,
     )?;
 
@@ -165,10 +251,16 @@ fn preparar_globais(lua: &Lua) -> mlua::Result<()> {
     let r = rnd.clone();
     math.set(
         "random",
+        // Como no Lua: sem argumento, 0 a 1; com inteiros, sorteia um inteiro (`t[math.random(#t)]`).
         lua.create_function(move |_, (a, b): (Option<f64>, Option<f64>)| {
             let x = r.proximo();
+            let inteiro = |n: f64| n.fract() == 0.0;
             Ok(match (a, b) {
+                (Some(a), Some(b)) if inteiro(a) && inteiro(b) => {
+                    (a + (x * (b - a + 1.0)).floor()).min(b)
+                }
                 (Some(a), Some(b)) => a + (b - a) * x,
+                (Some(max), None) if inteiro(max) => (1.0 + (x * max).floor()).min(max),
                 (Some(max), None) => x * max,
                 _ => x,
             })
@@ -241,6 +333,20 @@ fn para_lua(lua: &Lua, v: &Value, prof: usize) -> mlua::Result<L> {
     })
 }
 
+/// Texto de até `MAX_TEXTO` bytes; maior que isso é erro do script.
+struct Curto(String);
+
+impl FromLua for Curto {
+    fn from_lua(v: L, lua: &Lua) -> mlua::Result<Self> {
+        if let L::String(s) = &v {
+            if s.as_bytes().len() > MAX_TEXTO {
+                return Err(mlua::Error::runtime("texto grande demais (máximo 4096)"));
+            }
+        }
+        String::from_lua(v, lua).map(Curto)
+    }
+}
+
 /// Número, texto ou booleano (o que cabe numa variável do jogo).
 fn simples(v: &L) -> Option<Value> {
     match v {
@@ -248,7 +354,11 @@ fn simples(v: &L) -> Option<Value> {
         L::Integer(_) | L::Number(_) => numero(v)
             .and_then(serde_json::Number::from_f64)
             .map(Value::Number),
-        L::String(s) => s.to_str().ok().map(|s| Value::String(s.to_string())),
+        L::String(s) => s
+            .to_str()
+            .ok()
+            .filter(|s| s.len() <= MAX_TEXTO)
+            .map(|s| Value::String(s.to_string())),
         _ => None,
     }
 }
@@ -261,35 +371,47 @@ fn numero(v: &L) -> Option<f64> {
     }
 }
 
-/// Valor com listas e mapas (para `dados` e `interpolar`); `None` se tiver algo que não cabe.
-fn completo(v: &L, prof: usize) -> Option<Value> {
+/// Valor com listas e mapas (para `dados` e `interpolar`); `None` se não couber ou passar do tamanho.
+fn completo(v: &L) -> Option<Value> {
+    converter(v, 0, &mut (MAX_NOS, MAX_BYTES))
+}
+
+/// `resta` = (nós, bytes de texto) que ainda cabem. É um orçamento só para o valor inteiro: uma tabela
+/// repetida dentro dela mesma não multiplica o trabalho sem fim.
+fn converter(v: &L, prof: usize, resta: &mut (usize, usize)) -> Option<Value> {
+    resta.0 = resta.0.checked_sub(1)?;
     if prof > 8 {
         return None;
     }
     match v {
         L::Table(t) => {
             let n = t.raw_len();
-            let pares: Vec<(L, L)> = t.pairs::<L, L>().collect::<mlua::Result<_>>().ok()?;
-            if pares.len() > 1024 {
-                return None;
+            let mut pares: Vec<(L, L)> = Vec::new();
+            for par in t.pairs::<L, L>() {
+                if pares.len() >= resta.0 {
+                    return None;
+                }
+                pares.push(par.ok()?);
             }
             if pares.len() == n {
                 (1..=n)
-                    .map(|i| completo(&t.raw_get::<L>(i).ok()?, prof + 1))
+                    .map(|i| converter(&t.raw_get::<L>(i).ok()?, prof + 1, resta))
                     .collect::<Option<Vec<_>>>()
                     .map(Value::Array)
             } else {
-                pares
-                    .iter()
-                    .map(|(k, x)| match k {
-                        L::String(k) => {
-                            Some((k.to_str().ok()?.to_string(), completo(x, prof + 1)?))
-                        }
-                        _ => None,
-                    })
-                    .collect::<Option<Map<_, _>>>()
-                    .map(Value::Object)
+                let mut m = Map::new();
+                for (k, x) in &pares {
+                    let L::String(k) = k else { return None };
+                    let k = k.to_str().ok()?.to_string();
+                    resta.1 = resta.1.checked_sub(k.len())?;
+                    m.insert(k, converter(x, prof + 1, resta)?);
+                }
+                Some(Value::Object(m))
             }
+        }
+        L::String(s) => {
+            resta.1 = resta.1.checked_sub(s.as_bytes().len())?;
+            simples(v)
         }
         L::Integer(i) => Some(Value::from(*i)),
         L::Number(n) if n.fract() == 0.0 && n.abs() < 9e15 => Some(Value::from(*n as i64)),
@@ -299,9 +421,10 @@ fn completo(v: &L, prof: usize) -> Option<Value> {
 
 fn argumentos(t: Option<Table>) -> Map<String, Value> {
     t.map(|t| {
-        t.pairs::<String, L>()
+        t.pairs::<Curto, L>()
             .flatten()
-            .filter_map(|(k, v)| simples(&v).map(|j| (k, j)))
+            .filter_map(|(k, v)| simples(&v).map(|j| (k.0, j)))
+            .take(64)
             .collect()
     })
     .unwrap_or_default()
@@ -318,16 +441,17 @@ fn ler_interpolar(
     m.insert("prop".into(), Value::String(prop.to_string()));
     m.insert(
         "para".into(),
-        completo(para, 0)
+        completo(para)
             .ok_or_else(|| erro("interpolar: `para` precisa ser número ou {r, g, b}".into()))?,
     );
     m.insert("duracao".into(), json!(dur));
     let mut alvo = None;
     if let Some(t) = opcoes {
-        for par in t.pairs::<String, L>() {
+        for par in t.pairs::<Curto, L>().take(16) {
             let (k, v) = par?;
+            let k = k.0;
             let v =
-                completo(&v, 0).ok_or_else(|| erro(format!("interpolar: opção `{k}` inválida")))?;
+                completo(&v).ok_or_else(|| erro(format!("interpolar: opção `{k}` inválida")))?;
             if k == "alvo" {
                 alvo = v.as_str().map(str::to_string);
             } else {
@@ -340,7 +464,14 @@ fn ler_interpolar(
 }
 
 fn pedir(e: &Ent, c: Cmd) {
-    e.0.borrow_mut().cmds.push(c);
+    let mut d = e.0.borrow_mut();
+    match d.cmds.len().cmp(&MAX_PEDIDOS) {
+        Ordering::Less => d.cmds.push(c),
+        Ordering::Equal => d
+            .cmds
+            .push(Cmd::Erro("pedidos demais numa só chamada".into())),
+        Ordering::Greater => {}
+    }
 }
 
 fn pedir_tempo(e: &Ent, r: Result<crate::tempo::Pedido, String>) {
@@ -360,11 +491,20 @@ struct Objeto {
 
 fn objeto(lua: &Lua, dono: &Ent, arvore: &super::Arvore, id: Option<u64>) -> mlua::Result<L> {
     match id.filter(|i| arvore.contains_key(i)) {
-        Some(id) => Ok(L::UserData(lua.create_userdata(Objeto {
-            dono: dono.clone(),
-            arvore: Rc::clone(arvore),
-            id,
-        })?)),
+        Some(id) => {
+            let o = lua.create_userdata(Objeto {
+                dono: dono.clone(),
+                arvore: Rc::clone(arvore),
+                id,
+            })?;
+            if let Some(mut v) = lua.app_data_mut::<Vivos>() {
+                if v.0.len() >= MAX_NOS {
+                    return Err(mlua::Error::runtime("pais e filhos demais numa só chamada"));
+                }
+                v.0.push(o.clone());
+            }
+            Ok(L::UserData(o))
+        }
         None => Ok(L::Nil),
     }
 }
@@ -421,10 +561,13 @@ impl UserData for Objeto {
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
         parentes(m, |o: &Objeto| (o.dono.clone(), Rc::clone(&o.arvore), o.id));
         for nome in ["atributo", "attr"] {
-            m.add_method(nome, |lua, o, (comp, attr): (String, String)| {
-                let v = atributo(o.arvore[&o.id].comps.get(&comp), &attr);
-                para_lua(lua, &v.unwrap_or(Value::Null), 0)
-            });
+            m.add_method(
+                nome,
+                |lua, o, (Curto(comp), Curto(attr)): (Curto, Curto)| {
+                    let v = atributo(o.arvore[&o.id].comps.get(&comp), &attr);
+                    para_lua(lua, &v.unwrap_or(Value::Null), 0)
+                },
+            );
         }
         for nome in ["destruir", "destroy"] {
             m.add_method(nome, |_, o, ()| {
@@ -433,14 +576,17 @@ impl UserData for Objeto {
             });
         }
         for nome in ["chamar", "invoke"] {
-            m.add_method(nome, |_, o, (comando, args): (String, Option<Table>)| {
-                pedir(&o.dono, Cmd::ChamarEm(o.id, comando, argumentos(args)));
-                Ok(())
-            });
+            m.add_method(
+                nome,
+                |_, o, (Curto(comando), args): (Curto, Option<Table>)| {
+                    pedir(&o.dono, Cmd::ChamarEm(o.id, comando, argumentos(args)));
+                    Ok(())
+                },
+            );
         }
         m.add_method(
             "interpolar",
-            |_, o, (prop, para, dur, opcoes): (String, L, f64, Option<Table>)| {
+            |_, o, (Curto(prop), para, dur, opcoes): (Curto, L, f64, Option<Table>)| {
                 let p = ler_interpolar(&prop, &para, dur, opcoes)?.1;
                 pedir(&o.dono, Cmd::PropEm(o.id, Box::new(p)));
                 Ok(())
@@ -504,43 +650,52 @@ impl UserData for Ent {
             let d = e.0.borrow();
             (e.clone(), Rc::clone(&d.arvore), d.id)
         });
-        metodo!(m, ["get", "ler"], |lua, e, n: String| leitura(
+        metodo!(m, ["get", "ler"], |lua, e, Curto(n): Curto| leitura(
             lua,
             e.0.borrow().vars.get(&n)
         ));
-        metodo!(m, ["set", "definir"], |_, e, (n, v): (String, L)| {
+        metodo!(m, ["set", "definir"], |_, e, (Curto(n), v): (Curto, L)| {
             if let Some(j) = simples(&v) {
                 pedir(e, Cmd::Definir(n, j));
             }
             Ok(())
         });
-        metodo!(m, ["add", "somar"], |_, e, (n, v): (String, f64)| {
+        metodo!(m, ["add", "somar"], |_, e, (Curto(n), v): (Curto, f64)| {
             pedir(e, Cmd::Somar(n, v));
             Ok(())
         });
-        metodo!(
-            m,
-            ["attr", "atributo"],
-            |lua, e, (c, a): (String, String)| {
-                let v = atributo(e.0.borrow().comps.get(&c), &a);
-                leitura(lua, v.as_ref())
-            }
-        );
+        metodo!(m, ["attr", "atributo"], |lua,
+                                          e,
+                                          (Curto(c), Curto(a)): (
+            Curto,
+            Curto
+        )| {
+            let v = atributo(e.0.borrow().comps.get(&c), &a);
+            leitura(lua, v.as_ref())
+        });
         metodo!(m, ["attr_of", "atributo_de"], |lua,
                                                 e,
-                                                (q, c, a): (
-            String,
-            String,
-            String
+                                                (
+            Curto(q),
+            Curto(c),
+            Curto(a),
+        ): (
+            Curto,
+            Curto,
+            Curto
         )| {
             let v = atributo(e.0.borrow().outros.get(&q).and_then(|o| o.get(&c)), &a);
             leitura(lua, v.as_ref())
         });
         metodo!(m, ["invoke", "chamar"], |_,
                                           e,
-                                          (alvo, comando, args): (
-            String,
-            String,
+                                          (
+            Curto(alvo),
+            Curto(comando),
+            args,
+        ): (
+            Curto,
+            Curto,
             Option<Table>
         )| {
             let args = argumentos(args);
@@ -554,7 +709,7 @@ impl UserData for Ent {
             );
             Ok(())
         });
-        metodo!(m, ["emit", "emitir"], |_, e, n: String| {
+        metodo!(m, ["emit", "emitir"], |_, e, Curto(n): Curto| {
             pedir(e, Cmd::Emitir(n));
             Ok(())
         });
@@ -589,8 +744,8 @@ impl UserData for Ent {
         });
         metodo!(m, ["clone", "clonar"], |_,
                                          e,
-                                         (modelo, x, y, vx, vy): (
-            String,
+                                         (Curto(modelo), x, y, vx, vy): (
+            Curto,
             f64,
             f64,
             Option<f64>,
@@ -600,10 +755,14 @@ impl UserData for Ent {
             pedir(e, Cmd::Clonar { modelo, x, y, vel });
             Ok(())
         });
-        metodo!(m, ["set_sprite", "trocar_sprite"], |_, e, a: String| {
-            pedir(e, Cmd::Sprite(a));
-            Ok(())
-        });
+        metodo!(
+            m,
+            ["set_sprite", "trocar_sprite"],
+            |_, e, Curto(a): Curto| {
+                pedir(e, Cmd::Sprite(a));
+                Ok(())
+            }
+        );
         m.add_method("tingir", |_, e, (r, g, b, dur): (f64, f64, f64, f64)| {
             let c = |n: f64| n.clamp(0.0, 255.0) as u8;
             if dur.is_finite() {
@@ -631,7 +790,7 @@ impl UserData for Ent {
         });
         m.add_method(
             "interpolar",
-            |_, e, (prop, para, dur, opcoes): (String, L, f64, Option<Table>)| {
+            |_, e, (Curto(prop), para, dur, opcoes): (Curto, L, f64, Option<Table>)| {
                 let (alvo, p) = ler_interpolar(&prop, &para, dur, opcoes)?;
                 pedir(e, Cmd::Prop(alvo, Box::new(p)));
                 Ok(())
@@ -645,7 +804,7 @@ impl UserData for Ent {
             pedir(e, Cmd::Parar);
             Ok(())
         });
-        metodo!(m, ["save", "salvar"], |_, e, (k, v): (String, L)| {
+        metodo!(m, ["save", "salvar"], |_, e, (Curto(k), v): (Curto, L)| {
             if let Some(j) = simples(&v) {
                 let mut d = e.0.borrow_mut();
                 // Mesmo teto dos scripts Rhai.
@@ -655,7 +814,7 @@ impl UserData for Ent {
             }
             Ok(())
         });
-        metodo!(m, ["load", "obter"], |lua, e, k: String| leitura(
+        metodo!(m, ["load", "obter"], |lua, e, Curto(k): Curto| leitura(
             lua,
             e.0.borrow().mem.get(&k)
         ));
@@ -670,46 +829,52 @@ impl UserData for Ent {
                 .filter(|i| *i >= 1.0 && i.fract() == 0.0)
                 .map(|i| i as usize - 1)
         }
-        m.add_method("dados_empurrar", move |_, e, (n, v): (String, L)| {
-            match completo(&v, 0) {
+        m.add_method("dados_empurrar", move |_, e, (Curto(n), v): (Curto, L)| {
+            match completo(&v) {
                 Some(j) => cmd(e, n, crate::dados::Op::Empurrar(j)),
                 None => erro(e, "dados_empurrar"),
             }
             Ok(())
         });
-        m.add_method("dados_remover", move |_, e, (n, i): (String, L)| {
+        m.add_method("dados_remover", move |_, e, (Curto(n), i): (Curto, L)| {
             match posicao(&i) {
                 Some(p) => cmd(e, n, crate::dados::Op::Remover(p)),
                 None => erro(e, "dados_remover"),
             }
             Ok(())
         });
-        m.add_method("dados_limpar", move |_, e, n: String| {
+        m.add_method("dados_limpar", move |_, e, Curto(n): Curto| {
             cmd(e, n, crate::dados::Op::Limpar);
             Ok(())
         });
-        m.add_method("dados_definir", move |_, e, (n, k, v): (String, L, L)| {
-            match (&k, completo(&v, 0)) {
-                (L::String(k), Some(j)) => cmd(
-                    e,
-                    n,
-                    crate::dados::Op::DefinirChave(k.to_str()?.to_string(), j),
-                ),
-                (k, Some(j)) => match posicao(k) {
-                    Some(p) => cmd(e, n, crate::dados::Op::DefinirIndice(p, j)),
-                    None => erro(e, "dados_definir"),
-                },
-                _ => erro(e, "dados_definir"),
-            }
-            Ok(())
-        });
-        m.add_method("dados_apagar", move |_, e, (n, k): (String, String)| {
-            cmd(e, n, crate::dados::Op::Apagar(k));
-            Ok(())
-        });
+        m.add_method(
+            "dados_definir",
+            move |_, e, (Curto(n), k, v): (Curto, L, L)| {
+                match (&k, completo(&v)) {
+                    (L::String(k), Some(j)) => cmd(
+                        e,
+                        n,
+                        crate::dados::Op::DefinirChave(k.to_str()?.to_string(), j),
+                    ),
+                    (k, Some(j)) => match posicao(k) {
+                        Some(p) => cmd(e, n, crate::dados::Op::DefinirIndice(p, j)),
+                        None => erro(e, "dados_definir"),
+                    },
+                    _ => erro(e, "dados_definir"),
+                }
+                Ok(())
+            },
+        );
+        m.add_method(
+            "dados_apagar",
+            move |_, e, (Curto(n), Curto(k)): (Curto, Curto)| {
+                cmd(e, n, crate::dados::Op::Apagar(k));
+                Ok(())
+            },
+        );
         m.add_method(
             "dados_somar",
-            move |_, e, (n, k, v): (String, String, f64)| {
+            move |_, e, (Curto(n), Curto(k), v): (Curto, Curto, f64)| {
                 cmd(e, n, crate::dados::Op::Somar(k, v));
                 Ok(())
             },
