@@ -73,6 +73,7 @@ Detalhes e JSON de cada item: **`docs/GUIA-RAPIDO.md`** (leia a seção do item 
 - Componentes prontos (ex.: `vida`) e `chamar`; scripts Rhai com `ao_iniciar`, `a_cada_passo(e, dt)` etc.
 - `interpolar` (regras e `e.interpolar`): muda aos poucos cor/alfa/giro/escala do desenho, campos de componentes, `estado.*` e variáveis, com curvas e `ao_terminar`; veja GUIA-RAPIDO, "Propriedades e transições".
 - `{"esperar": segundos}` no `fazer` de uma regra faz passos em sequência; veja GUIA-RAPIDO, "Passos com espera".
+- Pai e filhos: alvos `a.pai`/`a.filhos`/`a.filho:nome` nas regras e `e.pai()`/`e.filho(..)` nos scripts; veja GUIA-RAPIDO, "Pai e filhos".
 - Armas prontas (`estado.armas` + `Armas`): espada, pistola, espingarda, munição, knockback; qualquer objeto porta armas (inimigo, torre), mira por joystick/mouse/ângulo/alvo mais próximo, `disparo` botão/mira/soltar/automático, comandos `armas.*`, arma como objeto (`Arma` + `Coletavel`), bala de `modelo`; variáveis `mouse_x`/`mouse_y`/`mouse_apertado` (veja GUIA-RAPIDO, "Armas livres"); `estado.filtro_imagem` (`nitido`/`suave`); câmera lenta e `hit_stop` em regras e scripts.
 - Cursor: `estado.cursor` (`jogo: escondido`, `liberar: "Tab"`), `cursor_cena`.
 - Erros do jogo: `--erros`.

@@ -67,6 +67,8 @@ pub struct Condicao {
 pub enum Acao {
     /// Pausa a lista de ações por N segundos do jogo (ver `Sequencias`).
     Esperar(f64),
+    /// `destruir` um parente de `a`/`b` (ver `parentes`).
+    DestruirParentes(String),
     Parar,
     /// Abre o menu de pausa (como o botão de pausa do menu, mas por um elemento qualquer da interface).
     Pausar,
@@ -454,6 +456,9 @@ fn acao(
         format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest/dados)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
+    if let Some(alvo) = corpo.get("alvo").and_then(Value::as_str) {
+        crate::parentes::validar(alvo, onde)?;
+    }
     match chave.as_str() {
         "esperar" => corpo
             .as_f64()
@@ -497,7 +502,12 @@ fn acao(
         "destruir" => match corpo.get("alvo").and_then(Value::as_str) {
             Some("a") => Ok(Acao::Destruir(Alvo::A)),
             Some("b") => Ok(Acao::Destruir(Alvo::B)),
-            _ => Err(format!("{onde}: destruir precisa de `alvo` \"a\" ou \"b\"")),
+            Some(r) if crate::parentes::relativo(r).is_some() => {
+                Ok(Acao::DestruirParentes(r.to_string()))
+            }
+            _ => Err(format!(
+                "{onde}: destruir precisa de `alvo` \"a\", \"b\" ou um parente (\"a.filhos\")"
+            )),
         },
         "parar" => Ok(Acao::Parar),
         "pausar" => Ok(Acao::Pausar),
@@ -906,7 +916,15 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                         alvo: Some(AlvoChamada::A | AlvoChamada::B),
                         ..
                     }
-                ) || matches!(a, Acao::Destruir(_))
+                ) || matches!(a, Acao::Destruir(_) | Acao::DestruirParentes(_))
+                    || matches!(
+                        a,
+                        Acao::Chamar { alvo: AlvoChamada::Nome(n), .. }
+                            | Acao::Animar { alvo: AlvoChamada::Nome(n), .. }
+                            | Acao::Tintar { alvo: AlvoChamada::Nome(n), .. }
+                            | Acao::Interpolar { alvo: Some(AlvoChamada::Nome(n)), .. }
+                            if crate::parentes::relativo(n).is_some()
+                    )
                     || matches!(
                         a,
                         Acao::Particulas {
@@ -1034,6 +1052,14 @@ fn executar(
                     saida.destruidos.push(id);
                 }
             }
+            Acao::DestruirParentes(alvo) => {
+                for id in crate::parentes::resolver(cena, par, alvo) {
+                    if mortos.insert(id) {
+                        cena.destroy(id);
+                        saida.destruidos.push(id);
+                    }
+                }
+            }
             Acao::Emitir(n) => saida.emitidos.push(n.clone()),
             Acao::Chamar {
                 alvo,
@@ -1043,7 +1069,7 @@ fn executar(
                 let (ids, origem) = match alvo {
                     AlvoChamada::A => (vec![par.0], par.1),
                     AlvoChamada::B => (vec![par.1], par.0),
-                    AlvoChamada::Nome(n) => (cena.find_all(n), par.0),
+                    AlvoChamada::Nome(n) => (crate::parentes::resolver(cena, par, n), par.0),
                 };
                 // Depois de um `esperar` o objeto pode já ter sumido.
                 for id in ids
@@ -1122,7 +1148,7 @@ fn executar(
                 let ids = match alvo {
                     AlvoChamada::A => vec![par.0],
                     AlvoChamada::B => vec![par.1],
-                    AlvoChamada::Nome(n) => cena.find_all(n),
+                    AlvoChamada::Nome(n) => crate::parentes::resolver(cena, par, n),
                 };
                 for id in ids {
                     saida.tintas.push((id, *pedido));
@@ -1133,7 +1159,10 @@ fn executar(
                     None => vec![None],
                     Some(AlvoChamada::A) => vec![Some(par.0)],
                     Some(AlvoChamada::B) => vec![Some(par.1)],
-                    Some(AlvoChamada::Nome(n)) => cena.find_all(n).into_iter().map(Some).collect(),
+                    Some(AlvoChamada::Nome(n)) => crate::parentes::resolver(cena, par, n)
+                        .into_iter()
+                        .map(Some)
+                        .collect(),
                 };
                 for id in ids {
                     saida.props.push((id, (**pedido).clone()));
@@ -1143,7 +1172,7 @@ fn executar(
                 let ids = match alvo {
                     AlvoChamada::A => vec![par.0],
                     AlvoChamada::B => vec![par.1],
-                    AlvoChamada::Nome(n) => cena.find_all(n),
+                    AlvoChamada::Nome(n) => crate::parentes::resolver(cena, par, n),
                 };
                 for id in ids {
                     crate::animacao_auto::forcar(cena, id, nome);
@@ -1779,6 +1808,31 @@ mod testes {
             x["regras"][0]["fazer"][1] = json!({ "esperar": ruim });
             assert!(ler(&x).is_err());
         }
+    }
+
+    #[test]
+    fn alvo_relativo_destroi_os_filhos_e_alvo_ruim_e_recusado() {
+        let e = json!({"vars": {}, "regras": [{"quando": {"evento":"componente","nome":"transicao.x"},
+            "fazer": [{"destruir":{"alvo":"a.filhos"}}]}]});
+        let regras = ler(&e).unwrap();
+        let mut c = Cena::nova();
+        c.estado = e.clone();
+        let p = c
+            .create(&json!({"nome":"p","Transform":{"x":0,"y":0}}))
+            .unwrap();
+        let f = c
+            .create(&json!({"nome":"f","Transform":{"x":0,"y":0},"Pai":{"id":p}}))
+            .unwrap();
+        let et = Etiquetas::de_cena(&c);
+        let ev = vec![(
+            "componente".to_string(),
+            json!({"nome":"transicao.x","entidade":p}),
+        )];
+        let s = aplicar(&regras, &mut c, &et, &ev).unwrap();
+        assert_eq!(s.destruidos, vec![f]);
+        let mut ruim = e.clone();
+        ruim["regras"][0]["fazer"][0]["destruir"]["alvo"] = json!("a.irmao");
+        assert!(ler(&ruim).is_err());
     }
 
     #[test]

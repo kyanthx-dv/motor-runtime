@@ -32,6 +32,7 @@ pub mod matematica;
 pub mod menu;
 pub mod pacote;
 pub mod padroes;
+pub mod parentes;
 pub mod particulas;
 pub mod progresso;
 pub mod props;

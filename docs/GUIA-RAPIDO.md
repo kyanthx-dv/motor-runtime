@@ -721,6 +721,19 @@ Dentro do `fazer` de qualquer regra, `{"esperar": segundos}` pausa a lista ali e
 - O tempo é o do jogo (pausa, diálogo e menu congelam; câmera lenta vale). Troca de cena e reinício cancelam as esperas.
 - Vai de mais que 0 até 600 segundos; até 128 regras esperando ao mesmo tempo. Vale só para regras, não para scripts.
 
+## Pai e filhos
+
+Um objeto com `"Pai": {"id": N, "dx": 0, "dy": 0}` segue o pai. Para achar os parentes:
+
+- **Regras** (`alvo` de `destruir`, `interpolar`, `tingir`, `piscar`, `animar`, `chamar`): `"a.pai"`, `"a.filhos"`, `"a.filho:copa"` (pelo nome), `"a.filho:0"` (pelo número, na ordem de criação); vale com `b.` e em cadeia (`"a.pai.filho:copa"`).
+- **Scripts:** `e.pai()`, `e.filhos()`, `e.filho("copa")`, `e.filho(0)` (ou `parent`, `children`, `child`). Cada um devolve um objeto (ou `()` se não existe) com `id`, `nome`, `x`, `y`, `attr("Comp","campo")`, `pai()`, `filhos()`, `filho(..)`, `interpolar(..)`, `destruir()` e `chamar("comando")`. Os valores lidos são os do começo do passo.
+
+```js
+let copa = e.filho("copa");
+if copa != () { copa.interpolar("Sprite.alfa", 0.0, 0.5); }
+```
+Trocar o pai durante o jogo ainda não é possível.
+
 ## Coletáveis (`Coletavel`)
 
 Componente em qualquer objeto (moeda, poção, munição, página de diário). Todos os campos são opcionais.
