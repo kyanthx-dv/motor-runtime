@@ -330,6 +330,10 @@ jobs:
           "$P" --empacotar-exe examples/player_nativo/jogos/pulo-das-moedas PuloDasMoedas.exe
           ./PuloDasMoedas.exe --auto-sair 2 | tee saida-pulo-exe.txt
           grep -q "saiu normalmente" saida-pulo-exe.txt
+          "$P" --empacotar-exe examples/player_nativo/jogos/pulo-das-moedas-lua PuloLua.exe
+          ./PuloLua.exe --auto-sair 2 --erros erros-lua.json --teclas "0.3:Return" | tee saida-lua-exe.txt
+          grep -q "saiu normalmente" saida-lua-exe.txt
+          test ! -f erros-lua.json || grep -q '"total": *0' erros-lua.json
           "$P" --empacotar-exe "$D" RecolheEDesvia.exe
           # O .exe abre o jogo sozinho (sem argumento de jogo).
           ./RecolheEDesvia.exe --auto-sair 2 | tee saida-exe.txt
@@ -343,7 +347,7 @@ jobs:
         run: |
           mkdir -p dist/jogo
           cp examples/player_nativo/target/release/player.exe dist/
-          cp RecolheEDesvia.exe DefensorDasEstrelas.exe PuloDasMoedas.exe dist/
+          cp RecolheEDesvia.exe DefensorDasEstrelas.exe PuloDasMoedas.exe PuloLua.exe dist/
           cp -r examples/player_nativo/jogos/recolhe-e-desvia/. dist/jogo/
           mkdir -p dist/jogo-defensor
           cp -r examples/player_nativo/jogos/defensor-das-estrelas/. dist/jogo-defensor/
@@ -416,7 +420,11 @@ jobs:
           BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           VAR=$(echo "${{ matrix.alvo }}" | tr 'a-z-' 'A-Z_')
           export "CARGO_TARGET_${VAR}_LINKER=$BIN/${{ matrix.clang }}"
-          export RUSTFLAGS="-L native=$PWD/ndklibs/${{ matrix.abi }}"
+          # O Luau (scripts em Lua) é C++: precisa do compilador do NDK e da biblioteca C++ estática dentro da .so.
+          ALVO_=$(echo "${{ matrix.alvo }}" | tr '-' '_')
+          export "CC_${ALVO_}=$BIN/${{ matrix.clang }}" "CXX_${ALVO_}=$BIN/${{ matrix.clang }}++" "AR_${ALVO_}=$BIN/llvm-ar"
+          export CXXSTDLIB=c++_static
+          export RUSTFLAGS="-L native=$PWD/ndklibs/${{ matrix.abi }} -C link-arg=-lc++abi"
           cargo build --release --manifest-path examples/player_nativo/Cargo.toml --lib --target ${{ matrix.alvo }}
           "$BIN/llvm-nm" -D --defined-only examples/player_nativo/target/${{ matrix.alvo }}/release/libplayer_nativo.so | grep " SDL_main"
       - name: Montar o projeto Android e gerar o APK
@@ -480,6 +488,14 @@ jobs:
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/ruinas-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.rhai"
+          # Quinto APK: o "Pulo das Moedas" com os scripts em Lua.
+          rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
+          cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/pulo-das-moedas-lua" "$GITHUB_WORKSPACE/$A/assets/jogo"
+          identidade dev.motor.jogo.pululua "Pulo Lua"
+          icone pulo-das-moedas-lua
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/pulo-lua-${{ matrix.abi }}.apk"
+          unzip -l "$GITHUB_WORKSPACE/pulo-lua-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.luau"
           cd "$GITHUB_WORKSPACE"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
           # Confere que as bibliotecas que o SDLActivity carrega estão dentro do APK (e que NÃO há libhidapi.so solta).
@@ -495,6 +511,7 @@ jobs:
             defensor-${{ matrix.abi }}.apk
             pulo-${{ matrix.abi }}.apk
             ruinas-${{ matrix.abi }}.apk
+            pulo-lua-${{ matrix.abi }}.apk
           retention-days: 14
 
   vetores-em-dia:

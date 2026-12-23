@@ -5,6 +5,7 @@ use serde_json::json;
 use std::path::Path;
 
 const PASTA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/jogos/pulo-das-moedas");
+const PASTA_LUA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/jogos/pulo-das-moedas-lua");
 const TELA: (f64, f64) = pacote::TELA;
 
 struct Jogo {
@@ -23,7 +24,11 @@ impl Jogo {
     }
 
     fn da_cena(nome: Option<&str>) -> Jogo {
-        let pk = pacote::carregar_pasta_cena(Path::new(PASTA), nome).expect("pacote");
+        Jogo::da_pasta(PASTA, nome)
+    }
+
+    fn da_pasta(pasta: &str, nome: Option<&str>) -> Jogo {
+        let pk = pacote::carregar_pasta_cena(Path::new(pasta), nome).expect("pacote");
         let regras = regras::ler(&pk.cena.estado).expect("regras");
         let scripts = Scripts::novo(&pk.scripts, &pk.cena).expect("scripts");
         Jogo {
@@ -354,4 +359,31 @@ fn cursor_do_jogo_vem_no_pacote() {
         img.rgba.chunks(4).any(|p| p[3] > 0),
         "imagem não pode ser toda transparente"
     );
+}
+
+/// A cópia em Lua do jogo tem que se comportar igual à original em Rhai, passo a passo.
+#[test]
+fn a_versao_em_lua_faz_o_mesmo_que_a_rhai() {
+    for cena in [None, Some("fase2")] {
+        let mut rhai = Jogo::da_pasta(PASTA, cena);
+        let mut lua = Jogo::da_pasta(PASTA_LUA, cena);
+        for passo in 0..1200 {
+            // Pula, segura um tanto, solta cedo, pula de novo.
+            let acao = (passo / 37) % 3 == 1;
+            rhai.passo(acao);
+            lua.passo(acao);
+            assert!(
+                (rhai.x() - lua.x()).abs() < 1e-9 && (rhai.y() - lua.y()).abs() < 1e-9,
+                "passo {passo}: ({}, {}) x ({}, {})",
+                rhai.x(),
+                rhai.y(),
+                lua.x(),
+                lua.y()
+            );
+        }
+        assert!(lua.erros.is_empty(), "{:?}", lua.erros);
+        assert_eq!(rhai.emitidos, lua.emitidos);
+        assert!(lua.emitidos.iter().any(|s| s == "pulo"));
+        assert_eq!(rhai.var("vidas"), lua.var("vidas"));
+    }
 }

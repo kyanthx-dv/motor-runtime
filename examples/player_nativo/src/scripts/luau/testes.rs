@@ -1,0 +1,188 @@
+use crate::pacote;
+use crate::scripts::{SaidaScripts, Scripts};
+use runtime_core::Cena;
+use serde_json::{json, Value};
+
+fn cena() -> Cena {
+    let texto = json!({
+        "formato": 1,
+        "estado": {"vars": {"pontos": 0, "nome": "", "r": 0}, "dados": {"placar": [10, 20], "loja": {"ouro": 5}}},
+        "entidades": [
+            {"id": 1, "nome": "a", "Transform": {"x": 10, "y": 20}, "Velocity": {"vx": 0, "vy": 0},
+             "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}},
+            {"id": 2, "nome": "modelo", "Etiquetas": ["moeda"], "Transform": {"x": 0, "y": 0},
+             "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}},
+            {"id": 3, "nome": "mao", "Pai": {"id": 1}, "Transform": {"x": 11, "y": 20},
+             "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}}
+        ]
+    })
+    .to_string();
+    let mut c = pacote::carregar_texto(&texto).expect("cena").cena;
+    c.create(&json!({"id": 9, "nome": "ator", "Transform": {"x": 0, "y": 0}, "Velocity": {"vx": 0, "vy": 0},
+        "Script": {"arquivo": "scripts/a.luau"}}))
+        .expect("ator");
+    c
+}
+
+fn novo(src: &str, c: &Cena) -> Scripts {
+    Scripts::novo(&[("scripts/a.luau".to_string(), src.to_string())], c).expect("script")
+}
+
+fn rodar(src: &str) -> (Cena, SaidaScripts) {
+    let mut c = cena();
+    let mut s = novo(src, &c);
+    let saida = s.passo(&mut c, 0.5, &[], true);
+    (c, saida)
+}
+
+fn var(c: &mut Cena, n: &str) -> Value {
+    c.var_ler(n).unwrap_or(Value::Null)
+}
+
+#[test]
+fn move_variaveis_tipos_e_apelidos() {
+    let (mut c, s) = rodar(
+        "function a_cada_passo(e: any, dt: number)
+           e.x += 10 * dt; e.vy = 5
+           e:somar('pontos', 2); e:add('pontos', 1)
+           if e.action then e:set('nome', e.name) end
+           e:emit('moeda'); e:stop()
+         end",
+    );
+    assert!(s.erros.is_empty(), "{:?}", s.erros);
+    assert_eq!(c.numero(9, "Transform", "x"), Some(5.0));
+    assert_eq!(c.numero(9, "Velocity", "vy"), Some(5.0));
+    assert_eq!(var(&mut c, "pontos").as_f64(), Some(3.0));
+    assert_eq!(var(&mut c, "nome"), json!("ator"));
+    assert_eq!(s.emitidos, vec!["moeda".to_string()]);
+    assert!(s.parar);
+}
+
+#[test]
+fn dados_comecam_em_1_e_sao_somente_leitura() {
+    let (mut c, s) = rodar(
+        "function a_cada_passo(e, dt)
+           e:set('r', dados.placar[1] + #dados.placar + data.loja.ouro)
+           e:dados_remover('placar', 1); e:dados_empurrar('placar', 30); e:dados_somar('loja', 'ouro', 2)
+         end",
+    );
+    assert!(s.erros.is_empty(), "{:?}", s.erros);
+    assert_eq!(var(&mut c, "r").as_f64(), Some(17.0));
+    assert_eq!(c.estado["dados"]["placar"], json!([20, 30]));
+    assert_eq!(c.estado["dados"]["loja"]["ouro"].as_f64(), Some(7.0));
+    let (_, s) = rodar("function a_cada_passo(e, dt) dados.placar[1] = 99 end");
+    assert_eq!(s.erros.len(), 1);
+}
+
+#[test]
+fn memoria_do_objeto_clonar_parentes_e_colisao() {
+    let mut c = cena();
+    let mut s = novo(
+        "function ao_iniciar(e) e:save('n', 0); e:clone('modelo', 5, 6) end
+         function a_cada_passo(e, dt) e:save('n', e:load('n') + 1); e:set('pontos', e:load('n')) end
+         function ao_colidir(e, o)
+           if o.etiquetas[1] == 'moeda' and o.largura == 0 then e:set('nome', o.nome); e:set('r', o.id) end
+         end",
+        &c,
+    );
+    let colisao = ("colisao".to_string(), json!({"para": 9, "outro": 2}));
+    let s1 = s.passo(&mut c, 0.1, &[colisao], false);
+    assert!(s1.erros.is_empty(), "{:?}", s1.erros);
+    assert_eq!(s1.criados.len(), 1);
+    assert_eq!(var(&mut c, "nome"), json!("modelo"));
+    assert_eq!(var(&mut c, "r").as_f64(), Some(2.0));
+    s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(var(&mut c, "pontos").as_f64(), Some(2.0));
+
+    // Pai e filho: o ator passa a ser o objeto "a", que tem a filha "mao".
+    let mut c = cena();
+    c.create(&json!({"id": 10, "nome": "dedo", "Pai": {"id": 9}, "Transform": {"x": 1, "y": 2}}))
+        .expect("filho");
+    let mut s = novo(
+        "function a_cada_passo(e, dt)
+           local f = e:child(1)
+           if e:child('dedo').id == f.id and f:parent().name == 'ator' and #e:children() == 1 and not e:parent() then
+             f:destroy()
+           end
+         end",
+        &c,
+    );
+    let saida = s.passo(&mut c, 0.1, &[], false);
+    assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+    assert!(saida.destruiu);
+}
+
+#[test]
+fn laco_infinito_e_memoria_desligam_so_aquele_script() {
+    for src in [
+        "function a_cada_passo(e, dt) while true do end end",
+        "function a_cada_passo(e, dt) while true do pcall(function() while true do end end) end end",
+        "function a_cada_passo(e, dt) local t = {} for i = 1, 10000 do t[i] = string.rep('x', 100000) .. i end end",
+    ] {
+        let mut c = cena();
+        let mut s = novo(src, &c);
+        let saida = s.passo(&mut c, 0.1, &[], false);
+        assert_eq!(saida.erros.len(), 1, "{src}: {:?}", saida.erros);
+        assert!(s.passo(&mut c, 0.1, &[], false).erros.is_empty());
+    }
+}
+
+#[test]
+fn erro_tem_arquivo_e_linha_e_sintaxe_falha_ao_carregar() {
+    let (_, s) = rodar("function a_cada_passo(e, dt)\n local a = nil\n return a.x\nend");
+    assert!(s.erros[0].contains("scripts/a.luau:3"), "{:?}", s.erros);
+    let c = cena();
+    let r = Scripts::novo(&[("scripts/a.luau".into(), "function (".into())], &c);
+    assert!(r.err().unwrap_or_default().contains("scripts/a.luau"));
+}
+
+#[test]
+fn sorteio_e_ruido_iguais_aos_do_rhai_e_sem_acesso_ao_sistema() {
+    let mut luau = rodar(
+        "function a_cada_passo(e, dt)
+           math.randomSeed(42)
+           e:set('r', math.random() + math.random(10, 20) + math.noise(0.3, 0.7))
+           if os == nil and io == nil and require == nil and loadstring == nil then e:set('pontos', 1) end
+         end",
+    );
+    assert!(luau.1.erros.is_empty(), "{:?}", luau.1.erros);
+    assert_eq!(var(&mut luau.0, "pontos").as_f64(), Some(1.0));
+    let mut c = cena();
+    let rhai = "fn a_cada_passo(e, dt) { math.randomSeed(42);
+        e.definir(\"r\", math.random() + math.random(10, 20) + math.noise(0.3, 0.7)); }";
+    c.create(&json!({"id": 20, "nome": "r", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/b.rhai"}}))
+        .expect("rhai");
+    let mut s = Scripts::novo(
+        &[
+            ("scripts/a.luau".into(), "".into()),
+            ("scripts/b.rhai".into(), rhai.into()),
+        ],
+        &c,
+    )
+    .expect("scripts");
+    assert!(s.passo(&mut c, 0.1, &[], false).erros.is_empty());
+    assert_eq!(var(&mut c, "r"), var(&mut luau.0, "r"));
+}
+
+#[test]
+fn script_que_estoura_a_memoria_nao_derruba_os_outros() {
+    let mut c = cena();
+    c.create(&json!({"id": 20, "nome": "bom", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/b.luau"}}))
+        .expect("bom");
+    let guloso = "guardado = {} function a_cada_passo(e, dt) for i = 1, 10000 do guardado[i] = string.rep('x', 100000) .. i end end";
+    let bom = "function a_cada_passo(e, dt) local t = {} for i = 1, 100 do t[i] = string.rep('y', 10000) .. i end e:add('pontos', 1) end";
+    let mut s = Scripts::novo(
+        &[
+            ("scripts/a.luau".into(), guloso.into()),
+            ("scripts/b.luau".into(), bom.into()),
+        ],
+        &c,
+    )
+    .expect("scripts");
+    let primeiro = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(primeiro.erros.len(), 1, "{:?}", primeiro.erros);
+    for _ in 0..20 {
+        assert!(s.passo(&mut c, 0.1, &[], false).erros.is_empty());
+    }
+    assert_eq!(var(&mut c, "pontos").as_f64(), Some(21.0));
+}

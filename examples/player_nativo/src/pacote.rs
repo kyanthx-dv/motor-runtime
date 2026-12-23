@@ -443,9 +443,9 @@ where
             .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo ausente"))?;
         runtime_core::sprite::validar_caminho(arq)
             .map_err(|e| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo: {e}"))?;
-        if !arq.ends_with(".rhai") {
+        if !arq.ends_with(".rhai") && !arq.ends_with(".luau") {
             return Err(format!(
-                "{ARQUIVO_CENA}: entidade {id}: Script.arquivo precisa terminar em .rhai"
+                "{ARQUIVO_CENA}: entidade {id}: Script.arquivo precisa terminar em .rhai ou .luau"
             ));
         }
         if !caminhos.iter().any(|c| c == arq) {

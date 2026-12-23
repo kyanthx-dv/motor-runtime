@@ -1,4 +1,4 @@
-# API dos scripts (Rhai) — referência única
+# API dos scripts (Rhai e Lua) — referência única
 
 Script = arquivo `.rhai` ligado a uma entidade com `"Script": {"arquivo": "scripts/x.rhai"}`. A sintaxe parece JavaScript
 (`let`, `if`, `for`, `fn`, `+=`). Funções do arquivo, todas opcionais:
@@ -80,3 +80,36 @@ Leitura: `dados.placar[0]`, `dados.loja.pocao`, `dados.placar.len()` (`data` é 
 
 Também valem sem `math.`: `sin`, `cos`, `sqrt`, `abs`, `floor`, `to_int`, `to_float`, textos, listas (`[1, 2]`) e mapas
 (`#{a: 1}`). Veja a documentação do Rhai para o resto.
+
+## Scripts em Lua (Luau)
+
+Um arquivo `.luau` usa Lua; um `.rhai` continua usando Rhai. Os dois podem existir no mesmo jogo, e a fila de
+escritas, os limites e o "erro desliga só aquele script" são os mesmos. Exemplo completo:
+`examples/player_nativo/jogos/pulo-das-moedas-lua`.
+
+```lua
+function ao_iniciar(e) e:salvar("y0", e.y) end
+function a_cada_passo(e, dt) e.y = e:obter("y0") + math.sin(e.tempo * 3) * 4 end
+function ao_colidir(e, outro)
+    if table.find(outro.etiquetas, "moeda") then e:somar("pontos", 1) end
+end
+```
+
+Tudo o que está nas tabelas acima vale, com estas diferenças:
+
+| Rhai | Lua |
+|---|---|
+| `e.somar("v", 1)` (método com ponto) | `e:somar("v", 1)` (método com **dois-pontos**; `e.x`, `e.vy` etc. continuam com ponto) |
+| `e.filho(0)`, `dados.placar[0]`, `e.dados_remover("l", 0)` | tudo começa em **1** |
+| `()` = não existe | `nil` |
+| `#{ alvo: "porta" }` | `{ alvo = "porta" }` |
+| `outro.etiquetas.contains("chao")` | `table.find(outro.etiquetas, "chao")` |
+
+- `dados` e `data` são somente leitura; para escrever use `e:dados_empurrar(...)` e as outras.
+- `math` tem as funções do Lua mais `random`, `randomSeed`, `noise`, `noiseSeed`, `clamp`, `lerp` e `dist`; o sorteio
+  e o ruído são repetíveis e dão os mesmos números dos scripts Rhai.
+- Variável global do arquivo é do **script**, não do objeto: objetos que usam o mesmo arquivo a compartilham. Para
+  guardar algo por objeto use `e:salvar` / `e:obter`.
+- O código fora das funções roda uma vez, ao carregar o jogo; um erro nele impede o jogo de abrir.
+- Não existem `os`, `io`, `require`, `loadstring`, `getfenv`, `setfenv` e `collectgarbage`. `print` sai no console.
+- Limites: número de voltas de laço e chamadas por função, e 16 MB de memória para todos os scripts Lua juntos.

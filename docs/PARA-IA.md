@@ -9,7 +9,7 @@ Leia isto ANTES de escrever qualquer coisa. Se algo aqui contradiz o que você "
 - **NÃO é** JavaScript, HTML5, canvas, Phaser, Unity, Godot, Flutter, Electron ou navegador.
 - **Ignore** os repositórios `motor` (engine JavaScript antiga) e `motor-app`. Não use nada deles, nem APIs, nem formato, nem exemplos.
 - Não invente campos. Se não está neste arquivo nem em `docs/GUIA-RAPIDO.md`, **não existe**: diga ao usuário em vez de chutar.
-- Comportamento extra = scripts **Rhai** (`assets/scripts/*.rhai`, sintaxe parecida com JavaScript, mas sem `document`, `window` ou `import`). Quase tudo se resolve com **regras em JSON** sem script.
+- Comportamento extra = scripts **Lua (Luau)** (`assets/scripts/*.luau`, ver `docs/SCRIPT-API.md`, seção Lua) ou **Rhai** (`assets/scripts/*.rhai`, sintaxe parecida com JavaScript, mas sem `document`, `window` ou `import`). Quase tudo se resolve com **regras em JSON** sem script.
 
 ## 2. Onde está o player
 
