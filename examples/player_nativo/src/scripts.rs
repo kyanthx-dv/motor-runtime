@@ -27,12 +27,14 @@
 //! ficam desligados. Um script que dá erro é desligado e o jogo continua (o erro vai para a lista `erros`).
 //! As escritas só valem DEPOIS que a função termina, na ordem dos comandos.
 
-use rhai::{CallFnOptions, Dynamic, Engine, ImmutableString, Scope, AST, FLOAT, INT};
+use rhai::{CallFnOptions, Dynamic, Engine, ImmutableString, Scope, AST, INT};
 use runtime_core::Cena;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
+
+mod luau;
 
 const NATIVO_PLATAFORMA: &str = "@nativo/plataforma.rhai";
 const NATIVO_RPG: &str = "@nativo/rpg.rhai";
@@ -319,6 +321,8 @@ struct Dados {
     /// Pais e filhos, no começo do passo (só leitura).
     arvore: Arvore,
     cmds: Vec<Cmd>,
+    /// Bytes já pedidos nesta chamada (só o Luau limita por aqui).
+    peso: usize,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -353,7 +357,8 @@ fn json_para_dyn(v: Option<&Value>) -> Dynamic {
 }
 
 /// `dados` visto pelos scripts: o valor do começo do passo e a conversão para Rhai (feita só se o script usar).
-type Foto = Rc<RefCell<(Value, Option<Dynamic>)>>;
+/// (valor, convertido para Rhai, marca que muda a cada valor novo, usada pelo Luau).
+type Foto = Rc<RefCell<(Value, Option<Dynamic>, Rc<()>)>>;
 
 fn json_para_rhai(v: &Value, prof: usize) -> Dynamic {
     if prof > 8 {
@@ -698,7 +703,7 @@ fn criar_engine() -> (Engine, Foto) {
     e.register_fn("parar", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Parar);
     });
-    let foto: Foto = Rc::new(RefCell::new((Value::Null, None)));
+    let foto: Foto = Rc::new(RefCell::new((Value::Null, None, Rc::new(()))));
     registrar_math(&mut e, &foto);
     registrar_dados(&mut e);
     registrar_parentes(&mut e);
@@ -926,9 +931,16 @@ fn registrar_math(e: &mut Engine, foto: &Foto) {
     e.register_get("pi", |_: &mut Math| std::f64::consts::PI);
 }
 
+enum Codigo {
+    Rhai(AST),
+    Luau(luau::Script),
+    /// Script Luau que deu erro: o Lua dele é descartado.
+    Desligado,
+}
+
 struct Compilado {
     caminho: String,
-    ast: AST,
+    codigo: Codigo,
     tem_iniciar: bool,
     tem_passo: bool,
     tem_colidir: bool,
@@ -1018,18 +1030,35 @@ impl Scripts {
             .compile(APELIDOS_EM_INGLES)
             .map_err(|e| format!("apelidos em inglês: {e}"))?;
         for (caminho, texto) in &fontes {
-            let ast = engine
-                .compile(texto)
-                .map_err(|e| format!("script {caminho}: {e}"))?;
-            // Os apelidos em inglês entram por baixo: uma função do próprio script com o mesmo nome vence.
-            let ast = apelidos.merge(&ast);
+            let (codigo, tem_iniciar, tem_passo, tem_colidir) = if caminho.ends_with(".luau") {
+                let c = luau::Script::carregar(caminho, texto)
+                    .map_err(|e| format!("script {caminho}: {e}"))?;
+                let tem = (
+                    c.tem("ao_iniciar"),
+                    c.tem("a_cada_passo"),
+                    c.tem("ao_colidir"),
+                );
+                (Codigo::Luau(c), tem.0, tem.1, tem.2)
+            } else {
+                let ast = engine
+                    .compile(texto)
+                    .map_err(|e| format!("script {caminho}: {e}"))?;
+                // Os apelidos em inglês entram por baixo: uma função do próprio script com o mesmo nome vence.
+                let ast = apelidos.merge(&ast);
+                let tem = (
+                    tem_funcao(&ast, "ao_iniciar", 1),
+                    tem_funcao(&ast, "a_cada_passo", 2),
+                    tem_funcao(&ast, "ao_colidir", 2),
+                );
+                (Codigo::Rhai(ast), tem.0, tem.1, tem.2)
+            };
             indice.insert(caminho.clone(), scripts.len());
             scripts.push(Compilado {
                 caminho: caminho.clone(),
-                tem_iniciar: tem_funcao(&ast, "ao_iniciar", 1),
-                tem_passo: tem_funcao(&ast, "a_cada_passo", 2),
-                tem_colidir: tem_funcao(&ast, "ao_colidir", 2),
-                ast,
+                tem_iniciar,
+                tem_passo,
+                tem_colidir,
+                codigo,
                 ativo: true,
             });
         }
@@ -1131,7 +1160,7 @@ impl Scripts {
         if self.usa_arvore {
             self.arvore = Rc::new(arvore_da_cena(cena));
         }
-        *self.foto.borrow_mut() = (foto_dados(cena), None);
+        *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(()));
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {
@@ -1162,7 +1191,7 @@ impl Scripts {
                     i.iniciado = true;
                 }
                 if self.scripts[idx].tem_iniciar {
-                    self.chamar(cena, id, "ao_iniciar", Vec::new(), &mut saida, &mut mortos);
+                    self.chamar(cena, id, "ao_iniciar", None, &mut saida, &mut mortos);
                 }
             }
             if mortos.contains(&id) || !self.scripts[idx].ativo {
@@ -1173,7 +1202,7 @@ impl Scripts {
                     cena,
                     id,
                     "a_cada_passo",
-                    vec![Dynamic::from(dt)],
+                    Some(luau::Arg::Dt(dt)),
                     &mut saida,
                     &mut mortos,
                 );
@@ -1188,7 +1217,8 @@ impl Scripts {
                 let Some(info) = info_do_outro(cena, *outro) else {
                     continue;
                 };
-                self.chamar(cena, id, "ao_colidir", vec![info], &mut saida, &mut mortos);
+                let info = Some(luau::Arg::Outro(info));
+                self.chamar(cena, id, "ao_colidir", info, &mut saida, &mut mortos);
             }
         }
         saida
@@ -1222,7 +1252,7 @@ impl Scripts {
         cena: &mut Cena,
         id: u64,
         funcao: &str,
-        extra: Vec<Dynamic>,
+        extra: Option<luau::Arg>,
         saida: &mut SaidaScripts,
         mortos: &mut HashSet<u64>,
     ) {
@@ -1260,25 +1290,38 @@ impl Scripts {
             outros: Rc::clone(&self.outros),
             arvore: Rc::clone(&self.arvore),
             cmds: Vec::new(),
+            peso: 0,
         };
         let ent = Ent(Rc::new(RefCell::new(dados)));
         let comp = &self.scripts[idx];
-        let mut args: Vec<Dynamic> = vec![Dynamic::from(ent.clone())];
-        args.extend(extra);
-        let opcoes = CallFnOptions::new().eval_ast(false);
-        let mut escopo = Scope::new();
-        let r = self.engine.call_fn_with_options::<Dynamic>(
-            opcoes,
-            &mut escopo,
-            &comp.ast,
-            funcao,
-            args,
-        );
+        let r: Result<(), String> = match &comp.codigo {
+            Codigo::Rhai(ast) => {
+                let mut args: Vec<Dynamic> = vec![Dynamic::from(ent.clone())];
+                match &extra {
+                    Some(luau::Arg::Dt(dt)) => args.push(Dynamic::from(*dt)),
+                    Some(luau::Arg::Outro(v)) => args.push(json_para_rhai(v, 0)),
+                    None => {}
+                }
+                let opcoes = CallFnOptions::new().eval_ast(false);
+                let mut escopo = Scope::new();
+                self.engine
+                    .call_fn_with_options::<Dynamic>(opcoes, &mut escopo, ast, funcao, args)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            }
+            Codigo::Luau(c) => c
+                .chamar(funcao, ent.clone(), extra.as_ref(), &self.foto)
+                .map_err(|e| e.to_string()),
+            Codigo::Desligado => return,
+        };
         if let Err(e) = r {
             let msg = format!("script {} ({funcao}, entidade {id}): {e}", comp.caminho);
             saida.erros.push(msg);
             // Um script quebrado é desligado: o jogo continua, sem repetir o mesmo erro a cada passo.
             self.scripts[idx].ativo = false;
+            if matches!(self.scripts[idx].codigo, Codigo::Luau(_)) {
+                self.scripts[idx].codigo = Codigo::Desligado;
+            }
             return;
         }
         let mut d = ent.0.borrow_mut();
@@ -1378,7 +1421,7 @@ impl Scripts {
                 }
                 Cmd::Erro(msg) => saida.erros.push(format!("script: {msg}")),
                 Cmd::Dados(nome, op) => match crate::dados::aplicar(cena, &nome, &op) {
-                    Ok(()) => *self.foto.borrow_mut() = (foto_dados(cena), None),
+                    Ok(()) => *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(())),
                     Err(e) => saida.erros.push(format!("script: {e}")),
                 },
                 Cmd::Clonar { modelo, x, y, vel } => {
@@ -1414,37 +1457,32 @@ impl Scripts {
 }
 
 /// `{id, nome, etiquetas, x, y, largura, altura}` da outra entidade de uma colisão, ou `None` se ela já não existe.
-fn info_do_outro(cena: &Cena, outro: u64) -> Option<Dynamic> {
+fn info_do_outro(cena: &Cena, outro: u64) -> Option<Value> {
     let ent = cena.get(outro)?;
-    let mut m = rhai::Map::new();
-    m.insert("id".into(), Dynamic::from(outro as INT));
-    m.insert("nome".into(), Dynamic::from(ent.nome.clone()));
-    let etiquetas: rhai::Array = ent
+    let etiquetas: Vec<Value> = ent
         .componente("Etiquetas")
         .and_then(|v| v.as_array().cloned())
         .unwrap_or_default()
-        .iter()
-        .filter_map(|v| v.as_str().map(|s| Dynamic::from(s.to_string())))
+        .into_iter()
+        .filter(Value::is_string)
         .collect();
-    m.insert("etiquetas".into(), Dynamic::from(etiquetas));
     // Posição e tamanho da outra entidade (centro, largura e altura): dá para saber se ela está acima ou abaixo.
     let num = |comp: &str, campo: &str| ent.componente(comp).and_then(|c| c.get(campo)?.as_f64());
-    m.insert(
-        "x".into(),
-        Dynamic::from(num("Transform", "x").unwrap_or(0.0) as FLOAT),
-    );
-    m.insert(
-        "y".into(),
-        Dynamic::from(num("Transform", "y").unwrap_or(0.0) as FLOAT),
-    );
     let (w, h) = match (num("Body", "w"), num("Body", "h"), num("Body", "raio")) {
         (Some(w), Some(h), _) => (w, h),
         (_, _, Some(r)) => (2.0 * r, 2.0 * r),
         _ => (0.0, 0.0),
     };
-    m.insert("largura".into(), Dynamic::from(w as FLOAT));
-    m.insert("altura".into(), Dynamic::from(h as FLOAT));
-    Some(Dynamic::from(m))
+    // Os decimais continuam decimais no script (`10.0`, não `10`).
+    Some(serde_json::json!({
+        "id": outro as i64,
+        "nome": ent.nome.clone(),
+        "etiquetas": etiquetas,
+        "x": num("Transform", "x").unwrap_or(0.0),
+        "y": num("Transform", "y").unwrap_or(0.0),
+        "largura": w,
+        "altura": h,
+    }))
 }
 
 #[cfg(test)]

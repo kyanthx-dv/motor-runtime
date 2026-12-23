@@ -1,0 +1,1325 @@
+{
+ "formato": 1,
+ "estado": {
+  "gravidade": {
+   "x": 0,
+   "y": 1400
+  },
+  "vars": {
+   "pontos": 0,
+   "vidas": 3,
+   "fim": false,
+   "venceu": false,
+   "fase": 2,
+   "colhidas": 0
+  },
+  "camera": {
+   "x": 400,
+   "y": 225,
+   "zoom": 1,
+   "seguir": "jogador",
+   "suavizar": 8,
+   "modo": "restrito",
+   "limites": {
+    "x0": 0,
+    "y0": 0,
+    "x1": 2000,
+    "y1": 450
+   }
+  },
+  "regras": [
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "moeda"
+     }
+    },
+    "fazer": [
+     {
+      "particulas": {
+       "emissor": "faisca",
+       "em": "b"
+      }
+     },
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": 1
+      }
+     },
+     {
+      "somar": {
+       "variavel": "colhidas",
+       "valor": 1
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "b"
+      }
+     },
+     {
+      "emitir": {
+       "nome": "moeda"
+      }
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        255,
+        214,
+        64
+       ],
+       "alfa": 0.18,
+       "duracao": 0.12
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "jogador"
+     },
+     "b": {
+      "etiqueta": "moeda"
+     }
+    },
+    "se": [
+     {
+      "variavel": "colhidas",
+      "op": ">=",
+      "valor": 18
+     }
+    ],
+    "fazer": [
+     {
+      "efeito": {
+       "tipo": "zoom",
+       "forca": 0.1,
+       "duracao": 0.5
+      }
+     },
+     {
+      "definir": {
+       "variavel": "venceu",
+       "valor": true
+      }
+     },
+     {
+      "definir": {
+       "variavel": "fim",
+       "valor": true
+      }
+     },
+     {
+      "emitir": {
+       "nome": "vitoria"
+      }
+     },
+     {
+      "parar": {}
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "btn_salvar"
+    },
+    "fazer": [
+     {
+      "salvar": {}
+     },
+     {
+      "efeito": {
+       "tipo": "flash",
+       "cor": [
+        190,
+        255,
+        200
+       ],
+       "duracao": 0.25
+      }
+     }
+    ]
+   }
+  ],
+  "hud": [
+   {
+    "id": "venceu",
+    "tipo": "texto",
+    "texto": "VOCE VENCEU!",
+    "x": 215,
+    "y": 150,
+    "cor": [
+     255,
+     214,
+     64
+    ],
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho": 64,
+    "se": [
+     {
+      "variavel": "venceu",
+      "op": "==",
+      "valor": true
+     }
+    ]
+   },
+   {
+    "id": "perdeu",
+    "tipo": "texto",
+    "texto": "FIM DE JOGO",
+    "x": 235,
+    "y": 150,
+    "cor": [
+     240,
+     84,
+     96
+    ],
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho": 64,
+    "se": [
+     {
+      "variavel": "venceu",
+      "op": "==",
+      "valor": false
+     },
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": true
+     }
+    ]
+   },
+   {
+    "id": "reiniciar",
+    "tipo": "texto",
+    "texto": "R ou toque para jogar de novo",
+    "x": 240,
+    "y": 240,
+    "cor": [
+     255,
+     255,
+     255
+    ],
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho": 26,
+    "se": [
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": true
+     }
+    ]
+   },
+   {
+    "id": "ajuda",
+    "tipo": "texto",
+    "texto": "Fase 2: pegue 8 moedas (as moedas contam desde a fase 1)",
+    "x": 16,
+    "y": 422,
+    "cor": [
+     170,
+     176,
+     200
+    ],
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho": 15
+   }
+  ],
+  "musica": "musica",
+  "particulas": {
+   "faisca": {
+    "cor": [
+     255,
+     214,
+     64
+    ],
+    "cor_fim": [
+     255,
+     120,
+     20
+    ],
+    "tamanho": [
+     4,
+     7
+    ],
+    "tamanho_fim": 0,
+    "vida": [
+     0.3,
+     0.6
+    ],
+    "velocidade": [
+     60,
+     220
+    ],
+    "angulo": [
+     0,
+     360
+    ],
+    "gravidade": 420,
+    "quantidade": 14,
+    "opacidade": 1,
+    "opacidade_fim": 0
+   }
+  },
+  "interface": [
+   {
+    "id": "painel_placar",
+    "tipo": "painel",
+    "ancora": "topo_esq",
+    "x": 12,
+    "y": 10,
+    "w": 300,
+    "h": 44,
+    "estilo": {
+     "cor": [
+      44,
+      56,
+      120
+     ],
+     "cor2": [
+      20,
+      26,
+      66
+     ],
+     "gradiente": "vertical",
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 4,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.45
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "FASE {fase}",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       214,
+       64
+      ],
+      "ancora": "esq",
+      "x": 14
+     },
+     {
+      "tipo": "texto",
+      "texto": "MOEDAS {pontos}",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "ancora": "dir",
+      "x": -14
+     }
+    ]
+   },
+   {
+    "id": "painel_vidas",
+    "tipo": "painel",
+    "ancora": "topo_dir",
+    "x": -80,
+    "y": 10,
+    "w": 190,
+    "h": 44,
+    "estilo": {
+     "cor": [
+      44,
+      56,
+      120
+     ],
+     "cor2": [
+      20,
+      26,
+      66
+     ],
+     "gradiente": "vertical",
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 4,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.45
+     }
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "VIDAS {vidas}",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 14,
+      "cor": [
+       255,
+       214,
+       64
+      ],
+      "ancora": "topo_esq",
+      "x": 12,
+      "y": 4
+     },
+     {
+      "id": "barra_vidas",
+      "tipo": "barra",
+      "valor": "vidas",
+      "max": 3,
+      "ancora": "base",
+      "y": -8,
+      "w": 166,
+      "h": 14,
+      "estilo": {
+       "cor": [
+        14,
+        16,
+        40
+       ],
+       "raio": 7
+      },
+      "preenchimento": {
+       "cor": [
+        255,
+        120,
+        120
+       ],
+       "cor2": [
+        210,
+        40,
+        70
+       ],
+       "gradiente": "vertical"
+      }
+     }
+    ]
+   },
+   {
+    "id": "btn_salvar",
+    "tipo": "painel",
+    "ancora": "topo_dir",
+    "x": -80,
+    "y": 64,
+    "w": 190,
+    "h": 36,
+    "estilo": {
+     "cor": [
+      70,
+      150,
+      90
+     ],
+     "cor2": [
+      34,
+      96,
+      54
+     ],
+     "gradiente": "vertical",
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       190,
+       255,
+       200
+      ]
+     },
+     "sombra": {
+      "x": 0,
+      "y": 3,
+      "cor": [
+       0,
+       0,
+       0
+      ],
+      "alfa": 0.4
+     }
+    },
+    "hover": {
+     "cor": [
+      96,
+      190,
+      118
+     ],
+     "cor2": [
+      48,
+      124,
+      70
+     ]
+    },
+    "pressionado": {
+     "cor": [
+      34,
+      96,
+      54
+     ],
+     "cor2": [
+      24,
+      70,
+      40
+     ],
+     "opacidade": 0.9
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "SALVAR",
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "tamanho": 18,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "ancora": "centro"
+     }
+    ]
+   }
+  ],
+  "camadas": [
+   {
+    "id": "ceu",
+    "fator": 0,
+    "itens": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 150,
+      "cor": [
+       16,
+       22,
+       52
+      ]
+     },
+     {
+      "x": 0,
+      "y": 150,
+      "w": 800,
+      "h": 150,
+      "cor": [
+       22,
+       30,
+       62
+      ]
+     },
+     {
+      "x": 0,
+      "y": 300,
+      "w": 800,
+      "h": 150,
+      "cor": [
+       30,
+       40,
+       76
+      ]
+     }
+    ]
+   },
+   {
+    "id": "estrelas",
+    "fator": 0.05,
+    "repetir": 800,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 80,
+      "y": 60,
+      "raio": 3.5,
+      "cor": [
+       200,
+       210,
+       255
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 260,
+      "y": 120,
+      "raio": 4.5,
+      "cor": [
+       255,
+       240,
+       200
+      ],
+      "alfa": 0.8
+     },
+     {
+      "forma": "circulo",
+      "x": 470,
+      "y": 50,
+      "raio": 3.5,
+      "cor": [
+       200,
+       210,
+       255
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 640,
+      "y": 150,
+      "raio": 3.5,
+      "cor": [
+       255,
+       255,
+       255
+      ],
+      "alfa": 0.7
+     }
+    ]
+   },
+   {
+    "id": "lua",
+    "fator": 0.02,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 470,
+      "y": 90,
+      "raio": 36,
+      "cor": [
+       235,
+       235,
+       210
+      ],
+      "alfa": 0.9
+     }
+    ]
+   },
+   {
+    "id": "montes_longe",
+    "fator": 0.2,
+    "repetir": 900,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 200,
+      "y": 470,
+      "raio": 200,
+      "cor": [
+       28,
+       36,
+       78
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 620,
+      "y": 490,
+      "raio": 230,
+      "cor": [
+       26,
+       33,
+       72
+      ]
+     }
+    ]
+   },
+   {
+    "id": "montes_perto",
+    "fator": 0.5,
+    "repetir": 700,
+    "itens": [
+     {
+      "forma": "circulo",
+      "x": 150,
+      "y": 470,
+      "raio": 120,
+      "cor": [
+       34,
+       50,
+       92
+      ]
+     },
+     {
+      "forma": "circulo",
+      "x": 480,
+      "y": 480,
+      "raio": 150,
+      "cor": [
+       32,
+       46,
+       86
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 3,
+   "nome": "terra_1",
+   "Transform": {
+    "x": 250,
+    "y": 415
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 500,
+    "h": 70,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 500,
+    "h": 70,
+    "cor": [
+     54,
+     92,
+     60
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "nome": "terra_2",
+   "Transform": {
+    "x": 810,
+    "y": 415
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 380,
+    "h": 70,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 380,
+    "h": 70,
+    "cor": [
+     54,
+     92,
+     60
+    ]
+   }
+  },
+  {
+   "id": 5,
+   "nome": "terra_3",
+   "Transform": {
+    "x": 1310,
+    "y": 415
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 380,
+    "h": 70,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 380,
+    "h": 70,
+    "cor": [
+     54,
+     92,
+     60
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "nome": "terra_4",
+   "Transform": {
+    "x": 1820,
+    "y": 415
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 360,
+    "h": 70,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 360,
+    "h": 70,
+    "cor": [
+     54,
+     92,
+     60
+    ]
+   }
+  },
+  {
+   "id": 7,
+   "nome": "plataforma_1",
+   "Transform": {
+    "x": 300,
+    "y": 320
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "nome": "plataforma_2",
+   "Transform": {
+    "x": 520,
+    "y": 290
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "nome": "plataforma_3",
+   "Transform": {
+    "x": 740,
+    "y": 250
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "nome": "plataforma_4",
+   "Transform": {
+    "x": 960,
+    "y": 200
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 11,
+   "nome": "plataforma_5",
+   "Transform": {
+    "x": 1180,
+    "y": 250
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "nome": "plataforma_6",
+   "Transform": {
+    "x": 1400,
+    "y": 290
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 13,
+   "nome": "plataforma_7",
+   "Transform": {
+    "x": 1620,
+    "y": 240
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 14,
+   "nome": "plataforma_8",
+   "Transform": {
+    "x": 1840,
+    "y": 190
+   },
+   "Etiquetas": [
+    "chao"
+   ],
+   "Body": {
+    "w": 120,
+    "h": 16,
+    "massa": 0,
+    "elasticidade": 0,
+    "camada": "chao"
+   },
+   "Retangulo": {
+    "w": 120,
+    "h": 16,
+    "cor": [
+     120,
+     98,
+     70
+    ]
+   }
+  },
+  {
+   "id": 15,
+   "nome": "jogador",
+   "Transform": {
+    "x": 60,
+    "y": 330
+   },
+   "Etiquetas": [
+    "jogador"
+   ],
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Body": {
+    "w": 18,
+    "h": 28,
+    "massa": 1,
+    "elasticidade": 0,
+    "amortecimento": 0,
+    "camada": "jogador"
+   },
+   "Retangulo": {
+    "w": 18,
+    "h": 28,
+    "cor": [
+     64,
+     196,
+     255
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/jogador.luau"
+   }
+  },
+  {
+   "id": 16,
+   "nome": "moeda_1",
+   "Transform": {
+    "x": 300,
+    "y": 285
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 17,
+   "nome": "moeda_2",
+   "Transform": {
+    "x": 520,
+    "y": 255
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 18,
+   "nome": "moeda_3",
+   "Transform": {
+    "x": 740,
+    "y": 215
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 19,
+   "nome": "moeda_4",
+   "Transform": {
+    "x": 960,
+    "y": 165
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 20,
+   "nome": "moeda_5",
+   "Transform": {
+    "x": 1180,
+    "y": 215
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 21,
+   "nome": "moeda_6",
+   "Transform": {
+    "x": 1400,
+    "y": 255
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 22,
+   "nome": "moeda_7",
+   "Transform": {
+    "x": 1620,
+    "y": 205
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 23,
+   "nome": "moeda_8",
+   "Transform": {
+    "x": 1840,
+    "y": 155
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 24,
+   "nome": "moeda_9",
+   "Transform": {
+    "x": 640,
+    "y": 350
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  },
+  {
+   "id": 25,
+   "nome": "moeda_10",
+   "Transform": {
+    "x": 1500,
+    "y": 350
+   },
+   "Etiquetas": [
+    "moeda"
+   ],
+   "Body": {
+    "raio": 7,
+    "massa": 0,
+    "sensor": true
+   },
+   "Retangulo": {
+    "w": 12,
+    "h": 12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/moeda.luau"
+   }
+  }
+ ]
+}
