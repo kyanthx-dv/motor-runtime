@@ -901,6 +901,8 @@
     "w": 84,
     "h": 84,
     "texto": "ATACAR",
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho": 15,
     "entrada": "atacar",
     "some_com_teclado": true,
     "estilo": {
@@ -931,6 +933,8 @@
     "w": 56,
     "h": 56,
     "texto": "TROCA",
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho": 12,
     "entrada": "trocar_arma",
     "some_com_teclado": true,
     "estilo": {
