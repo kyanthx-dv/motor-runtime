@@ -170,7 +170,7 @@ pub fn ler_controles(estado: &serde_json::Value) -> Result<Option<Vec<Controle>>
     Ok(Some(saida))
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Entrada {
     teclas: [bool; 4],
     dedo: Option<Dedo>,
@@ -424,6 +424,52 @@ impl Entrada {
         }
         let k = if m > 1.0 { 1.0 / m } else { 1.0 };
         (dx * k, dy * k)
+    }
+
+    /// Teclado e gamepad (sem toque nem interface): o que o direcional da tela deve imitar no modo celular.
+    pub fn eixos_de_fora_da_interface(&self) -> (f32, f32) {
+        let t = |a: bool, b: bool| (b as i32 - a as i32) as f32;
+        let x = t(self.teclas[0], self.teclas[1])
+            + t(self.pad_dirs[0], self.pad_dirs[1])
+            + self.pad_eixo.0;
+        let y = t(self.teclas[2], self.teclas[3])
+            + t(self.pad_dirs[2], self.pad_dirs[3])
+            + self.pad_eixo.1;
+        let m = x.hypot(y);
+        let k = if m > 1.0 { 1.0 / m } else { 1.0 };
+        (x * k, y * k)
+    }
+
+    /// Cópia só para desenhar (modo celular): sem dedo no direcional, o botão da tela acompanha o teclado e o botão
+    /// `acao` acende com a tecla de ação. Não muda o que o jogo lê.
+    pub fn com_teclado_na_tela(&self) -> Entrada {
+        let mut v = self.clone();
+        let (ex, ey) = self.eixos_de_fora_da_interface();
+        let fixo = match &self.controles {
+            Some(cs) => cs
+                .iter()
+                .find(|c| matches!(c.tipo, TipoControle::Direcional { .. }))
+                .map(|c| (c.x, c.y, c.raio)),
+            None => Some((0.14, 0.74, RAIO_TOQUE)),
+        };
+        if let (None, Some((x, y, raio))) = (self.dedo, fixo) {
+            v.dedo = Some(Dedo {
+                id: i64::MIN,
+                origem: (x, y),
+                atual: (x + ex * raio / self.asp(), y + ey * raio),
+                raio,
+            });
+        }
+        if self.acao_tecla || self.pad_acao {
+            if let Some(cs) = &self.controles {
+                for (i, c) in cs.iter().enumerate() {
+                    if matches!(&c.tipo, TipoControle::Botao { nome } if nome == "acao") {
+                        v.botoes.push((i, i64::MIN));
+                    }
+                }
+            }
+        }
+        v
     }
 
     /// Eixos finais para `cena.entrada`: teclado e toque somam e o vetor é limitado a comprimento 1.
@@ -945,5 +991,18 @@ mod testes {
         e.dedo_baixo(1, 0.9, 0.75);
         e.soltar_tudo();
         assert!(!e.acao());
+    }
+
+    #[test]
+    fn modo_celular_o_direcional_da_tela_imita_o_teclado_sem_mudar_a_entrada() {
+        let mut e = Entrada::default();
+        let parado = e.com_teclado_na_tela();
+        let (o, a) = parado.direcional().expect("direcional sempre visivel");
+        assert_eq!(o, a);
+        e.tecla(Direcao::Direita, true);
+        let (o, a) = e.com_teclado_na_tela().direcional().unwrap();
+        assert!(a.0 > o.0 && (a.1 - o.1).abs() < 1e-6);
+        assert!(e.direcional().is_none(), "o desenho nao vira toque no jogo");
+        assert_eq!(e.eixos(), (1.0, 0.0));
     }
 }
