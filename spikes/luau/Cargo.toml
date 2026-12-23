@@ -1,0 +1,15 @@
+# Prova do Luau: compila e roda no Linux, Windows e Android antes de qualquer troca no player.
+[package]
+name = "prova-luau"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[dependencies]
+mlua = { version = "0.11", features = ["luau"] }
+rhai = "1"
+
+[profile.release]
+opt-level = 3
+
+[workspace]
