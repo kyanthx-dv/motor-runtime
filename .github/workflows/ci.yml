@@ -582,3 +582,55 @@ jobs:
           name: spike-wasmi-aarch64-android
           path: spikes/wasmi/target/aarch64-linux-android/release/spike-wasmi
           retention-days: 14
+
+  prova-luau-windows:
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/luau
+      - name: Compilar e rodar a prova no Windows
+        run: cargo run --locked --release --manifest-path spikes/luau/Cargo.toml
+
+  prova-luau-android:
+    # Compila para os dois celulares (arm64 e armv7) e RODA a prova num Android emulado (x86_64).
+    needs: mudancas
+    if: needs.mudancas.outputs.nucleo == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/luau
+      - name: Compilar para Android (Luau é C++, a biblioteca do C++ vai junto no binário)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CXXSTDLIB=c++_static RUSTFLAGS="-C link-arg=-lc++abi"
+          for par in aarch64-linux-android:aarch64-linux-android24 armv7-linux-androideabi:armv7a-linux-androideabi24 x86_64-linux-android:x86_64-linux-android24; do
+            alvo=${par%:*}; clang=$BIN/${par#*:}-clang; env=$(echo $alvo | tr - _)
+            export CARGO_TARGET_$(echo $env | tr a-z A-Z)_LINKER=$clang CC_$env=$clang CXX_$env=$clang++ AR_$env=$BIN/llvm-ar
+            cargo build --locked --release --target $alvo --manifest-path spikes/luau/Cargo.toml
+            "$BIN/llvm-readelf" -d spikes/luau/target/$alvo/release/prova-luau | grep NEEDED
+          done
+          ls -l spikes/luau/target/*/release/prova-luau
+      - name: Liberar o KVM para o emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Rodar no Android emulado
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          script: |
+            adb push spikes/luau/target/x86_64-linux-android/release/prova-luau /data/local/tmp/
+            adb shell "chmod 755 /data/local/tmp/prova-luau && /data/local/tmp/prova-luau"
