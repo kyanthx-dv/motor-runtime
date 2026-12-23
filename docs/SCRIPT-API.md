@@ -117,4 +117,5 @@ Tudo o que está nas tabelas acima vale, com estas diferenças:
   `buffer`. `print` sai no console. Não dependa da ordem de `pairs` nem do texto de `tostring(tabela)`.
 - Limites por chamada: número de voltas de laço e chamadas, meio segundo, 4096 pedidos, textos de até 4096 bytes,
   listas de até 4096 itens, `table.move` de até 10 mil itens e `string.rep` de até 1 MB. Cada arquivo Lua tem 4 MB de
-  memória.
+  memória. Os pedidos de uma chamada somam no máximo 256 KB. O meio segundo não interrompe uma função nativa no
+  meio (ex.: `string.find` num texto enorme): o script é desligado assim que ela termina.

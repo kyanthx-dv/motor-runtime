@@ -198,6 +198,8 @@ fn scripts_abusivos_nao_derrubam_nem_congelam() {
         "local s = string.rep('a', 1000000) while true do local x = s .. 'b' end",
         "for i = 1, 6000 do e:emitir('x') end",
         "local t = {} table.move({9}, 1, 1, 1, dados.placar)",
+        "local s = string.rep('a', 1024 * 1024) print(table.unpack(table.create(7000, s)))",
+        "local a = {} for i = 1, 64 do a['k' .. i] = string.rep('a', 4096) end for i = 1, 5000 do e:chamar('eu', 'x', a) end",
     ] {
         let mut c = cena();
         let mut s = novo(&format!("function a_cada_passo(e, dt) {corpo} end"), &c);

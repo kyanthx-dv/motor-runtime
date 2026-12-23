@@ -321,6 +321,8 @@ struct Dados {
     /// Pais e filhos, no começo do passo (só leitura).
     arvore: Arvore,
     cmds: Vec<Cmd>,
+    /// Bytes já pedidos nesta chamada (só o Luau limita por aqui).
+    peso: usize,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -1288,6 +1290,7 @@ impl Scripts {
             outros: Rc::clone(&self.outros),
             arvore: Rc::clone(&self.arvore),
             cmds: Vec::new(),
+            peso: 0,
         };
         let ent = Ent(Rc::new(RefCell::new(dados)));
         let comp = &self.scripts[idx];

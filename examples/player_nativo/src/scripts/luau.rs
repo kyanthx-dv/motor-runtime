@@ -9,7 +9,6 @@ use mlua::{
 };
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
-use std::cmp::Ordering;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -21,6 +20,8 @@ const PRAZO: Duration = Duration::from_millis(500);
 const MAX_TEXTO: usize = 4096;
 /// Maior quantidade de pedidos numa chamada.
 const MAX_PEDIDOS: usize = 4096;
+/// Bytes somados de todos os pedidos de uma chamada.
+const MAX_PESO: usize = 256 * 1024;
 /// Maior lista/mapa (somando tudo que há dentro) e total de texto numa conversão para o player.
 const MAX_NOS: usize = 4096;
 const MAX_BYTES: usize = 64 * 1024;
@@ -197,11 +198,24 @@ fn preparar_globais(lua: &Lua) -> mlua::Result<()> {
     g.set(
         "print",
         lua.create_function(|_, a: MultiValue| {
-            let t: Vec<String> = a
-                .iter()
-                .map(|v| v.to_string().unwrap_or_default())
-                .collect();
-            let linha: String = t.join(" ").chars().take(MAX_TEXTO).collect();
+            // Junta só até o teto: nunca monta o texto inteiro antes de cortar.
+            let mut linha = String::new();
+            for v in a.iter() {
+                let falta = MAX_TEXTO.saturating_sub(linha.len());
+                if falta == 0 {
+                    break;
+                }
+                if !linha.is_empty() {
+                    linha.push(' ');
+                }
+                match v {
+                    L::String(s) => {
+                        let b = s.as_bytes();
+                        linha.push_str(&String::from_utf8_lossy(&b[..b.len().min(falta)]));
+                    }
+                    v => linha.extend(v.to_string().unwrap_or_default().chars().take(falta)),
+                }
+            }
             eprintln!("[script] {linha}");
             Ok(())
         })?,
@@ -465,12 +479,51 @@ fn ler_interpolar(
 
 fn pedir(e: &Ent, c: Cmd) {
     let mut d = e.0.borrow_mut();
-    match d.cmds.len().cmp(&MAX_PEDIDOS) {
-        Ordering::Less => d.cmds.push(c),
-        Ordering::Equal => d
-            .cmds
-            .push(Cmd::Erro("pedidos demais numa só chamada".into())),
-        Ordering::Greater => {}
+    if d.cmds.len() > MAX_PEDIDOS || d.peso > MAX_PESO {
+        return;
+    }
+    d.peso += peso(&c);
+    if d.cmds.len() == MAX_PEDIDOS || d.peso > MAX_PESO {
+        d.peso = MAX_PESO + 1;
+        d.cmds
+            .push(Cmd::Erro("pedidos demais numa só chamada".into()));
+    } else {
+        d.cmds.push(c);
+    }
+}
+
+/// Bytes aproximados que o pedido ocupa no player (textos e valores).
+fn peso(c: &Cmd) -> usize {
+    fn valor(v: &Value) -> usize {
+        16 + match v {
+            Value::String(s) => s.len(),
+            Value::Array(l) => l.iter().map(valor).sum(),
+            Value::Object(m) => m.iter().map(|(k, v)| k.len() + valor(v)).sum(),
+            _ => 0,
+        }
+    }
+    let mapa = |m: &Map<String, Value>| m.iter().map(|(k, v)| k.len() + valor(v)).sum::<usize>();
+    use crate::dados::Op;
+    32 + match c {
+        Cmd::Definir(n, v) => n.len() + valor(v),
+        Cmd::Somar(n, _) | Cmd::Emitir(n) | Cmd::Sprite(n) => n.len(),
+        Cmd::Chamar {
+            alvo,
+            comando,
+            args,
+        } => alvo.len() + comando.len() + mapa(args),
+        Cmd::ChamarEm(_, comando, args) => comando.len() + mapa(args),
+        Cmd::Clonar { modelo, .. } => modelo.len(),
+        Cmd::Dados(n, op) => {
+            n.len()
+                + match op {
+                    Op::Empurrar(v) | Op::DefinirIndice(_, v) => valor(v),
+                    Op::DefinirChave(k, v) => k.len() + valor(v),
+                    Op::Apagar(k) | Op::Somar(k, _) => k.len(),
+                    _ => 0,
+                }
+        }
+        _ => 0,
     }
 }
 
