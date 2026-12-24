@@ -27,6 +27,7 @@ pub mod hitbox;
 pub mod hud_jogo;
 pub mod ia;
 pub mod input;
+pub mod interfaces;
 pub mod interpolacao;
 pub mod inventario;
 pub mod matematica;

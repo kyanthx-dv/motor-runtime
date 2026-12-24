@@ -29,7 +29,7 @@
 //!   pixels com `escala` (1 a 8); `alinhar` (`esq`, `centro`, `dir`) dentro da caixa (vale quando há `w`); `cor`.
 //! - `barra`: `valor` (variável ou número), `max` (variável ou número), `direcao` do enchimento (`direita` padrão,
 //!   `esquerda`, `cima`, `baixo`) e `preenchimento` (mesmas chaves de `estilo`; sem `raio` usa o do estilo).
-//! - Limites: 256 elementos e 6 níveis de filhos.
+//! - Limites: 1024 elementos (somando as interfaces nomeadas de `interfaces`) e 6 níveis de filhos.
 use crate::forma::{self, Direcao, Gradiente};
 use crate::hud_jogo::{self, Parte};
 use crate::regras::{self, Condicao};
@@ -39,7 +39,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-pub const MAX_ELEMENTOS: usize = 256;
+pub const MAX_ELEMENTOS: usize = 1024;
 pub const MAX_NIVEIS: usize = 6;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -824,7 +824,7 @@ fn elemento(
     *total += 1;
     if *total > MAX_ELEMENTOS {
         return Err(format!(
-            "estado.interface: no máximo {MAX_ELEMENTOS} elementos"
+            "estado.interface e estado.interfaces: no máximo {MAX_ELEMENTOS} elementos"
         ));
     }
     let m = v
@@ -1262,27 +1262,36 @@ fn elemento(
 
 /// Lê `estado.interface`. Ausente = sem interface.
 pub fn ler(estado: &Value) -> Result<Vec<Elemento>, String> {
+    ler_fixa(estado, &mut HashSet::new(), &mut 0)
+}
+
+/// `estado.interface` com os ids e a contagem de elementos compartilhados com as interfaces nomeadas.
+pub(crate) fn ler_fixa(
+    estado: &Value,
+    ids: &mut HashSet<String>,
+    total: &mut usize,
+) -> Result<Vec<Elemento>, String> {
     let Some(v) = estado.get("interface") else {
         return Ok(Vec::new());
     };
     let lista = v
         .as_array()
         .ok_or_else(|| "estado.interface: precisa ser uma lista de elementos".to_string())?;
-    let mut ids = HashSet::new();
-    let mut total = 0;
+    ler_lista(lista, "interface", estado, ids, total)
+}
+
+/// Uma lista de elementos; `onde` é o caminho citado nos erros.
+pub(crate) fn ler_lista(
+    lista: &[Value],
+    onde: &str,
+    estado: &Value,
+    ids: &mut HashSet<String>,
+    total: &mut usize,
+) -> Result<Vec<Elemento>, String> {
     lista
         .iter()
         .enumerate()
-        .map(|(i, e)| {
-            elemento(
-                e,
-                &format!("interface[{i}]"),
-                0,
-                estado,
-                &mut ids,
-                &mut total,
-            )
-        })
+        .map(|(i, e)| elemento(e, &format!("{onde}[{i}]"), 0, estado, ids, total))
         .collect()
 }
 
@@ -1684,6 +1693,7 @@ fn percorrer(
             };
             if let Some(area) = area {
                 passo.alvos.push(Alvo {
+                    camada: 0,
                     indice: e.indice,
                     id: e.id.clone().unwrap_or_default(),
                     area,
@@ -1871,6 +1881,8 @@ fn percorrer(
 /// Um elemento clicável na tela neste quadro (já recortado pelos pais).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Alvo {
+    /// Ordem da interface na pilha: 0 = `estado.interface`, depois as nomeadas abertas.
+    pub camada: usize,
     pub indice: usize,
     pub id: String,
     pub area: RetF,
@@ -2127,6 +2139,8 @@ impl Ponteiro {
 #[derive(Debug, Default)]
 pub struct EntradasUi {
     alvos: Vec<Alvo>,
+    /// Clicáveis (não controles) de interfaces nomeadas: tapam os controles das camadas de baixo.
+    tampas: Vec<(usize, RetF)>,
     dedos: Vec<(i64, usize)>,
     /// Botões livres tocados e já soltos antes de um passo do jogo ler o estado (toque rápido): valem por um passo.
     tocados: Vec<String>,
@@ -2145,7 +2159,8 @@ pub struct JoyLeitura {
 }
 
 /// Nomes de `entrada` que o motor trata sozinho (não viram `botao_<nome>`).
-const NOMES_PROPRIOS: [&str; 6] = ["esquerda", "direita", "cima", "baixo", "acao", "@joystick"];
+pub(crate) const NOMES_PROPRIOS: [&str; 6] =
+    ["esquerda", "direita", "cima", "baixo", "acao", "@joystick"];
 
 /// Abaixo disto (fração do raio) o joystick não move o personagem.
 const ZONA_MORTA_UI: f32 = 0.2;
@@ -2162,18 +2177,23 @@ impl EntradasUi {
             .filter(|a| a.entrada.is_some())
             .cloned()
             .collect();
+        self.tampas = alvos
+            .iter()
+            .filter(|a| a.entrada.is_none() && a.camada > 0)
+            .map(|a| (a.camada, a.area))
+            .collect();
         let existem: Vec<usize> = self.alvos.iter().map(|a| a.indice).collect();
         self.dedos.retain(|(_, i)| existem.contains(i));
         self.knobs.retain(|i, _| existem.contains(i));
     }
 
     fn alvo_em(&self, p: (f32, f32)) -> Option<&Alvo> {
-        self.alvos.iter().rev().find(|a| {
-            p.0 >= a.area.x
-                && p.0 < a.area.x + a.area.w
-                && p.1 >= a.area.y
-                && p.1 < a.area.y + a.area.h
-        })
+        let dentro = |r: &RetF| p.0 >= r.x && p.0 < r.x + r.w && p.1 >= r.y && p.1 < r.y + r.h;
+        self.alvos
+            .iter()
+            .rev()
+            .find(|a| dentro(&a.area))
+            .filter(|a| !self.tampas.iter().any(|(c, r)| *c > a.camada && dentro(r)))
     }
 
     fn mexer_joystick(&mut self, indice: usize, p: (f32, f32)) {
@@ -2696,10 +2716,10 @@ mod testes {
 
     #[test]
     fn limites_de_elementos_e_de_niveis() {
-        let muitos: Vec<Value> = (0..257)
+        let muitos: Vec<Value> = (0..=MAX_ELEMENTOS)
             .map(|_| json!({"tipo":"painel","w":1,"h":1}))
             .collect();
-        assert!(ler(&estado(json!(muitos))).unwrap_err().contains("256"));
+        assert!(ler(&estado(json!(muitos))).unwrap_err().contains("1024"));
         let mut e = json!({"tipo":"painel","w":1,"h":1});
         for _ in 0..MAX_NIVEIS {
             e = json!({"tipo":"painel","w":1,"h":1,"filhos":[e]});

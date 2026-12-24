@@ -1,0 +1,619 @@
+{
+ "formato": 1,
+ "estado": {
+  "vars": {
+   "moedas": 50,
+   "pocoes": 0,
+   "visitas": 0
+  },
+  "controles": [],
+  "persistir": [
+   "moedas",
+   "pocoes"
+  ],
+  "cenas": [
+   "fase2"
+  ],
+  "interface": [
+   {
+    "tipo": "texto",
+    "texto": "FASE 1   moedas: {moedas}   pocoes: {pocoes}",
+    "ancora": "topo",
+    "y": 16,
+    "escala": 2,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   {
+    "id": "abrir_loja",
+    "tipo": "botao",
+    "w": 160,
+    "h": 48,
+    "texto": "LOJA",
+    "estilo": {
+     "cor": [
+      46,
+      110,
+      200
+     ],
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "hover": {
+     "opacidade": 0.85
+    },
+    "pressionado": {
+     "opacidade": 0.7
+    },
+    "ancora": "base_esq",
+    "x": 24,
+    "y": -24
+   },
+   {
+    "id": "ir_fase2",
+    "tipo": "botao",
+    "w": 160,
+    "h": 48,
+    "texto": "FASE 2",
+    "estilo": {
+     "cor": [
+      60,
+      140,
+      80
+     ],
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "hover": {
+     "opacidade": 0.85
+    },
+    "pressionado": {
+     "opacidade": 0.7
+    },
+    "ancora": "base_dir",
+    "x": -24,
+    "y": -24
+   }
+  ],
+  "interfaces": {
+   "loja": {
+    "congela": true,
+    "entrada": {
+     "efeito": "deslizar_cima",
+     "duracao": 0.35
+    },
+    "saida": {
+     "efeito": "fade",
+     "duracao": 0.25
+    },
+    "elementos": [
+     {
+      "tipo": "painel",
+      "ancora": "centro",
+      "w": 440,
+      "h": 300,
+      "estilo": {
+       "cor": [
+        30,
+        40,
+        90
+       ],
+       "raio": 16,
+       "borda": {
+        "largura": 3,
+        "cor": [
+         255,
+         214,
+         64
+        ]
+       },
+       "sombra": {
+        "x": 0,
+        "y": 8,
+        "alfa": 0.5
+       }
+      },
+      "filhos": [
+       {
+        "tipo": "texto",
+        "texto": "LOJA",
+        "ancora": "topo",
+        "y": 18,
+        "escala": 3,
+        "cor": [
+         255,
+         214,
+         64
+        ]
+       },
+       {
+        "tipo": "texto",
+        "texto": "Jogo parado. Visitas: {visitas}",
+        "ancora": "topo",
+        "y": 70,
+        "escala": 2,
+        "cor": [
+         255,
+         255,
+         255
+        ]
+       },
+       {
+        "tipo": "texto",
+        "texto": "Moedas: {moedas}   Pocoes: {pocoes}",
+        "ancora": "topo",
+        "y": 104,
+        "escala": 2,
+        "cor": [
+         255,
+         255,
+         255
+        ]
+       },
+       {
+        "id": "comprar",
+        "tipo": "botao",
+        "w": 160,
+        "h": 48,
+        "texto": "COMPRAR 10",
+        "estilo": {
+         "cor": [
+          200,
+          130,
+          30
+         ],
+         "raio": 10,
+         "borda": {
+          "largura": 2,
+          "cor": [
+           255,
+           255,
+           255
+          ]
+         }
+        },
+        "hover": {
+         "opacidade": 0.85
+        },
+        "pressionado": {
+         "opacidade": 0.7
+        },
+        "ancora": "centro",
+        "y": 20
+       },
+       {
+        "id": "abrir_ajuda",
+        "tipo": "botao",
+        "w": 160,
+        "h": 48,
+        "texto": "AJUDA",
+        "estilo": {
+         "cor": [
+          90,
+          90,
+          130
+         ],
+         "raio": 10,
+         "borda": {
+          "largura": 2,
+          "cor": [
+           255,
+           255,
+           255
+          ]
+         }
+        },
+        "hover": {
+         "opacidade": 0.85
+        },
+        "pressionado": {
+         "opacidade": 0.7
+        },
+        "ancora": "base_esq",
+        "x": 40,
+        "y": -24
+       },
+       {
+        "id": "fechar_loja",
+        "tipo": "botao",
+        "w": 160,
+        "h": 48,
+        "texto": "FECHAR",
+        "estilo": {
+         "cor": [
+          190,
+          60,
+          60
+         ],
+         "raio": 10,
+         "borda": {
+          "largura": 2,
+          "cor": [
+           255,
+           255,
+           255
+          ]
+         }
+        },
+        "hover": {
+         "opacidade": 0.85
+        },
+        "pressionado": {
+         "opacidade": 0.7
+        },
+        "ancora": "base_dir",
+        "x": -40,
+        "y": -24
+       }
+      ]
+     }
+    ]
+   },
+   "ajuda": {
+    "congela": true,
+    "entrada": {
+     "efeito": "zoom",
+     "duracao": 0.3
+    },
+    "saida": {
+     "efeito": "zoom",
+     "duracao": 0.2
+    },
+    "elementos": [
+     {
+      "tipo": "painel",
+      "ancora": "centro",
+      "w": 440,
+      "h": 300,
+      "estilo": {
+       "cor": [
+        50,
+        30,
+        80
+       ],
+       "raio": 16,
+       "borda": {
+        "largura": 3,
+        "cor": [
+         255,
+         214,
+         64
+        ]
+       },
+       "sombra": {
+        "x": 0,
+        "y": 8,
+        "alfa": 0.5
+       }
+      },
+      "filhos": [
+       {
+        "tipo": "texto",
+        "texto": "AJUDA",
+        "ancora": "topo",
+        "y": 18,
+        "escala": 3,
+        "cor": [
+         255,
+         214,
+         64
+        ]
+       },
+       {
+        "tipo": "texto",
+        "texto": "Cada pocao custa 10 moedas.",
+        "ancora": "topo",
+        "y": 90,
+        "escala": 2,
+        "cor": [
+         255,
+         255,
+         255
+        ]
+       },
+       {
+        "id": "voltar_loja",
+        "tipo": "botao",
+        "w": 160,
+        "h": 48,
+        "texto": "VOLTAR",
+        "estilo": {
+         "cor": [
+          46,
+          110,
+          200
+         ],
+         "raio": 10,
+         "borda": {
+          "largura": 2,
+          "cor": [
+           255,
+           255,
+           255
+          ]
+         }
+        },
+        "hover": {
+         "opacidade": 0.85
+        },
+        "pressionado": {
+         "opacidade": 0.7
+        },
+        "ancora": "base",
+        "y": -24
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "regras": [
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "abrir_loja"
+    },
+    "fazer": [
+     {
+      "abrir_interface": {
+       "nome": "loja"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "fechar_loja"
+    },
+    "fazer": [
+     {
+      "fechar_interface": {
+       "nome": "loja"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "abrir_ajuda"
+    },
+    "fazer": [
+     {
+      "trocar_interface": {
+       "nome": "ajuda"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "voltar_loja"
+    },
+    "fazer": [
+     {
+      "trocar_interface": {
+       "nome": "loja"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "componente",
+     "nome": "interface.abriu.loja"
+    },
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "visitas",
+       "valor": 1
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "comprar"
+    },
+    "se": [
+     {
+      "variavel": "moedas",
+      "op": ">=",
+      "valor": 10
+     }
+    ],
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "moedas",
+       "valor": -10
+      }
+     },
+     {
+      "somar": {
+       "variavel": "pocoes",
+       "valor": 1
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "ir_fase2"
+    },
+    "fazer": [
+     {
+      "ir_para": {
+       "cena": "fase2",
+       "transicao": {
+        "tipo": "cortina_esq",
+        "cor": [
+         20,
+         10,
+         40
+        ],
+        "duracao": 0.5
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 9,
+   "nome": "fundo",
+   "Transform": {
+    "x": 400,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 1000,
+    "h": 450,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   }
+  },
+  {
+   "id": 1,
+   "nome": "parede_1",
+   "Transform": {
+    "x": 400,
+    "y": -10
+   },
+   "Retangulo": {
+    "w": 820,
+    "h": 20,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 820,
+    "h": 20,
+    "massa": 0
+   }
+  },
+  {
+   "id": 2,
+   "nome": "parede_2",
+   "Transform": {
+    "x": 400,
+    "y": 460
+   },
+   "Retangulo": {
+    "w": 820,
+    "h": 20,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 820,
+    "h": 20,
+    "massa": 0
+   }
+  },
+  {
+   "id": 3,
+   "nome": "parede_3",
+   "Transform": {
+    "x": -10,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 470,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 20,
+    "h": 470,
+    "massa": 0
+   }
+  },
+  {
+   "id": 4,
+   "nome": "parede_4",
+   "Transform": {
+    "x": 810,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 470,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 20,
+    "h": 470,
+    "massa": 0
+   }
+  },
+  {
+   "id": 10,
+   "nome": "bola",
+   "Transform": {
+    "x": 150,
+    "y": 300
+   },
+   "Velocity": {
+    "vx": 140,
+    "vy": 90
+   },
+   "Retangulo": {
+    "w": 34,
+    "h": 34,
+    "cor": [
+     255,
+     214,
+     64
+    ]
+   },
+   "Body": {
+    "w": 34,
+    "h": 34,
+    "massa": 1,
+    "quique": 1
+   }
+  }
+ ]
+}

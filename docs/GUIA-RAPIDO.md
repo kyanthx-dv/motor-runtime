@@ -297,6 +297,7 @@ Numa regra (`fazer`), a ação `efeito`:
 - `flash`: a tela clareia com a `cor` e volta ao normal. `fade_saida` escurece e FICA escuro até a cena mudar (ou um `fade_entrada`); `fade_entrada` começa escuro e clareia.
 - `duracao` de 0,05 a 10 segundos. Tremer e zoom mexem só no mundo (o HUD fica parado); flash e fades cobrem a tela toda.
 - Troca de cena com transição: `{"ir_para":{"cena":"fase2","transicao":{"cor":[0,0,0],"duracao":0.4}}}`. A tela escurece (o jogo fica parado), a cena troca e a tela clareia sozinha.
+- `transicao.tipo`: `fade` (padrão), `seco` (imediata), `cortina_esq`, `cortina_dir`, `cortina_cima`, `cortina_baixo` (um pano da `cor` cobre a tela andando naquele sentido, a cena troca coberta e o pano segue para fora) e `circulo` (a cor fecha em círculo até cobrir e abre depois). `duracao` (0,05 a 10 s, padrão 0,4) vale para cada metade: cobrir e descobrir.
 - Até 16 efeitos ao mesmo tempo; ao trocar de cena os efeitos em andamento são cancelados.
 
 ### Efeitos no objeto (`tingir`, `piscar`)
@@ -373,8 +374,32 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - **Visibilidade**: `visivel`, `se` (condições de `vars`, como no HUD) e `opacidade` (vale também para os filhos).
 - **Recorte**: `recorta: true` corta tudo o que os filhos desenham fora da caixa do pai (úteis para listas e lojas). O corte é retangular; os filhos desenham por cima da borda do pai.
 - **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
+- **Fonte padrão**: `"fonte": "motor/padrao.ttf"` é uma letra lisa, com acentos, que já vem dentro do player (HUD, interface e menus); não precisa pôr arquivo em `assets/`.
 - **Barra**: `valor` e `max` (variável ou número), `direcao` (`direita`, `esquerda`, `cima`, `baixo`), `preenchimento`.
-- Limites: 256 elementos, 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.
+- Limites: 1024 elementos (somando as interfaces nomeadas), 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.
+
+### Várias interfaces (`estado.interfaces`)
+
+`estado.interface` continua igual e fica sempre na tela. Além dela, cada cena pode ter até 32 interfaces com nome, que você abre, fecha e troca. Exemplo completo: `jogos/exemplo-interfaces`.
+
+```json
+"interfaces": {
+  "loja": {"elementos": [], "aberta": false, "congela": true,
+           "entrada": {"efeito": "deslizar_cima", "duracao": 0.35}, "saida": {"efeito": "fade"}}
+},
+"regras": [
+  {"quando": {"evento": "ui", "nome": "btn_loja"}, "fazer": [{"abrir_interface": {"nome": "loja"}}]}
+]
+```
+
+- **Nome**: 1 a 24 letras minúsculas, números ou `_`. `elementos` é uma lista no mesmo formato de `estado.interface` (pode ficar vazia). Os `id` são únicos na cena inteira.
+- **`aberta`**: já começa aberta, sem efeito. **`congela`**: enquanto aberta, o jogo para (física, scripts, componentes por passo), mas a interface segue clicável e as regras de `ui` e de eventos funcionam (inclusive `esperar` dentro delas). Os scripts dos objetos param junto: para fechar, use um botão com a regra `fechar_interface`, não um script. Joystick e botões com `entrada` também não valem enquanto ela está aberta. A caixa de diálogo aparece sempre por cima. No PC o mouse volta a agir mesmo com o cursor de jogo escondido.
+- **`entrada` / `saida`**: `efeito` (`seco`, `fade`, `deslizar_esq`, `deslizar_dir`, `deslizar_cima`, `deslizar_baixo`, `zoom`) e `duracao` (0 a 5 s). Padrão: `fade` de 0,25 s. A direção é para onde o conteúdo anda (`deslizar_cima`: vem de baixo, subindo); na saída segue no mesmo sentido, para fora. O efeito corre em tempo real.
+- **Ações**: `{"abrir_interface": {"nome": "loja"}}`, `fechar_interface` e `trocar_interface` (fecha as outras nomeadas e abre esta). `efeito` e `duracao` opcionais valem só naquela vez. Abrir o que já está aberto (ou fechar o fechado) não faz nada.
+- **Eventos**: `interface.abriu.<nome>` e `interface.fechou.<nome>`, na hora do pedido (`{"evento": "componente", "nome": "interface.abriu.loja"}`).
+- **Ordem**: a fixa fica embaixo; as nomeadas empilham na ordem de abertura (as que começam abertas, em ordem alfabética). O clique vai para a de cima. Só elementos clicáveis seguram o clique: para a janela não deixar clicar no que está atrás, dê `id` e `"clicavel": true` ao painel de fundo dela.
+- Durante a saída a interface não recebe clique nem toque, e os botões e joysticks dela soltam. Reiniciar ou trocar de cena volta ao `aberta` da cena.
+- A caixa de diálogo, a mochila e o quadro de missões prontos fazem parte de `estado.interface`, então ficam por baixo das nomeadas.
 
 ### Interface clicável (hover, clique, cursor)
 

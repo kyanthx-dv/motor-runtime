@@ -57,6 +57,7 @@ Fatos que importam:
 - Tela lógica **800 × 450**. Posição = **centro** da entidade. Ordem das entidades = ordem de desenho (primeira fica atrás).
 - `estado.tipo`: `"rpg"` (4 direções, sem gravidade) ou `"plataforma"` (gravidade, andar e pular nativos). O movimento nativo vale para a entidade com etiqueta/nome `jogador` **sem** `Script`.
 - `Body.massa: 0` = parado/sólido fixo. `sensor: true` só avisa (evento `gatilho`), não empurra. Colisão entre dois sólidos = evento `colisao`.
+- Texto com acentos sem arquivo de fonte: `"fonte": "motor/padrao.ttf"`.
 - Jogo em pé (celular na vertical): `"tela": {"orientacao": "vertical"}`; a tela passa a ser 450 x 800. Exemplo: `jogos/chuva-de-estrelas`.
 - Para o mundo não ser infinito, cerque a tela com 4 paredes (`massa: 0`), como no modelo.
 - `Sprite {arquivo: "sprites/x.png"}` desenha PNG (RGB/RGBA 8 bits); sem imagem use `Retangulo`.
@@ -71,6 +72,7 @@ Detalhes e JSON de cada item: **`docs/GUIA-RAPIDO.md`** (leia a seção do item 
 - Regras em JSON (`quando`/`se`/`fazer`): `somar`, `definir`, `destruir`, `emitir`, `parar`, `pausar`, `ui`, seletores por `etiqueta`, por `equipe` (componente `basico`) ou `{}`.
 - Várias cenas (`cenas/*.json`), menus, tela de loja, salvar/carregar, volume.
 - UI: painel, botão (com `icone`), imagem clicável, texto, barra, alternar, slider, joystick (com `vars` escreve mira/direção em variáveis suas), lista; 9-slice; `layout: "coluna"|"linha"`, `conteudo: "auto"`, rolagem.
+- Várias interfaces por cena (`estado.interfaces`): loja, mapa, ajuda; ações `abrir_interface`/`fechar_interface`/`trocar_interface` (e nos scripts), efeitos de entrada e saída, `congela`. Troca de cena com `ir_para.transicao.tipo` (fade, seco, cortinas, círculo). Veja GUIA-RAPIDO, "Várias interfaces", e `jogos/exemplo-interfaces`.
 - Componentes prontos (ex.: `vida`) e `chamar`; scripts Rhai com `ao_iniciar`, `a_cada_passo(e, dt)` etc.
 - `interpolar` (regras e `e.interpolar`): muda aos poucos cor/alfa/giro/escala do desenho, campos de componentes, `estado.*` e variáveis, com curvas e `ao_terminar`; veja GUIA-RAPIDO, "Propriedades e transições".
 - `{"esperar": segundos}` no `fazer` de uma regra faz passos em sequência; veja GUIA-RAPIDO, "Passos com espera".

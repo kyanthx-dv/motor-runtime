@@ -2,6 +2,7 @@
 //! aqui só muda como o script fala com o player. Um erro desliga só aquele script.
 
 use super::{Cmd, Dados, Ent, Foto, MAX_OPERACOES};
+use crate::interfaces::{Acao, Pedido};
 use crate::matematica::{lerp, Aleatorio, Ruido};
 use mlua::{
     AnyUserData, FromLua, Function, Lua, MultiValue, Table, UserData, UserDataFields,
@@ -514,6 +515,7 @@ fn peso(c: &Cmd) -> usize {
         } => alvo.len() + comando.len() + mapa(args),
         Cmd::ChamarEm(_, comando, args) => comando.len() + mapa(args),
         Cmd::Clonar { modelo, .. } => modelo.len(),
+        Cmd::Interface(p) => p.nome.len(),
         Cmd::Dados(n, op) => {
             n.len()
                 + match op {
@@ -525,6 +527,12 @@ fn peso(c: &Cmd) -> usize {
         }
         _ => 0,
     }
+}
+
+fn pedir_interface(e: &Ent, a: Acao, nome: &str, efeito: Option<Curto>, duracao: Option<f64>) {
+    let efeito = efeito.map(|c| c.0);
+    let r = Pedido::de_script(a, nome, efeito.as_deref(), duracao);
+    pedir(e, r.map_or_else(Cmd::Erro, Cmd::Interface));
 }
 
 fn pedir_tempo(e: &Ent, r: Result<crate::tempo::Pedido, String>) {
@@ -857,6 +865,47 @@ impl UserData for Ent {
             pedir(e, Cmd::Parar);
             Ok(())
         });
+        metodo!(m, ["open_interface", "abrir_interface"], |_,
+                                                           e,
+                                                           (
+            Curto(n),
+            ef,
+            d,
+        ): (
+            Curto,
+            Option<Curto>,
+            Option<f64>
+        )| {
+            pedir_interface(e, Acao::Abrir, &n, ef, d);
+            Ok(())
+        });
+        metodo!(m, ["close_interface", "fechar_interface"], |_,
+                                                             e,
+                                                             (
+            Curto(n),
+            ef,
+            d,
+        ): (
+            Curto,
+            Option<Curto>,
+            Option<f64>
+        )| {
+            pedir_interface(e, Acao::Fechar, &n, ef, d);
+            Ok(())
+        });
+        metodo!(
+            m,
+            ["switch_interface", "trocar_interface"],
+            |_, e, (Curto(n), ef, d): (Curto, Option<Curto>, Option<f64>)| {
+                pedir_interface(e, Acao::Trocar, &n, ef, d);
+                Ok(())
+            }
+        );
+        metodo!(
+            m,
+            ["is_interface_open", "interface_aberta"],
+            |_, e, Curto(n): Curto| Ok(e.0.borrow().abertas.contains(&n))
+        );
         metodo!(m, ["save", "salvar"], |_, e, (Curto(k), v): (Curto, L)| {
             if let Some(j) = simples(&v) {
                 let mut d = e.0.borrow_mut();

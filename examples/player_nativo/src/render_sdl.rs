@@ -42,12 +42,18 @@ fn na_grade(r: FRect, e: (f32, f32)) -> FRect {
     let lado = |ini: f32, tam: f32, k: f32| {
         let a = (ini * k).round();
         let b = ((ini + tam) * k).round();
-        // a folga evita que 8,9999 vire 8 quando o SDL volta a multiplicar pela escala
-        ((a + 0.01) / k, (b - a) / k)
+        // a folga evita que 8,9999 vire 8 quando o SDL volta a multiplicar pela escala (na posição e no tamanho)
+        ((a + 0.01) / k, (b - a + 0.01) / k)
     };
     let (x, w) = lado(r.x(), r.width(), e.0);
     let (y, h) = lado(r.y(), r.height(), e.1);
     FRect::new(x, y, w, h)
+}
+
+/// Com a tela reduzida, uma faixa fina pode não cobrir nenhum pixel inteiro. O SDL a desenharia com 1 px, por cima da
+/// vizinha: opaca não se nota, transparente vira listra.
+fn some_na_grade(r: &FRect, e: (f32, f32)) -> bool {
+    e != (1.0, 1.0) && (r.width() * e.0 < 0.5 || r.height() * e.1 < 0.5)
 }
 
 impl RendererSdl {
@@ -229,7 +235,8 @@ impl Renderer for RendererSdl {
         self.frects.extend(
             rects
                 .iter()
-                .map(|r| na_grade(rect_f(t, r.x, r.y, r.w, r.h), e)),
+                .map(|r| na_grade(rect_f(t, r.x, r.y, r.w, r.h), e))
+                .filter(|r| !some_na_grade(r, e)),
         );
         let r = self.canvas.fill_frects(&self.frects);
         self.canvas.set_blend_mode(sdl2::render::BlendMode::None);
