@@ -1147,6 +1147,20 @@ fn elemento(
             .as_object()
             .cloned()
             .ok_or_else(|| format!("{o}: precisa ser um objeto"))?;
+        // `imagem` sem `arquivo` muda só o que diz (a cor, por exemplo): o resto é o da imagem do `estilo`.
+        if let Some(Value::Object(im)) = obj.get_mut("imagem") {
+            if !im.contains_key("arquivo") {
+                if let Some(base) = m
+                    .get("estilo")
+                    .and_then(|e| e.get("imagem"))
+                    .and_then(Value::as_object)
+                {
+                    for (k, v) in base {
+                        im.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+            }
+        }
         let opacidade = obj
             .remove("opacidade")
             .map(|x| num(&x, &o, "opacidade", 0.0, 1.0))
@@ -3626,6 +3640,28 @@ mod testes {
             json!([{"id":"a","tipo":"imagem","arquivo":"a.png","fatias":[1,2],"w":1,"h":1}])
         )
         .contains("fatias"));
+    }
+
+    #[test]
+    fn hover_so_com_a_cor_da_imagem_herda_o_resto() {
+        let l = |v: Value| ler(&json!({"interface": [v]}));
+        let e = l(json!({"id": "b", "tipo": "botao", "w": 9, "h": 9,
+            "estilo": {"imagem": {"arquivo": "motor/arredondado.png", "fatias": 24, "canto": 12, "cor": [1, 2, 3]}},
+            "hover": {"imagem": {"cor": [9, 9, 9]}}}))
+        .unwrap();
+        let (base, h) = (
+            e[0].estilo.imagem.clone().unwrap(),
+            e[0].hover.as_ref().unwrap().estilo.imagem.clone().unwrap(),
+        );
+        assert_eq!(
+            h,
+            ImagemUi {
+                cor: Cor(9, 9, 9),
+                ..base
+            }
+        );
+        // Sem imagem no estilo não há o que herdar.
+        assert!(l(json!({"id": "b", "tipo": "botao", "w": 9, "h": 9, "hover": {"imagem": {"cor": [9, 9, 9]}}})).is_err());
     }
 
     #[test]
