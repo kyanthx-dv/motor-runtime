@@ -38,7 +38,8 @@ pub enum TipoControle {
     Botao { nome: String },
 }
 
-/// Um controle de toque. Posição em frações da tela; `raio` em fração da ALTURA (o círculo não achata).
+/// Um controle de toque. Posição em frações da tela; `raio` em fração do lado MENOR da tela (na
+/// horizontal é a altura; o círculo não achata).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Controle {
     pub tipo: TipoControle,
@@ -227,6 +228,11 @@ impl Entrada {
         }
     }
 
+    /// Quanto o lado menor da tela mede em alturas: 1 na horizontal, a proporção na vertical.
+    fn menor(&self) -> f32 {
+        self.asp().min(1.0)
+    }
+
     /// Estado dos controles da interface neste quadro (vem de `ui::EntradasUi`).
     pub fn definir_ui(
         &mut self,
@@ -357,7 +363,7 @@ impl Entrada {
         let dist = |c: &Controle| ((x - c.x) * asp).hypot(y - c.y);
         for (i, c) in cs.iter().enumerate() {
             if matches!(c.tipo, TipoControle::Botao { .. })
-                && dist(c) <= c.raio * 1.15
+                && dist(c) <= c.raio * self.menor() * 1.15
                 && !self.botoes.iter().any(|(j, _)| *j == i)
             {
                 self.botoes.push((i, id));
@@ -374,7 +380,7 @@ impl Entrada {
             let dentro = if *flutuante {
                 x >= zona.0 && x <= zona.2 && y >= zona.1 && y <= zona.3
             } else {
-                dist(c) <= c.raio * 1.6
+                dist(c) <= c.raio * self.menor() * 1.6
             };
             if dentro {
                 let origem = if *flutuante { (x, y) } else { (c.x, c.y) };
@@ -416,8 +422,9 @@ impl Entrada {
             return (0.0, 0.0);
         };
         // Em unidades de altura, para o círculo não ficar achatado em telas largas.
-        let dx = (d.atual.0 - d.origem.0) * self.asp() / d.raio;
-        let dy = (d.atual.1 - d.origem.1) / d.raio;
+        let raio = d.raio * self.menor();
+        let dx = (d.atual.0 - d.origem.0) * self.asp() / raio;
+        let dy = (d.atual.1 - d.origem.1) / raio;
         let m = dx.hypot(dy);
         if !m.is_finite() || m < ZONA_MORTA {
             return (0.0, 0.0);
@@ -453,10 +460,11 @@ impl Entrada {
             None => Some((0.14, 0.74, RAIO_TOQUE)),
         };
         if let (None, Some((x, y, raio))) = (self.dedo, fixo) {
+            let r = raio * self.menor();
             v.dedo = Some(Dedo {
                 id: i64::MIN,
                 origem: (x, y),
-                atual: (x + ex * raio / self.asp(), y + ey * raio),
+                atual: (x + ex * r / self.asp(), y + ey * r),
                 raio,
             });
         }
@@ -640,7 +648,7 @@ pub fn desenho_direcional(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo:
         return Vec::new();
     };
     let (w, h) = (tela.0 as f32, tela.1 as f32);
-    let r = e.raio_do_dedo().unwrap_or(RAIO_TOQUE) * h;
+    let r = e.raio_do_dedo().unwrap_or(RAIO_TOQUE) * w.min(h);
     let (cx, cy) = (o.0 * w, o.1 * h);
     // O botão acompanha o dedo, preso ao círculo da base.
     let (mut dx, mut dy) = ((a.0 - o.0) * w, (a.1 - o.1) * h);
@@ -658,7 +666,7 @@ pub fn desenho_acao(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::Texto
     desenhar_botao(
         0.88 * w,
         0.78 * h,
-        RAIO_TOQUE * h,
+        RAIO_TOQUE * w.min(h),
         e.acao(),
         (120, 130, 175),
         OPACIDADE,
@@ -673,7 +681,7 @@ pub fn desenho_controles(e: &Entrada, tela: (f64, f64)) -> Vec<crate::hud_jogo::
     let (w, h) = (tela.0 as f32, tela.1 as f32);
     let mut v = Vec::new();
     for (i, c) in cs.iter().enumerate() {
-        let r = c.raio * h;
+        let r = c.raio * w.min(h);
         match &c.tipo {
             TipoControle::Botao { .. } => {
                 v.extend(desenhar_botao(
@@ -1030,5 +1038,24 @@ mod testes {
         assert!(a.0 > o.0 && (a.1 - o.1).abs() < 1e-6);
         assert!(e.direcional().is_none(), "o desenho nao vira toque no jogo");
         assert_eq!(e.eixos(), (1.0, 0.0));
+    }
+
+    #[test]
+    fn na_vertical_o_raio_segue_a_largura() {
+        let mut e = Entrada::default();
+        e.configurar(
+            ler_controles(&json!({"controles": [
+                {"tipo": "direcional", "x": 0.5, "y": 0.5, "raio": 0.2}]}))
+            .unwrap(),
+        );
+        e.definir_aspecto(450.0 / 800.0);
+        // Raio = 0,2 de 450 = 90 px: o dedo 90 px à direita dá força total; 90 px para baixo também.
+        assert!(e.dedo_baixo(1, 0.5, 0.5));
+        e.dedo_move(1, 0.5 + 45.0 / 450.0, 0.5);
+        assert!((e.eixos().0 - 0.5).abs() < 1e-3, "{:?}", e.eixos());
+        e.dedo_move(1, 0.5, 0.5 + 45.0 / 800.0);
+        assert!((e.eixos().1 - 0.5).abs() < 1e-3, "{:?}", e.eixos());
+        e.dedo_cima(1);
+        assert!(!e.dedo_baixo(2, 0.5, 0.5 + 160.0 / 800.0), "longe demais");
     }
 }

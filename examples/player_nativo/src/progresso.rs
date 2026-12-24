@@ -152,8 +152,16 @@ pub fn ler_id(estado: &Value) -> Result<Option<String>, String> {
 
 /// Cenas que não são a principal não podem trazer as configurações globais.
 pub fn conferir_extra(estado: &Value, nome: &str) -> Result<(), String> {
+    // Só a orientação é aceita: ela chega aqui copiada da cena principal (`tela::herdar_orientacao`).
+    let so_orientacao = |v: &Value| {
+        v.as_object()
+            .is_some_and(|o| o.keys().all(|c| c == "orientacao"))
+    };
     for k in PROIBIDAS_NAS_EXTRAS {
-        if estado.get(k).is_some() {
+        if estado
+            .get(k)
+            .is_some_and(|v| *k != "tela" || !so_orientacao(v))
+        {
             return Err(format!(
                 "cena \"{nome}\": `estado.{k}` só vale no cena.json principal"
             ));
@@ -361,6 +369,13 @@ mod testes {
     #[test]
     fn cena_extra_nao_traz_configuracao_global() {
         assert!(conferir_extra(&json!({"vars":{},"regras":[]}), "fase2").is_ok());
+        let herdada = crate::tela::herdar_orientacao(
+            r#"{"estado":{}}"#.into(),
+            r#"{"estado":{"tela":{"orientacao":"vertical","modo":"expandir"}}}"#,
+        );
+        let herdada: Value = serde_json::from_str(&herdada).unwrap();
+        assert!(conferir_extra(&herdada["estado"], "fase2").is_ok());
+        assert!(conferir_extra(&json!({"tela": {"modo": "caber"}}), "fase2").is_err());
         for k in PROIBIDAS_NAS_EXTRAS {
             let e = json!({ *k: 1 });
             let m = conferir_extra(&e, "fase2").unwrap_err();

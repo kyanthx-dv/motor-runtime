@@ -30,8 +30,8 @@ pub const MAX_BOTOES: usize = 8;
 pub const MAX_TEXTO: usize = 40;
 /// Folga mínima entre o texto e a borda do botão (cada lado), em pixels lógicos.
 const FOLGA_TEXTO: f32 = 8.0;
-/// Menor largura lógica possível (a base 800 do modo `caber`): o menu precisa caber nela.
-const LARGURA_BASE: f32 = 800.0;
+/// Espaço mínimo entre o botão do menu e a borda da tela, quando a tela é mais estreita que o botão.
+const MARGEM_LATERAL: f32 = 20.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Acao {
@@ -149,6 +149,8 @@ pub struct Menus {
     pub inicio: Option<usize>,
     pub pausa: Option<usize>,
     pub botao_pausa: Option<BotaoPausa>,
+    /// Menor largura da tela lógica: o menu precisa caber nela.
+    largura_logica: f32,
 }
 
 fn nome_valido(n: &str) -> bool {
@@ -312,6 +314,13 @@ fn so_de_pc(a: &Acao) -> bool {
 /// Lê e valida `estado.menus`. Ausente = sem menus. `altura_logica` é a menor altura da tela lógica (450 na base):
 /// cada tela de menu precisa caber nela. Qualquer erro é explícito.
 pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> {
+    let largura = crate::tela::Orientacao::Horizontal.base().0 as f32;
+    ler_na_tela(estado, (largura, altura_logica))
+}
+
+/// Como `ler`, para a tela base `(largura, altura)`: botão mais largo que a tela encolhe até caber.
+pub fn ler_na_tela(estado: &Value, tela: (f32, f32)) -> Result<Option<Menus>, String> {
+    let (largura_logica, altura_logica) = tela;
     let Some(v) = estado.get("menus") else {
         return Ok(None);
     };
@@ -324,10 +333,13 @@ pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> 
         &["estilo", "inicio", "pausa", "botao_pausa", "telas"],
         ctx,
     )?;
-    let estilo = match o.get("estilo") {
+    let mut estilo = match o.get("estilo") {
         None => Estilo::default(),
         Some(e) => estilo_de(e)?,
     };
+    estilo.largura_botao = estilo
+        .largura_botao
+        .min(largura_logica - 2.0 * MARGEM_LATERAL);
     let telas_json = o
         .get("telas")
         .and_then(Value::as_object)
@@ -471,6 +483,7 @@ pub fn ler(estado: &Value, altura_logica: f32) -> Result<Option<Menus>, String> 
         inicio,
         pausa,
         botao_pausa,
+        largura_logica,
     }))
 }
 
@@ -573,6 +586,19 @@ impl Menus {
         self
     }
 
+    /// Tamanho com que o título é desenhado: na tela vertical ele diminui (até a metade) para caber na largura.
+    fn tamanho_do_titulo(&self, titulo: &str, ttf: Option<&Fonte>) -> f32 {
+        let cheio = self.estilo.tamanho_titulo;
+        if self.largura_logica >= crate::tela::Orientacao::Horizontal.base().0 as f32 {
+            return cheio;
+        }
+        let max = self.largura_logica - 2.0 * FOLGA_TEXTO;
+        (0..=10)
+            .map(|i| cheio * (1.0 - 0.05 * i as f32))
+            .find(|t| largura_texto(titulo, *t, ttf) <= max)
+            .unwrap_or(cheio * 0.5)
+    }
+
     /// Confere, com as fontes já carregadas, que a fonte do estilo existe e que cada texto cabe no botão.
     pub fn conferir(&self, fontes: &HashMap<String, Arc<Fonte>>) -> Result<(), String> {
         let e = &self.estilo;
@@ -586,8 +612,8 @@ impl Menus {
         let ttf = fonte_ttf.map(|f| &**f);
         for tela in &self.telas {
             if let Some(titulo) = &tela.titulo {
-                let l = largura_texto(titulo, e.tamanho_titulo, ttf);
-                if l > LARGURA_BASE - 2.0 * FOLGA_TEXTO {
+                let l = largura_texto(titulo, self.tamanho_do_titulo(titulo, ttf), ttf);
+                if l > self.largura_logica - 2.0 * FOLGA_TEXTO {
                     return Err(format!(
                         "estado.menus.telas.{}: o título passa da largura da tela ({l:.0} px)",
                         tela.nome
@@ -1019,7 +1045,7 @@ impl Controlador {
                 &mut saida,
                 titulo,
                 d.titulo_centro,
-                e.tamanho_titulo,
+                self.menus.tamanho_do_titulo(titulo, ttf.map(|(_, f)| &**f)),
                 misturar(e.fundo, e.texto, entrada(0.0)),
                 ttf,
             );
@@ -1158,13 +1184,13 @@ pub fn acertou_pausa(b: &BotaoPausa, p: (f32, f32), aspecto: f32) -> bool {
     let dx = (p.0 - b.x) * aspecto;
     let dy = p.1 - b.y;
     // Zona de toque um pouco maior que o desenho, como nos botões de ação.
-    dx.hypot(dy) <= b.raio * 1.3
+    dx.hypot(dy) <= b.raio * aspecto.min(1.0) * 1.3
 }
 
 /// Desenho do botão de pausa (disco, aro e duas barras).
 pub fn desenhar_botao_pausa(b: &BotaoPausa, tela: (f64, f64), c: Cor) -> Vec<TextoPronto> {
     let (cx, cy) = (b.x * tela.0 as f32, b.y * tela.1 as f32);
-    let r = b.raio * tela.1 as f32;
+    let r = b.raio * tela.0.min(tela.1) as f32;
     let barra = |dx: f32| RetF {
         x: cx + dx - r * 0.09,
         y: cy - r * 0.4,
@@ -1861,5 +1887,28 @@ mod testes {
             &sem_fontes(),
         );
         assert!(d.textos.is_empty() && d.ttf.is_empty());
+    }
+
+    #[test]
+    fn na_tela_vertical_o_botao_encolhe_e_o_titulo_e_conferido() {
+        let mut v = exemplo();
+        v["menus"]["estilo"] = json!({"largura_botao": 700});
+        let m = ler_na_tela(&v, (450.0, 800.0)).unwrap().unwrap();
+        assert_eq!(m.estilo.largura_botao, 410.0);
+        assert_eq!(
+            ler(&v, 450.0).unwrap().unwrap().estilo.largura_botao,
+            700.0,
+            "na horizontal nada muda"
+        );
+        let t = v["menus"]["telas"].as_object_mut().unwrap();
+        for tela in t.values_mut() {
+            tela["titulo"] = json!("UM TITULO COMPRIDO DEMAIS PARA CELULAR");
+        }
+        let m = ler_na_tela(&v, (450.0, 800.0)).unwrap().unwrap();
+        assert!(m.conferir(&sem_fontes()).unwrap_err().contains("título"));
+        // Um título médio só diminui.
+        let t = m.tamanho_do_titulo("Pulo das Moedas Dois", None);
+        assert!(t < m.estilo.tamanho_titulo && t >= m.estilo.tamanho_titulo * 0.5);
+        assert!(largura_texto("Pulo das Moedas Dois", t, None) <= 450.0);
     }
 }

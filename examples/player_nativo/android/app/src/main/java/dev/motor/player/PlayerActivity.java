@@ -1,7 +1,9 @@
 package dev.motor.player;
 
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
 import org.libsdl.app.SDLActivity;
 
 /** Diz ao SDL qual biblioteca nativa carregar (o player em Rust, sem Flutter) e mantém a tela em modo imersivo. */
@@ -15,7 +17,17 @@ public class PlayerActivity extends SDLActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        usarAreaDaCamera();
         esconderBarras();
+    }
+
+    /** Usa também a faixa ao lado do furo da câmera: sem isto o Android deixa ali uma tarja preta. */
+    private void usarAreaDaCamera() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams p = getWindow().getAttributes();
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(p);
+        }
     }
 
     @Override

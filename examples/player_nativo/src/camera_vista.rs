@@ -13,6 +13,8 @@ pub struct VistaCamera {
     y: f64,
     zoom: f64,
     tela: (f64, f64),
+    /// Sem `estado.camera`: a vista nunca se mexe.
+    parada: bool,
 }
 
 /// Coloca a câmera já no lugar certo (alvo e limites) ao começar ou reiniciar a partida, sem deslizar nem aparecer um
@@ -29,14 +31,20 @@ pub fn assentar(cena: &mut runtime_core::Cena, tela: (f64, f64)) {
 }
 
 impl VistaCamera {
-    /// Sem câmera: o mundo é a tela.
+    /// Sem câmera: o mundo é a tela. Se a tela cresceu além da base (`expandir`, celular), o mundo fica no meio.
     pub fn identidade(tela: (f64, f64)) -> Self {
+        let base = crate::tela::base_da_tela(tela);
         Self {
-            x: tela.0 / 2.0,
-            y: tela.1 / 2.0,
+            x: base.0 / 2.0,
+            y: base.1 / 2.0,
             zoom: 1.0,
             tela,
+            parada: true,
         }
+    }
+
+    pub fn parada(&self) -> bool {
+        self.parada
     }
 
     /// Lê `estado.camera`. Sem `x` e `y` numéricos e finitos (o runtime também ignora essa câmera), vale a identidade.
@@ -59,7 +67,13 @@ impl VistaCamera {
             }
             _ => (x, y),
         };
-        Self { x, y, zoom, tela }
+        Self {
+            x,
+            y,
+            zoom,
+            tela,
+            parada: false,
+        }
     }
 
     /// Ponto da tela lógica (pixels) -> ponto do mundo (o inverso do que a câmera desenha).
@@ -86,6 +100,7 @@ impl VistaCamera {
             y: cy + (self.y - cy) * fy,
             zoom: 1.0 + (self.zoom - 1.0) * fx,
             tela: self.tela,
+            parada: self.parada,
         }
     }
 
@@ -193,5 +208,14 @@ mod testes {
             VistaCamera::ler(&est, 1.0, TELA),
             VistaCamera::identidade(TELA)
         );
+    }
+
+    #[test]
+    fn sem_camera_a_tela_maior_deixa_o_mundo_no_meio() {
+        let c = VistaCamera::identidade((1000.0, 450.0));
+        assert_eq!(c.para_mundo((500.0, 225.0)), (400.0, 225.0));
+        assert_eq!(c.visivel(), (-100.0, 0.0, 900.0, 450.0));
+        let v = VistaCamera::identidade((450.0, 1000.0));
+        assert_eq!(v.para_mundo((225.0, 500.0)), (225.0, 400.0));
     }
 }

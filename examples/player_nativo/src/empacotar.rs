@@ -200,10 +200,15 @@ pub fn carregar_bytes(bytes: &[u8]) -> Result<Pacote, String> {
 pub fn carregar_bytes_cena(bytes: &[u8], cena: Option<&str>) -> Result<Pacote, String> {
     let arquivos = desempacotar(bytes)?;
     let nome = pacote::caminho_da_cena(cena)?;
+    let extra = cena.is_some();
     let cena = arquivos
         .get(&nome)
         .ok_or_else(|| format!("o pacote não tem {nome}"))?;
     let texto = String::from_utf8(cena.clone()).map_err(|_| format!("{nome} não é UTF-8"))?;
+    let texto = match arquivos.get("cena.json") {
+        Some(p) if extra => crate::tela::herdar_orientacao(texto, &String::from_utf8_lossy(p)),
+        _ => texto,
+    };
     pacote::carregar_texto_com_assets(&texto, |rel| {
         arquivos
             .get(&format!("assets/{rel}"))
