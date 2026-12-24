@@ -6,7 +6,8 @@
 //! - `motor/quadrado.png`: quadrado cheio (é o desenho do `Retangulo`).
 //! - `motor/arredondado.png`: 64x64 com cantos redondos; em 9-slice use `fatias: 24` e `canto` para o tamanho do canto.
 //! - `motor/circulo.png` e `motor/bola.png`: círculo cheio (grande e pequeno); `motor/aro.png`: só a borda.
-//! - `motor/padrao.ttf`: letra lisa com acentos.
+//! - `motor/padrao.ttf`: letra lisa em negrito, com acentos; `motor/padrao-normal.ttf`, `motor/padrao-italico.ttf` e
+//!   `motor/padrao-negrito-italico.ttf` são as outras três.
 
 use crate::pacote;
 use runtime_core::sprite::PngInfo;
@@ -16,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 pub const PREFIXO: &str = "motor/";
 pub const QUADRADO: &str = "motor/quadrado.png";
 
-const TODOS: [(&str, &[u8]); 6] = [
+const TODOS: [(&str, &[u8]); 9] = [
     (QUADRADO, include_bytes!("recursos/quadrado.png")),
     (
         "motor/arredondado.png",
@@ -28,6 +29,18 @@ const TODOS: [(&str, &[u8]); 6] = [
     (
         crate::pacote::FONTE_PADRAO,
         include_bytes!("recursos/LiberationSans-Bold.ttf"),
+    ),
+    (
+        "motor/padrao-normal.ttf",
+        include_bytes!("recursos/LiberationSans-Regular.ttf"),
+    ),
+    (
+        "motor/padrao-italico.ttf",
+        include_bytes!("recursos/LiberationSans-Italic.ttf"),
+    ),
+    (
+        "motor/padrao-negrito-italico.ttf",
+        include_bytes!("recursos/LiberationSans-BoldItalic.ttf"),
     ),
 ];
 

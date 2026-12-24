@@ -1199,6 +1199,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut cena_atual: Option<String> = None;
     // Mouse e toque sobre a interface: `ui_eventos` espera o próximo passo para virar regras.
     let mut ponteiro_ui = crate::ui::Ponteiro::default();
+    // Interruptores a meio da passagem (índice do elemento -> 0 desligado, 1 ligado).
+    let mut interruptores: HashMap<usize, (f32, f32)> = HashMap::new();
     let mut ui_eventos: Vec<crate::ui::EventoUi> = Vec::new();
     // Controles de jogo feitos na interface (`entrada`, `joystick`) e se o último aparelho usado foi teclado/mouse
     // (aí somem só os controles padrão do motor; os do dev ficam).
@@ -1964,6 +1966,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 trans.definir_imagens(pk.assets.png.keys().cloned().collect());
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
+                interruptores.clear();
                 ponteiro_ui.limpar();
                 controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
@@ -3073,13 +3076,26 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let area = (tela_viva.0 as f32, tela_viva.1 as f32);
                 let inter = crate::ui::Interacao {
                     teclado: entrada_fisica,
+                    celular: aparelho || toque_usado,
                     ..ponteiro_ui.inter
                 };
-                let knobs = if celular {
+                let mut knobs = if celular {
                     controles_ui.knobs_com_teclado(entrada.eixos_de_fora_da_interface())
                 } else {
                     controles_ui.knobs.clone()
                 };
+                for l in std::iter::once(interface.as_slice())
+                    .chain(telas.vistas(area).map(|v| v.elementos))
+                    .chain(std::iter::once(interface_topo.as_slice()))
+                {
+                    crate::ui::avancar_interruptores(
+                        l,
+                        &cena.estado,
+                        real as f32,
+                        &mut interruptores,
+                    );
+                }
+                knobs.extend(interruptores.iter().map(|(i, k)| (*i, *k)));
                 // `estado.interface` primeiro; por cima, as nomeadas na ordem em que foram abertas; no topo, o diálogo.
                 let parada = |elementos| crate::interfaces::Vista {
                     elementos,
@@ -3104,6 +3120,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         match c {
                             crate::ui::Cmd::Imagem(im, a, r) => {
                                 if let Some(&(h, iw, ih)) = imagens_ui.get(&im.arquivo) {
+                                    let h = if im.silhueta { render.silhueta(h)? } else { h };
                                     use crate::render::{CmdUi, Recorte};
                                     match im.fatias {
                                         Some(f) => {
