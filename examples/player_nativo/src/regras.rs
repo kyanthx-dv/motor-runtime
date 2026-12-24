@@ -1006,6 +1006,25 @@ impl Sequencias {
         self.0.is_empty()
     }
 
+    /// Há espera começada por um evento de interface? (essas não são de nenhum objeto do jogo)
+    pub fn de_interface(&self) -> bool {
+        self.0.iter().any(|p| p.par == (0, 0))
+    }
+
+    /// Tira as esperas do jogo, deixando só as de interface: com uma interface `congela` aberta só estas andam.
+    pub fn tirar_do_jogo(&mut self) -> Sequencias {
+        let (ui, jogo) = std::mem::take(&mut self.0)
+            .into_iter()
+            .partition(|p| p.par == (0, 0));
+        self.0 = ui;
+        Sequencias(jogo)
+    }
+
+    /// Devolve o que `tirar_do_jogo` tirou.
+    pub fn juntar(&mut self, outras: Sequencias) {
+        self.0.extend(outras.0);
+    }
+
     fn rodando(&self, regra: usize, par: (u64, u64)) -> bool {
         self.0.iter().any(|p| p.regra == regra && p.par == par)
     }
@@ -2121,5 +2140,29 @@ mod testes {
         let mut e = estado.clone();
         e["regras"][1]["quando"]["nome"] = json!("interface.abriu.mapa");
         assert!(ler(&e).unwrap_err().contains("interface.abriu.mapa"));
+    }
+
+    #[test]
+    fn com_o_jogo_congelado_so_andam_as_esperas_da_interface() {
+        let mut seq = Sequencias(vec![
+            Pendente {
+                regra: 0,
+                prox: 0,
+                par: (0, 0),
+                resta: 1.0,
+            },
+            Pendente {
+                regra: 0,
+                prox: 0,
+                par: (3, 4),
+                resta: 1.0,
+            },
+        ]);
+        assert!(seq.de_interface());
+        let jogo = seq.tirar_do_jogo();
+        assert_eq!((seq.0.len(), jogo.0.len()), (1, 1));
+        assert!(!jogo.de_interface());
+        seq.juntar(jogo);
+        assert_eq!(seq.0.len(), 2);
     }
 }

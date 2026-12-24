@@ -377,6 +377,10 @@ pub struct Efeitos {
 
 impl Efeitos {
     pub fn iniciar(&mut self, e: Efeito) {
+        // Cobrir a tela enquanto a entrada da cena ainda descobre: a entrada acaba na hora, senão ela tiraria o pano.
+        if e.tipo.segura() {
+            self.ativos.retain(|(a, _)| !a.tipo.descobre());
+        }
         if self.ativos.len() >= MAX_ATIVOS {
             self.ativos.remove(0);
         }
@@ -813,5 +817,20 @@ mod testes {
             passar(&mut f, 1.2);
             assert!(f.vazio());
         }
+    }
+
+    #[test]
+    fn cobrir_durante_a_entrada_nao_perde_o_pano() {
+        let ef = |tipo| Efeito { tipo, duracao: 1.0 };
+        let preto = Cor(0, 0, 0);
+        let mut f = Efeitos::default();
+        f.iniciar(ef(Tipo::FadeEntrada { cor: preto }));
+        f.avancar(0.2);
+        f.iniciar(ef(Tipo::FadeSaida { cor: preto }));
+        for _ in 0..8 {
+            f.avancar(0.2);
+        }
+        assert!(!f.vazio(), "a tela continua coberta até a cena trocar");
+        assert!(f.ativos.iter().all(|(e, _)| e.tipo.segura()));
     }
 }

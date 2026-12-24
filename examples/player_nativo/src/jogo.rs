@@ -1013,6 +1013,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         carregar_imagens_ui(&mut render, lista, &assets, &mut imagens_ui)?;
     }
     let mut interface = conjunto.fixa;
+    let mut interface_topo = conjunto.topo;
     let mut telas = crate::interfaces::Gerente::novo(conjunto.nomeadas);
     // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
     // (uma entrada por entidade com Transform, na ordem da cena) para sobreviver às entidades destruídas.
@@ -1882,6 +1883,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     carregar_imagens_ui(&mut render, lista, &pk.assets, &mut imagens_ui)?;
                 }
                 interface = conjunto.fixa;
+                interface_topo = conjunto.topo;
                 telas = crate::interfaces::Gerente::novo(conjunto.nomeadas);
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
@@ -2052,7 +2054,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             && (!ui_eventos.is_empty()
                 || !ponteiro_ui.ajustes.is_empty()
                 || !eventos_dialogo.is_empty()
-                || !fila_comp.is_empty());
+                || !fila_comp.is_empty()
+                || seq.de_interface());
+        if congelado {
+            // Toque rápido num controle do jogo enquanto ele está parado não vale depois.
+            controles_ui.passo_lido();
+        }
         let passos = if parado || congelado {
             0
         } else {
@@ -2323,14 +2330,25 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 evs.extend(r.eventos);
             }
             if !regras_jogo.is_empty() {
+                // Com o jogo congelado por uma interface, só as esperas que ela começou andam (em tempo real).
+                let do_jogo = so_interface.then(|| seq.tirar_do_jogo());
                 let saida = regras::passo(
                     &regras_jogo,
                     &mut cena,
                     &etiquetas,
                     &evs,
                     &mut seq,
-                    if so_interface { 0.0 } else { DT_CHAMADA },
+                    if so_interface {
+                        real.min(0.1)
+                    } else {
+                        DT_CHAMADA
+                    },
                 )?;
+                if let Some(s) = do_jogo {
+                    if saida.ir_para.is_none() && !saida.parar {
+                        seq.juntar(s);
+                    }
+                }
                 for erro in &saida.erros {
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");
                     if registro_erros.registrar(cena_nome, "regras", erro) {
@@ -2871,14 +2889,17 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 } else {
                     controles_ui.knobs.clone()
                 };
-                // `estado.interface` primeiro; por cima, as nomeadas na ordem em que foram abertas.
-                let fixa = crate::interfaces::Vista {
-                    elementos: &interface,
+                // `estado.interface` primeiro; por cima, as nomeadas na ordem em que foram abertas; no topo, o diálogo.
+                let parada = |elementos| crate::interfaces::Vista {
+                    elementos,
                     transformacao: crate::interfaces::Transformacao::NENHUMA,
                     clicavel: true,
                 };
                 let (mut alvos, mut areas) = (Vec::new(), Vec::new());
-                for (camada, v) in std::iter::once(fixa).chain(telas.vistas(area)).enumerate() {
+                let camadas = std::iter::once(parada(&interface))
+                    .chain(telas.vistas(area))
+                    .chain(std::iter::once(parada(&interface_topo)));
+                for (camada, v) in camadas.enumerate() {
                     let mut m = crate::ui::montar(
                         v.elementos,
                         &ctx,

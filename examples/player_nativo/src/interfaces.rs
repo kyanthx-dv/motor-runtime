@@ -83,6 +83,8 @@ pub struct Def {
 #[derive(Debug, Default)]
 pub struct Conjunto {
     pub fixa: Vec<Elemento>,
+    /// A caixa de diálogo, quando há nomeadas: desenhada e clicada por cima de todas (senão uma loja a esconderia).
+    pub topo: Vec<Elemento>,
     pub nomeadas: Vec<Def>,
 }
 
@@ -91,6 +93,7 @@ impl Conjunto {
     pub fn listas(&self) -> impl Iterator<Item = &[Elemento]> {
         std::iter::once(self.fixa.as_slice())
             .chain(self.nomeadas.iter().map(|d| d.elementos.as_slice()))
+            .chain(std::iter::once(self.topo.as_slice()))
     }
 }
 
@@ -170,7 +173,7 @@ fn booleano(m: &Map<String, Value>, k: &str, onde: &str) -> Result<bool, String>
 pub fn ler(estado: &Value) -> Result<Conjunto, String> {
     let mut ids = HashSet::new();
     let mut total = 0;
-    let fixa = crate::ui::ler_fixa(estado, &mut ids, &mut total)?;
+    let mut fixa = crate::ui::ler_fixa(estado, &mut ids, &mut total)?;
     let mut nomeadas = Vec::new();
     if let Some(v) = estado.get("interfaces") {
         let m = v
@@ -218,7 +221,16 @@ pub fn ler(estado: &Value) -> Result<Conjunto, String> {
             });
         }
     }
-    Ok(Conjunto { fixa, nomeadas })
+    let mut topo = Vec::new();
+    if !nomeadas.is_empty() {
+        let do_dialogo = |e: &Elemento| e.id.as_ref().is_some_and(|i| i.starts_with("dialogo_"));
+        (topo, fixa) = fixa.into_iter().partition(do_dialogo);
+    }
+    Ok(Conjunto {
+        fixa,
+        topo,
+        nomeadas,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -888,5 +900,17 @@ mod testes {
         assert_eq!(s.botoes, vec!["pular"]);
         assert_eq!(s.joysticks.len(), 1);
         assert_eq!(s.joysticks[0].x.as_deref(), Some("mx"));
+    }
+
+    #[test]
+    fn a_caixa_de_dialogo_vai_para_o_topo_so_quando_ha_nomeadas() {
+        let fixa = json!([{"id": "dialogo_caixa", "tipo": "painel", "w": 10, "h": 10},
+                          {"id": "vida", "tipo": "painel", "w": 10, "h": 10}]);
+        let c = ler(&json!({"interface": fixa})).unwrap();
+        assert_eq!((c.fixa.len(), c.topo.len()), (2, 0));
+        let c =
+            ler(&json!({"interface": fixa, "interfaces": {"loja": {"elementos": []}}})).unwrap();
+        assert_eq!((c.fixa.len(), c.topo.len()), (1, 1));
+        assert_eq!(c.topo[0].id.as_deref(), Some("dialogo_caixa"));
     }
 }
