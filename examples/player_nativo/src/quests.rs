@@ -178,7 +178,13 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
             }
         }
     }
-    let defs = ler(&Value::Object(estado.clone()))?;
+    let copia = Value::Object(estado.clone());
+    let defs = ler(&copia)?;
+    // Na vertical o quadro desce para não ficar em cima da mochila (que ocupa a largura toda).
+    let y = match crate::tela::orientacao(&copia) {
+        crate::tela::Orientacao::Horizontal => 10,
+        crate::tela::Orientacao::Vertical => 52,
+    };
     let mut nomes = Vec::new();
     for id in defs.keys() {
         nomes.push(var_estado(id));
@@ -190,12 +196,12 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
             .ok_or("estado.interface precisa ser uma lista")?;
-        lista.push(painel_quadro(&defs));
+        lista.push(painel_quadro(&defs, y));
     }
     Ok(())
 }
 
-fn painel_quadro(defs: &BTreeMap<String, Quest>) -> Value {
+fn painel_quadro(defs: &BTreeMap<String, Quest>, y: i32) -> Value {
     let filhos: Vec<Value> = defs
         .iter()
         .map(|(id, q)| {
@@ -209,7 +215,7 @@ fn painel_quadro(defs: &BTreeMap<String, Quest>) -> Value {
               "estilo": crate::ui::estilo_vidro(10), "filhos": f})
         })
         .collect();
-    json!({"id": "quadro_quests", "tipo": "painel", "ancora": "topo_dir", "x": -10, "y": 10, "w": 250, "h": 420,
+    json!({"id": "quadro_quests", "tipo": "painel", "ancora": "topo_dir", "x": -10, "y": y, "w": 250, "h": 420,
            "layout": "coluna", "espaco": 8, "filhos": filhos})
 }
 

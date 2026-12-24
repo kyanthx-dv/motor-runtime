@@ -73,8 +73,9 @@ pub fn retangulo(x: f64, y: f64, v: &Visual) -> (f32, f32, f32, f32) {
 /// player desenharia com o que o editor mostra.
 pub fn despejar(pasta: &Path, passos: u32) -> Result<String, String> {
     let mut pk = carregar_pasta(pasta)?;
+    let tela = crate::tela::orientacao(&pk.cena.estado).base();
     for _ in 0..passos {
-        pk.cena.avancar(DT_PASSO, TELA).map_err(|e| e.detalhe)?;
+        pk.cena.avancar(DT_PASSO, tela).map_err(|e| e.detalhe)?;
     }
     let mut s = String::new();
     for ((_, x, y), v) in pk.cena.posicoes().zip(pk.visuais.iter()) {
@@ -87,7 +88,7 @@ pub fn despejar(pasta: &Path, passos: u32) -> Result<String, String> {
     Ok(s)
 }
 
-/// Tela lógica da cena (a mesma que a ABI usa).
+/// Tela lógica da cena na horizontal (a mesma que a ABI usa). Na vertical: `tela::Orientacao::base`.
 pub const TELA: (f64, f64) = (800.0, 450.0);
 /// Passo fixo do jogo e a chamada que o laço faz por passo (um fio acima, para o acumulador do núcleo não ficar curto).
 pub const DT_FIXO: f64 = 1.0 / 60.0;
@@ -367,6 +368,13 @@ pub fn carregar_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, S
     let caminho = pasta.join(caminho_da_cena(cena)?);
     let texto = std::fs::read_to_string(&caminho)
         .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
+    let texto = match cena {
+        None => texto,
+        Some(_) => {
+            let principal = std::fs::read_to_string(pasta.join(ARQUIVO_CENA)).unwrap_or_default();
+            crate::tela::herdar_orientacao(texto, &principal)
+        }
+    };
     carregar_texto_com_assets(&texto, |rel| {
         let real = resolver_exato(&pasta.join("assets"), rel)?;
         std::fs::read(&real).map_err(|e| format!("não foi possível ler asset {rel}: {e}"))
@@ -408,10 +416,12 @@ where
             .map_err(|m| format!("interface ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
     }
+    let base = crate::tela::orientacao(&pacote.cena.estado).base();
     // A fonte do estilo dos menus entra junto (e `estado.menus` é validado já na carga do pacote).
-    if let Some(arq) = crate::menu::ler(&pacote.cena.estado, TELA.1 as f32)?
-        .and_then(|m| m.estilo.fonte)
-        .filter(|arq| vistas.insert(arq.clone()))
+    if let Some(arq) =
+        crate::menu::ler_na_tela(&pacote.cena.estado, (base.0 as f32, base.1 as f32))?
+            .and_then(|m| m.estilo.fonte)
+            .filter(|arq| vistas.insert(arq.clone()))
     {
         let bytes = ler(&arq).map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)

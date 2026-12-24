@@ -183,16 +183,21 @@ fn ler_asset(origem: &str, rel: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// No modo `expandir`, a tela lógica acompanha a proporção da janela; nos outros fica na base (800x450).
+/// No modo `expandir`, a tela lógica acompanha a proporção da janela (no celular, até encher a tela); nos outros fica
+/// na base da orientação (800x450 ou 450x800).
 fn reajustar_logica<R: Renderer>(
     render: &mut R,
-    modo: crate::tela::ModoTela,
+    cfg: &crate::tela::ConfigTela,
+    aparelho: bool,
     viva: &mut (f64, f64),
 ) -> Result<(), String> {
-    *viva = if modo == crate::tela::ModoTela::Expandir {
-        crate::tela::logica_expandida(TELA, render.tamanho_janela())
+    let base = cfg.orientacao.base();
+    *viva = if cfg.modo != crate::tela::ModoTela::Expandir {
+        base
+    } else if aparelho {
+        crate::tela::logica_sem_faixas(base, render.tamanho_janela())
     } else {
-        TELA
+        crate::tela::logica_expandida(base, render.tamanho_janela())
     };
     render.definir_tela_logica(viva.0 as u32, viva.1 as u32)
 }
@@ -700,7 +705,10 @@ fn preparar_sprites(
 fn carregar_pacote(origem: &str, cena: Option<&str>) -> Result<pacote::Pacote, String> {
     #[cfg(target_os = "android")]
     {
-        let texto = ler_cena(origem, cena)?;
+        let mut texto = ler_cena(origem, cena)?;
+        if cena.is_some() {
+            texto = crate::tela::herdar_orientacao(texto, &ler_cena(origem, None)?);
+        }
         pacote::carregar_texto_com_assets(&texto, |rel| ler_asset(origem, rel))
     }
     #[cfg(not(target_os = "android"))]
@@ -808,16 +816,42 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
 }
 
 fn executar_interno(op: &Opcoes) -> Result<(), String> {
-    // Android: só horizontal (o SDL sobrepõe o manifest; este hint é o que vale). No computador não tem efeito.
-    sdl2::hint::set("SDL_IOS_ORIENTATIONS", "LandscapeLeft LandscapeRight");
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
+    // O pacote é lido antes da janela: a orientação do jogo decide o formato dela e trava o celular.
+    let pacote_lido = match &op.pacote {
+        Some(origem) => Some(carregar_pacote(origem, None)?),
+        None => None,
+    };
+    // No celular (de verdade ou simulado) não há tela cheia, F10/F11 nem "Sair" no menu.
+    let celular = op.celular.is_some();
+    let aparelho = cfg!(target_os = "android") || celular;
+    // `estado.tela`: modo de ajuste, orientação, resolução inicial e tela cheia.
+    let cfg_tela = match &pacote_lido {
+        Some(pk) => crate::tela::ler(&pk.cena.estado)?,
+        None => Default::default(),
+    };
+    let cfg_tela = if aparelho {
+        cfg_tela.para_celular()
+    } else {
+        cfg_tela
+    };
+    let base = cfg_tela.orientacao.base();
+    // Android: o SDL sobrepõe o manifest; este hint, posto antes da janela, é o que vale. No computador não tem efeito.
+    sdl2::hint::set("SDL_IOS_ORIENTATIONS", cfg_tela.orientacao.hint());
+    // Janela em pé não pode passar da área útil do monitor (senão a base do jogo fica atrás da barra de tarefas).
+    let monitor = video.display_usable_bounds(0).ok();
+    let caber_no_monitor = |t: (u32, u32)| match &monitor {
+        Some(m) if t.1 > t.0 => crate::tela::caber_na_altura(t, m.height().saturating_sub(40)),
+        _ => t,
+    };
+    let (largura, altura) = caber_no_monitor((base.0 as u32, base.1 as u32));
     let mut render = RendererSdl::novo(
         &video,
         &ConfigJanela {
             titulo: "Jogo",
-            largura: TELA.0 as u32,
-            altura: TELA.1 as u32,
+            largura,
+            altura,
             software: op.software,
         },
     )?;
@@ -844,11 +878,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let modo_pacote = op.pacote.is_some();
     // Pacote: lido, validado e convertido uma única vez, aqui; o laço por quadro não toca em JSON.
     let (mut cena, mut visuais, sprites, assets, sons, fontes, fontes_script, imagens_cursor) =
-        match &op.pacote {
-            Some(origem) => {
-                let pk = carregar_pacote(origem, None)?;
+        match pacote_lido {
+            Some(pk) => {
                 println!(
-                    "player: pacote \"{origem}\": {} entidades, {} desenháveis",
+                    "player: pacote \"{}\": {} entidades, {} desenháveis",
+                    op.pacote.as_deref().unwrap_or_default(),
                     pk.cena.len(),
                     pk.visuais.len()
                 );
@@ -875,19 +909,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             ),
         };
 
-    // `estado.tela`: modo de ajuste, resolução inicial e tela cheia (só no computador; o celular já é tela cheia).
-    let cfg_tela = crate::tela::ler(&cena.estado)?;
     render.definir_modo_tela(cfg_tela.modo)?;
-    let mut tela_viva = TELA;
+    let mut tela_viva = base;
     let mut tela_cheia = false;
     let mut resolucao = 0usize;
-    reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
-    // No celular (de verdade ou simulado) não há tela cheia, F10/F11 nem "Sair" no menu.
-    let celular = op.celular.is_some();
-    let aparelho = cfg!(target_os = "android") || celular;
-    if let Some((w, h)) = op.celular {
+    reajustar_logica(&mut render, &cfg_tela, aparelho, &mut tela_viva)?;
+    if let Some(t) = op.celular {
+        let (w, h) = caber_no_monitor(cfg_tela.orientacao.virar(t));
         render.definir_tamanho_janela(w, h)?;
-        reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
+        reajustar_logica(&mut render, &cfg_tela, aparelho, &mut tela_viva)?;
     } else if !cfg!(target_os = "android") {
         if cfg_tela.tela_cheia {
             render.tela_cheia(true)?;
@@ -1131,7 +1161,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     entrada.definir_aspecto((tela_viva.0 / tela_viva.1) as f32);
     // Menus do jogo (`estado.menus`): validados na carga; a tela de início já abre antes do primeiro quadro.
     let mut menu = if modo_pacote {
-        match menu::ler(&cena.estado, TELA.1 as f32)? {
+        match menu::ler_na_tela(&cena.estado, (base.0 as f32, base.1 as f32))? {
             Some(m) => {
                 let m = m.para_plataforma(aparelho);
                 m.conferir(&fontes)?;
@@ -1550,7 +1580,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     ..
                 } => {
                     render.redimensionou()?;
-                    reajustar_logica(&mut render, cfg_tela.modo, &mut tela_viva)?;
+                    reajustar_logica(&mut render, &cfg_tela, aparelho, &mut tela_viva)?;
                     entrada.definir_aspecto((tela_viva.0 / tela_viva.1) as f32);
                 }
                 Event::KeyDown {

@@ -122,6 +122,10 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
     }
     let defs = ler(&Value::Object(estado.clone()))?;
     let mochila = estado["itens"].get("_mochila") != Some(&Value::Bool(false));
+    let largura = crate::tela::orientacao(&Value::Object(estado.clone()))
+        .base()
+        .0 as u32
+        - 20;
     let vars = estado
         .entry("vars")
         .or_insert_with(|| Value::Object(Map::new()))
@@ -138,12 +142,12 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
             .or_insert_with(|| Value::Array(Vec::new()))
             .as_array_mut()
             .ok_or("estado.interface precisa ser uma lista")?;
-        lista.push(painel_mochila(&defs));
+        lista.push(painel_mochila(&defs, largura));
     }
     Ok(())
 }
 
-fn painel_mochila(defs: &BTreeMap<String, Def>) -> Value {
+fn painel_mochila(defs: &BTreeMap<String, Def>, largura: u32) -> Value {
     let filhos: Vec<Value> = defs
         .iter()
         .map(|(id, d)| {
@@ -161,7 +165,7 @@ fn painel_mochila(defs: &BTreeMap<String, Def>) -> Value {
               "filhos": f})
         })
         .collect();
-    json!({"id": "mochila", "tipo": "painel", "ancora": "topo_esq", "x": 10, "y": 10, "w": 780, "h": 34,
+    json!({"id": "mochila", "tipo": "painel", "ancora": "topo_esq", "x": 10, "y": 10, "w": largura, "h": 34,
            "layout": "linha", "espaco": 6, "filhos": filhos})
 }
 

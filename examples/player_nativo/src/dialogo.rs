@@ -28,6 +28,23 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
 pub const LINHAS: usize = 3;
+/// Na tela vertical a caixa é estreita: linhas mais curtas e mais delas, para caber o mesmo texto.
+const LINHAS_VERTICAL: usize = 7;
+const COLUNAS: u64 = 56;
+const COLUNAS_VERTICAL: u64 = 30;
+const VARS_LINHAS: [&str; LINHAS_VERTICAL] = [
+    "dialogo_l1",
+    "dialogo_l2",
+    "dialogo_l3",
+    "dialogo_l4",
+    "dialogo_l5",
+    "dialogo_l6",
+    "dialogo_l7",
+];
+
+fn vertical(estado: &Value) -> bool {
+    crate::tela::orientacao(estado) == crate::tela::Orientacao::Vertical
+}
 /// A voz (`som_letra`) toca a cada tantas letras reveladas.
 const LETRAS_POR_SOM: f32 = 3.0;
 pub const MAX_ESCOLHAS: usize = 4;
@@ -69,6 +86,8 @@ pub struct Dialogos {
     congela: bool,
     /// Som tocado a cada poucas letras (voz da "máquina de escrever").
     som_letra: Option<String>,
+    /// Linhas da caixa (3 na horizontal, 7 na vertical).
+    max_linhas: usize,
 }
 
 /// Imagens usadas (`campo` = "retrato" ou "icone") em ordem alfabética, sem repetir: a posição + 1 vira o número da variável.
@@ -165,8 +184,11 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
             .as_bool()
             .ok_or("estado.dialogos.congela é true ou false")?,
     };
+    let vertical = vertical(estado);
+    let max_linhas = if vertical { LINHAS_VERTICAL } else { LINHAS };
     let colunas = match o.get("colunas") {
-        None => 56,
+        None if vertical => COLUNAS_VERTICAL as usize,
+        None => COLUNAS as usize,
         Some(v) => {
             v.as_u64()
                 .filter(|n| (10..=200).contains(n))
@@ -240,9 +262,9 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
             }
             let t = texto(f, "texto", &onde)?.ok_or_else(|| format!("{onde}: falta `texto`"))?;
             let linhas = quebrar(t, colunas);
-            if linhas.is_empty() || linhas.len() > LINHAS {
+            if linhas.is_empty() || linhas.len() > max_linhas {
                 return Err(format!(
-                    "{onde}: o texto precisa caber em {LINHAS} linhas de {colunas} letras (divida em duas falas)"
+                    "{onde}: o texto precisa caber em {max_linhas} linhas de {colunas} letras (divida em duas falas)"
                 ));
             }
             let mut escolhas = Vec::new();
@@ -294,6 +316,7 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
         velocidade,
         congela,
         som_letra,
+        max_linhas,
     }))
 }
 
@@ -333,6 +356,7 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
     let Some(d) = estado.get("dialogos") else {
         return Ok(());
     };
+    let vertical = vertical(&Value::Object(estado.clone()));
     let propria = d.get("interface").and_then(Value::as_str) == Some("propria");
     let fonte = d.get("fonte").and_then(Value::as_str).map(str::to_string);
     let tamanho = d.get("tamanho").and_then(Value::as_u64).unwrap_or(16);
@@ -348,6 +372,11 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
     for (n, v) in VARS {
         vars.entry(n.to_string()).or_insert_with(v);
     }
+    if vertical {
+        for n in &VARS_LINHAS[LINHAS..] {
+            vars.entry(n.to_string()).or_insert_with(|| json!(""));
+        }
+    }
     if propria {
         return Ok(());
     }
@@ -356,7 +385,13 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
         .or_insert_with(|| Value::Array(Vec::new()))
         .as_array_mut()
         .ok_or("estado.interface precisa ser uma lista")?;
-    lista.push(caixa_padrao(fonte.as_deref(), tamanho, &retratos, &icones));
+    lista.push(caixa_padrao(
+        fonte.as_deref(),
+        tamanho,
+        &retratos,
+        &icones,
+        vertical,
+    ));
     Ok(())
 }
 
@@ -365,7 +400,14 @@ fn caixa_padrao(
     tamanho: u64,
     retratos: &[String],
     icones: &[String],
+    vertical: bool,
 ) -> Value {
+    let (linhas, largura, w_opcao) = if vertical {
+        (LINHAS_VERTICAL, 430, 400)
+    } else {
+        (LINHAS, 760, 360)
+    };
+    let altura = 56 + 24 * linhas as i32;
     let aberto = json!([{"variavel": "dialogo_aberto", "op": "==", "valor": true}]);
     // Texto com a fonte escolhida (a de pixels não tem letras acentuadas).
     let txt = |mut v: Value| {
@@ -378,8 +420,8 @@ fn caixa_padrao(
     // (filho invisível dentro de um painel fixo deixaria um buraco).
     let opcao = |n: u32, k: u32| {
         txt(
-            json!({"id": format!("dialogo_op{n}_{k}"), "tipo": "painel", "ancora": "base", "w": 360, "h": 34,
-          "y": -(150 + 40 * (k - n) as i32),
+            json!({"id": format!("dialogo_op{n}_{k}"), "tipo": "painel", "ancora": "base", "w": w_opcao, "h": 34,
+          "y": -(altura + 22 + 40 * (k - n) as i32),
           "se": [{"variavel": "dialogo_n", "op": "==", "valor": k}],
           "estilo": crate::ui::estilo_vidro(8),
           "hover": {"cor": [60, 60, 60]},
@@ -402,9 +444,11 @@ fn caixa_padrao(
         t(
             json!({"tipo": "texto", "texto": "{dialogo_quem}", "y": 10, "tamanho": tamanho + 2, "cor": [255, 214, 64]}),
         );
-        t(json!({"tipo": "texto", "texto": "{dialogo_l1}", "y": 38, "tamanho": tamanho}));
-        t(json!({"tipo": "texto", "texto": "{dialogo_l2}", "y": 62, "tamanho": tamanho}));
-        t(json!({"tipo": "texto", "texto": "{dialogo_l3}", "y": 86, "tamanho": tamanho}));
+        for (i, nome) in VARS_LINHAS[..linhas].iter().enumerate() {
+            t(
+                json!({"tipo": "texto", "texto": format!("{{{nome}}}"), "y": 38 + 24 * i as i32, "tamanho": tamanho}),
+            );
+        }
     }
     for (i, arq) in retratos.iter().enumerate() {
         filhos.push(
@@ -421,7 +465,7 @@ fn caixa_padrao(
             filhos.push(opcao(n, k));
         }
     }
-    json!({"id": "dialogo_caixa", "tipo": "painel", "ancora": "base", "y": -14, "w": 760, "h": 128, "se": aberto, "estilo": crate::ui::estilo_vidro(14),
+    json!({"id": "dialogo_caixa", "tipo": "painel", "ancora": "base", "y": -14, "w": largura, "h": altura, "se": aberto, "estilo": crate::ui::estilo_vidro(14),
       "clicavel": true, "filhos": filhos})
 }
 
@@ -603,7 +647,7 @@ impl Controle {
             return Vec::new();
         }
         let mut v: Vec<(&'static str, Value)> = vec![("dialogo_aberto", json!(self.aberto()))];
-        let mut linhas = [String::new(), String::new(), String::new()];
+        let mut linhas = vec![String::new(); self.d.max_linhas];
         let mut ops = [String::new(), String::new(), String::new(), String::new()];
         let mut quem = String::new();
         if let Some(n) = self.no() {
@@ -627,7 +671,7 @@ impl Controle {
         }
         v.push(("dialogo_quem", json!(quem)));
         for (i, l) in linhas.into_iter().enumerate() {
-            v.push((["dialogo_l1", "dialogo_l2", "dialogo_l3"][i], json!(l)));
+            v.push((VARS_LINHAS[i], json!(l)));
         }
         for (i, o) in ops.iter().enumerate() {
             v.push((
@@ -851,5 +895,34 @@ mod testes {
         preparar(&mut p).unwrap();
         assert!(p["estado"].get("interface").is_none());
         assert_eq!(p["estado"]["vars"]["dialogo_aberto"], json!(false));
+    }
+
+    #[test]
+    fn na_vertical_a_caixa_cabe_na_tela_e_tem_mais_linhas() {
+        let texto = "palavra ".repeat(20);
+        let mut j = json!({"estado": {"tela": {"orientacao": "vertical"},
+            "dialogos": {"falas": {"a": [{"quem": "Ana", "texto": texto.trim()}]}}}});
+        preparar(&mut j).unwrap();
+        let caixa = &j["estado"]["interface"][0];
+        assert!(caixa["w"].as_i64().unwrap() <= 450, "{caixa}");
+        assert_eq!(j["estado"]["vars"]["dialogo_l7"], "");
+        let mut c = Controle::novo(ler(&j["estado"]).unwrap().unwrap());
+        assert_eq!(
+            c.variaveis()
+                .iter()
+                .filter(|(n, _)| n.starts_with("dialogo_l"))
+                .count(),
+            7
+        );
+        // Na horizontal continua como sempre: três linhas.
+        j["estado"].as_object_mut().unwrap().remove("tela");
+        let mut c = Controle::novo(ler(&j["estado"]).unwrap().unwrap());
+        assert_eq!(
+            c.variaveis()
+                .iter()
+                .filter(|(n, _)| n.starts_with("dialogo_l"))
+                .count(),
+            3
+        );
     }
 }

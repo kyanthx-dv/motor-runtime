@@ -496,6 +496,17 @@ jobs:
           gradle --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/pulo-lua-${{ matrix.abi }}.apk"
           unzip -l "$GITHUB_WORKSPACE/pulo-lua-${{ matrix.abi }}.apk" | grep -q "assets/jogo/assets/scripts/jogador.luau"
+          # Sexto APK: "Chuva de Estrelas", o jogo em pé (o manifest do app precisa sair travado em `portrait`).
+          rm -rf "$GITHUB_WORKSPACE/$A/assets/jogo"
+          cp -r "$GITHUB_WORKSPACE/examples/player_nativo/jogos/chuva-de-estrelas" "$GITHUB_WORKSPACE/$A/assets/jogo"
+          identidade dev.motor.jogo.chuva "Chuva de Estrelas"
+          icone chuva-de-estrelas
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/chuva-${{ matrix.abi }}.apk"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          orientacao() { "$AAPT" dump xmltree --file AndroidManifest.xml "$GITHUB_WORKSPACE/$1-${{ matrix.abi }}.apk" > manifest.txt; grep screenOrientation manifest.txt; }
+          orientacao chuva | grep -q "=1$"
+          orientacao ruinas | grep -q "=6$"
           cd "$GITHUB_WORKSPACE"
           unzip -l "$GITHUB_WORKSPACE/player-nativo-${{ matrix.abi }}.apk" | grep -E "\.so"
           # Confere que as bibliotecas que o SDLActivity carrega estão dentro do APK (e que NÃO há libhidapi.so solta).
@@ -512,6 +523,7 @@ jobs:
             pulo-${{ matrix.abi }}.apk
             ruinas-${{ matrix.abi }}.apk
             pulo-lua-${{ matrix.abi }}.apk
+            chuva-${{ matrix.abi }}.apk
           retention-days: 14
 
   vetores-em-dia:

@@ -36,7 +36,7 @@ Controles: setas ou WASD movem; **Espaço** é o botão de ação (no pacote ele
 }
 ```
 
-A tela lógica é **800 × 450** pixels (16:9). A ordem das entidades é a ordem de desenho: a primeira fica atrás.
+A tela lógica é **800 × 450** pixels (16:9), ou **450 × 800** num jogo vertical (`estado.tela.orientacao`). A ordem das entidades é a ordem de desenho: a primeira fica atrás.
 `id` é único; `nome` serve para achar a entidade (`clonar`, câmera que segue).
 
 ### Componentes das entidades
@@ -151,7 +151,6 @@ Boas práticas:
 
 ## Limites conhecidos
 
-- Tela lógica fixa em 16:9 (faixas pretas nas laterais em telas diferentes).
 - O jogo vai junto com o player: o `.motor` é ofuscado, não protegido (quem quiser extrair, consegue).
 - Uma cena por jogo (ainda sem menus nem troca de fase).
 
@@ -159,12 +158,19 @@ Boas práticas:
 ## Tela, janela e tela cheia (`estado.tela`)
 
 ```json
-"tela": { "modo": "caber", "resolucoes": [[800, 450], [1280, 720], [1920, 1080]], "tela_cheia": false }
+"tela": { "modo": "caber", "orientacao": "horizontal", "resolucoes": [[800, 450], [1280, 720], [1920, 1080]], "tela_cheia": false }
 ```
 
 - `modo`: `caber` (padrão, inteira com faixas pretas), `inteiro` (escala inteira, pixel nítido), `esticar`
   (preenche a janela e deforma), `preencher` (preenche sem deformar e corta as bordas) ou `expandir` (a tela
   cresce para os lados até a proporção da janela, até 21:9: mostra mais mundo em vez de faixas; use com `estado.camera`).
+- `orientacao`: `horizontal` (padrão, 800 × 450) ou `vertical` (450 × 800). Quem escolhe é o Dev: o celular fica
+  **travado** nela e não gira. Vale para o jogo todo; a que conta é a da cena principal.
+- **No celular o jogo enche sempre a tela, sem faixas pretas**: `caber` e `inteiro` valem como `expandir`, e a tela cresce
+  no lado que sobrar. Sem `estado.camera`, o mundo fica no meio. Um fundo de `camadas` parado (`fator: 0`) que cobre a
+  base cobre também o que a tela ganhou.
+- Na vertical, `raio` dos controles e do botão de pausa é fração da **largura** (o lado menor), os botões do menu
+  encolhem até caber e a caixa de diálogo fica estreita, com até 7 linhas de 30 letras. Exemplo: `jogos/chuva-de-estrelas`.
 - `resolucoes`: tamanhos de janela no computador. A primeira é a inicial; **F10** passa para a próxima.
 - `tela_cheia`: abre em tela cheia. **F11** alterna a qualquer momento. No celular o jogo já ocupa a tela toda.
 
@@ -182,7 +188,7 @@ lista, **cada controle responde só ao próprio círculo**:
 ]
 ```
 
-- `x`, `y`: centro, em fração da tela (0 a 1). `raio`: fração da **altura** (0,02 a 0,5; padrão 0,12).
+- `x`, `y`: centro, em fração da tela (0 a 1). `raio`: fração do **lado menor** da tela, a altura na horizontal (0,02 a 0,5; padrão 0,12).
 - `opacidade`: 0 a 1 (padrão 0,55). `cor`: `[r, g, b]` do aro.
 - `direcional`: `flutuante: true` faz a base nascer no toque, dentro de `zona: [x0, y0, x1, y1]`. Só um por jogo.
 - `botao`: o nome `acao` vira `e.acao` nos scripts; qualquer outro nome vira a variável `botao_<nome>`

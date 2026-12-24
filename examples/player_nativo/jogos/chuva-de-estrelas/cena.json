@@ -1,0 +1,563 @@
+{
+ "formato": 1,
+ "estado": {
+  "tipo": "rpg",
+  "tela": {
+   "orientacao": "vertical"
+  },
+  "vars": {
+   "pontos": 0,
+   "vidas": 3,
+   "fim": false
+  },
+  "camadas": [
+   {
+    "id": "ceu",
+    "fator": 0,
+    "itens": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 450,
+      "h": 300,
+      "cor": [
+       18,
+       20,
+       46
+      ]
+     },
+     {
+      "x": 0,
+      "y": 300,
+      "w": 450,
+      "h": 250,
+      "cor": [
+       30,
+       30,
+       66
+      ]
+     },
+     {
+      "x": 0,
+      "y": 550,
+      "w": 450,
+      "h": 250,
+      "cor": [
+       48,
+       40,
+       84
+      ]
+     },
+     {
+      "x": 40,
+      "y": 70,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 120,
+      "y": 180,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 210,
+      "y": 60,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 300,
+      "y": 240,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 390,
+      "y": 120,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 70,
+      "y": 330,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 250,
+      "y": 390,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 410,
+      "y": 360,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     },
+     {
+      "x": 160,
+      "y": 470,
+      "w": 3,
+      "h": 3,
+      "cor": [
+       150,
+       160,
+       210
+      ]
+     }
+    ]
+   }
+  ],
+  "controles": [
+   {
+    "tipo": "direcional",
+    "x": 0.24,
+    "y": 0.86,
+    "raio": 0.15
+   },
+   {
+    "tipo": "botao",
+    "nome": "acao",
+    "x": 0.8,
+    "y": 0.86,
+    "raio": 0.12,
+    "cor": [
+     255,
+     200,
+     64
+    ]
+   }
+  ],
+  "menus": {
+   "inicio": "inicio",
+   "pausa": "pausa",
+   "estilo": {
+    "fonte": "fontes/LiberationSans-Bold.ttf",
+    "tamanho_titulo": 38
+   },
+   "botao_pausa": {
+    "x": 0.91,
+    "y": 0.05,
+    "raio": 0.055
+   },
+   "telas": {
+    "inicio": {
+     "titulo": "Chuva de Estrelas",
+     "botoes": [
+      {
+       "texto": "Jogar",
+       "acao": "jogar"
+      },
+      {
+       "texto": "Sair",
+       "acao": "sair"
+      }
+     ]
+    },
+    "pausa": {
+     "titulo": "Pausado",
+     "botoes": [
+      {
+       "texto": "Continuar",
+       "acao": "continuar"
+      },
+      {
+       "texto": "Recomeçar",
+       "acao": "reiniciar"
+      },
+      {
+       "texto": "Volume: {valor}",
+       "acao": "volume"
+      }
+     ]
+    }
+   }
+  },
+  "interface": [
+   {
+    "id": "placar",
+    "tipo": "painel",
+    "ancora": "topo_esq",
+    "x": 14,
+    "y": 14,
+    "w": 190,
+    "h": 44,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.45,
+     "raio": 12
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "Estrelas {pontos}",
+      "ancora": "esq",
+      "x": 14,
+      "tamanho": 20,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     }
+    ]
+   },
+   {
+    "id": "vidas",
+    "tipo": "painel",
+    "ancora": "topo_esq",
+    "x": 212,
+    "y": 14,
+    "w": 110,
+    "h": 44,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.45,
+     "raio": 12
+    },
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "Vidas {vidas}",
+      "ancora": "centro",
+      "tamanho": 18,
+      "fonte": "fontes/LiberationSans-Bold.ttf"
+     }
+    ]
+   },
+   {
+    "id": "fim",
+    "tipo": "painel",
+    "ancora": "centro",
+    "w": 360,
+    "h": 130,
+    "estilo": {
+     "cor": [
+      0,
+      0,
+      0
+     ],
+     "alfa": 0.7,
+     "raio": 16
+    },
+    "se": [
+     {
+      "variavel": "fim",
+      "op": "==",
+      "valor": true
+     }
+    ],
+    "filhos": [
+     {
+      "tipo": "texto",
+      "texto": "Pegou {pontos} estrelas",
+      "ancora": "topo",
+      "y": 26,
+      "tamanho": 26,
+      "fonte": "fontes/LiberationSans-Bold.ttf",
+      "cor": [
+       255,
+       214,
+       64
+      ]
+     },
+     {
+      "tipo": "texto",
+      "texto": "Toque para jogar de novo",
+      "ancora": "base",
+      "y": -24,
+      "tamanho": 18,
+      "fonte": "fontes/LiberationSans-Bold.ttf"
+     }
+    ]
+   }
+  ],
+  "regras": [
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "cesta"
+     },
+     "b": {
+      "etiqueta": "estrela"
+     }
+    },
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "pontos",
+       "valor": 1
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "b"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "cesta"
+     },
+     "b": {
+      "etiqueta": "pedra"
+     }
+    },
+    "fazer": [
+     {
+      "somar": {
+       "variavel": "vidas",
+       "valor": -1
+      }
+     },
+     {
+      "destruir": {
+       "alvo": "b"
+      }
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "cesta"
+     },
+     "b": {
+      "etiqueta": "pedra"
+     }
+    },
+    "fazer": [
+     {
+      "definir": {
+       "variavel": "fim",
+       "valor": true
+      }
+     },
+     {
+      "parar": {}
+     }
+    ],
+    "se": [
+     {
+      "variavel": "vidas",
+      "op": "<=",
+      "valor": 0
+     }
+    ]
+   },
+   {
+    "quando": {
+     "evento": "gatilho",
+     "a": {
+      "etiqueta": "fundo"
+     },
+     "b": {
+      "etiqueta": "cai"
+     }
+    },
+    "fazer": [
+     {
+      "destruir": {
+       "alvo": "b"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "chao",
+   "Transform": {
+    "x": 225,
+    "y": 1000
+   },
+   "Retangulo": {
+    "w": 900,
+    "h": 640,
+    "cor": [
+     26,
+     22,
+     48
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "nome": "limite",
+   "Transform": {
+    "x": 225,
+    "y": 900
+   },
+   "Body": {
+    "w": 900,
+    "h": 20,
+    "massa": 0,
+    "sensor": true
+   },
+   "Etiquetas": [
+    "fundo"
+   ]
+  },
+  {
+   "id": 3,
+   "nome": "ceu",
+   "Transform": {
+    "x": 225,
+    "y": -200
+   },
+   "Script": {
+    "arquivo": "scripts/ceu.luau"
+   }
+  },
+  {
+   "id": 4,
+   "nome": "cesta",
+   "Transform": {
+    "x": 225,
+    "y": 640
+   },
+   "Retangulo": {
+    "w": 80,
+    "h": 26,
+    "cor": [
+     80,
+     200,
+     255
+    ]
+   },
+   "Body": {
+    "w": 80,
+    "h": 26,
+    "massa": 1
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Script": {
+    "arquivo": "scripts/cesta.luau"
+   },
+   "Etiquetas": [
+    "cesta"
+   ]
+  },
+  {
+   "id": 5,
+   "nome": "estrela",
+   "Transform": {
+    "x": -400,
+    "y": -600
+   },
+   "Retangulo": {
+    "w": 22,
+    "h": 22,
+    "cor": [
+     255,
+     214,
+     64
+    ]
+   },
+   "Body": {
+    "raio": 12,
+    "massa": 1,
+    "sensor": true
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Etiquetas": [
+    "estrela",
+    "cai"
+   ]
+  },
+  {
+   "id": 6,
+   "nome": "pedra",
+   "Transform": {
+    "x": -460,
+    "y": -600
+   },
+   "Retangulo": {
+    "w": 30,
+    "h": 30,
+    "cor": [
+     205,
+     92,
+     92
+    ]
+   },
+   "Body": {
+    "raio": 15,
+    "massa": 1,
+    "sensor": true
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Etiquetas": [
+    "pedra",
+    "cai"
+   ]
+  }
+ ]
+}

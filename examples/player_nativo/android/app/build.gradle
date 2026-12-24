@@ -2,6 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
+// Orientação do jogo que vai dentro do APK (`estado.tela.orientacao`): o app já abre certo, sem girar na largada.
+// Durante o jogo quem trava é o player (dica de orientação do SDL).
+def orientacaoDoJogo() {
+    def cena = file('src/main/assets/jogo/cena.json')
+    if (!cena.exists()) {
+        return 'sensorLandscape'
+    }
+    def json = new groovy.json.JsonSlurper().parse(cena, 'UTF-8')
+    return json?.estado?.tela?.orientacao == 'vertical' ? 'portrait' : 'sensorLandscape'
+}
+
 android {
     namespace 'dev.motor.player'
     compileSdk 34
@@ -12,6 +23,7 @@ android {
         targetSdk 34
         versionCode 1
         versionName '0.0.1'
+        manifestPlaceholders = [orientacao: orientacaoDoJogo()]
     }
 
     buildTypes {

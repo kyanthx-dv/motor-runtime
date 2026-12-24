@@ -279,14 +279,25 @@ pub fn desenhar(
             (1.0, 1.0)
         };
         let vista = cam.paralaxe(fx, fy);
+        // Fundo parado que cobre a base (céu) também cobre o que a tela ganhou no celular ou em `expandir`.
+        let mundo = crate::tela::base_da_tela((f64::from(tela.0), f64::from(tela.1)));
+        let (esticar_x, esticar_y) = (cam.parada() || fx == 0.0, cam.parada() || fy == 0.0);
         let alvo = if c.frente { &mut frente } else { &mut atras };
         for it in &c.itens {
-            let base = vista.retangulo(RetF {
+            let mut base = vista.retangulo(RetF {
                 x: it.x,
                 y: it.y,
                 w: it.w,
                 h: it.h,
             });
+            if matches!(it.forma, Forma::Retangulo) {
+                if esticar_x && c.repetir.is_none() {
+                    ate_a_borda(&mut base.x, &mut base.w, (it.x, it.w), mundo.0, tela.0);
+                }
+                if esticar_y {
+                    ate_a_borda(&mut base.y, &mut base.h, (it.y, it.h), mundo.1, tela.1);
+                }
+            }
             let (px, py, pw, ph) = (base.x, base.y, base.w, base.h);
             if !(pw >= 1.0 && ph >= 1.0) || py > tela.1 || py + ph < 0.0 {
                 continue;
@@ -358,6 +369,18 @@ pub fn desenhar(
         }
     }
     (atras, frente)
+}
+
+/// Leva cada ponta de um item até a borda da tela, se no jogo ela já encostava na borda da base.
+fn ate_a_borda(ini: &mut f32, tam: &mut f32, item: (f32, f32), base: f64, tela: f32) {
+    let mut fim = *ini + *tam;
+    if item.0 <= 0.0 {
+        *ini = ini.min(0.0);
+    }
+    if f64::from(item.0 + item.1) >= base {
+        fim = fim.max(tela);
+    }
+    *tam = fim - *ini;
 }
 
 fn poe(cor: Cor, alfa: u8, r: RetF) -> ItemDesenho {
@@ -541,5 +564,27 @@ mod testes {
         );
         let muitas: Vec<Value> = (0..9).map(|_| json!({"itens":[it.clone()]})).collect();
         assert!(ruim(json!(muitas)).contains("8"));
+    }
+
+    #[test]
+    fn ceu_parado_cobre_a_tela_que_cresceu() {
+        let e = json!({"camadas": [{"id": "ceu", "fator": 0, "itens": [
+            {"x": 0, "y": 0, "w": 800, "h": 450, "cor": [1, 2, 3]},
+            {"x": 100, "y": 100, "w": 50, "h": 50, "cor": [4, 5, 6]}]}]});
+        let c = ler(&e).unwrap();
+        for cam in [
+            VistaCamera::identidade((1000.0, 450.0)),
+            VistaCamera::ler(&estado_cam(700.0), 1.0, (1000.0, 450.0)),
+        ] {
+            let (a, _) = desenhar(&c, &cam, (1000.0, 450.0), &json!({}));
+            let ItemDesenho::Cor(_, ceu) = &a[0] else {
+                panic!("retângulo")
+            };
+            assert!(ceu.x <= 0.0 && ceu.x + ceu.w >= 1000.0, "{ceu:?}");
+            let ItemDesenho::Cor(_, lua) = &a[1] else {
+                panic!("retângulo")
+            };
+            assert_eq!(lua.w, 50.0, "o que não encosta na borda não estica");
+        }
     }
 }
