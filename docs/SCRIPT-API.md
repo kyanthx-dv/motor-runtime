@@ -31,6 +31,10 @@ Cada item tem o nome em inglês e o original em português (os dois funcionam; o
 | `e.tingir(r, g, b, s)` | — | multiplica a cor do desenho do objeto e volta ao normal em `s` segundos |
 | `e.piscar(s)` | — | o objeto pisca por `s` segundos |
 | `e.set_sprite("arq.png")` | `e.trocar_sprite(...)` | troca o desenho do próprio objeto (imagem na cena ou em `estado.sprites_extra`) |
+| `e.colorize([r,g,b], 0.5)` | `e.colorir(...)` | muda a cor do objeto (o tempo é opcional) |
+| `e.cover([r,g,b], 0.1)` | `e.cobrir(...)` | cobre o desenho inteiro com a cor |
+| `e.rainbow(3)` | `e.arco_iris(3)` | uma volta em todas as cores a cada 3 s; 0 desliga |
+| `e.set_ui("id", "estilo.cor", v, 0.3)` | `e.mudar_ui(...)` | muda um campo de um elemento da interface (o tempo só vale para números e cores) |
 | `e.save("k", v)` / `e.load("k")` | `e.salvar` / `e.obter` | memória da própria entidade entre passos (até 64 chaves) |
 | `e.parent()`, `e.children()`, `e.child("nome")` / `e.child(0)` | `e.pai()`, `e.filhos()`, `e.filho(..)` | pai e filhos (componente `Pai`); o objeto devolvido tem `id`, `nome`, `x`, `y`, `attr`, `interpolar`, `destruir`, `chamar`, `pai`, `filhos`, `filho`. `()` = não existe |
 | `e.destroy()` | `e.destruir()` | remove a entidade |

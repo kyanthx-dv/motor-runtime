@@ -17,6 +17,11 @@
 //! - `estado.caminho.até.o.numero` (ex. `estado.camera.zoom`): um número que já existe em `estado`.
 //! - Qualquer outro nome (com ou sem `vars.` na frente) é uma variável do jogo.
 //!
+//! - `Aparencia.cor`, `Aparencia.cobrir` (cores), `Aparencia.forca`, `Aparencia.arco_iris`, `Aparencia.alfa`,
+//!   `Aparencia.rot`, `Aparencia.escala`: ver `aparencia.rs`. Atalhos: `colorir`, `cobrir` e `arco_iris`.
+//! - `ui.<id>.<campo>` (ex. `ui.vida.opacidade`, `ui.botao.estilo.cor`, `ui.titulo.texto`): um elemento da interface.
+//!   Números e cores aceitam `duracao`; textos e o resto mudam na hora.
+//!
 //! **Opções:** `para` (obrigatório), `de` (padrão: o valor de agora), `duracao` (segundos; 0 ou sem o campo = muda na
 //! hora), `curva` (`linear`, `suave`, `entra`, `sai`, `entra_sai`, `quica`, `elastico`), `repetir` (número de idas, ou
 //! `"sempre"`), `vai_e_volta` (volta ao valor de partida) e `ao_terminar` (nome: sai o evento `transicao.<nome>`, `a` =
@@ -101,6 +106,12 @@ pub enum Campo {
     Alfa,
     Rot,
     Escala,
+    /// `Aparencia.cor`: a cor do objeto (modo `pintar`).
+    Propria,
+    /// `Aparencia.cobrir`: a cor que cobre o desenho (modo `cobrir`).
+    Cobrir,
+    Forca,
+    ArcoIris,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -109,12 +120,26 @@ pub enum Caminho {
     Comp(String, String),
     Estado(Vec<String>),
     Var(String),
+    /// Elemento da interface: id e caminho do campo.
+    Ui(String, Vec<String>),
 }
+
+/// Campos de um elemento que não mudam em jogo (mudariam a árvore ou a identidade dele).
+const UI_FIXOS: [&str; 5] = ["id", "tipo", "filhos", "itens", "modelo"];
 
 impl Caminho {
     /// Só precisa de um objeto alvo quem é `Visual` ou `Comp`.
     pub fn precisa_alvo(&self) -> bool {
         matches!(self, Self::Visual(_) | Self::Comp(..))
+    }
+
+    /// O valor é uma cor `[r, g, b]`?
+    fn e_cor(&self) -> bool {
+        match self {
+            Self::Visual(c) => matches!(c, Campo::Cor | Campo::Propria | Campo::Cobrir),
+            Self::Ui(_, p) => p.last().is_some_and(|c| c.starts_with("cor")),
+            _ => false,
+        }
     }
 
     pub fn ler(texto: &str, onde: &str) -> Result<Self, String> {
@@ -138,6 +163,34 @@ impl Caminho {
                     "{onde}: Transform.escala o núcleo não deixa mudar ao vivo; use Sprite.escala"
                 ))
             }
+            ["Aparencia", campo] => Self::Visual(match *campo {
+                "cor" => Campo::Propria,
+                "cobrir" => Campo::Cobrir,
+                "forca" => Campo::Forca,
+                "arco_iris" => Campo::ArcoIris,
+                "alfa" => Campo::Alfa,
+                "rot" => Campo::Rot,
+                "escala" => Campo::Escala,
+                outro => {
+                    return Err(format!(
+                        "{onde}: Aparencia.{outro} não existe (cor, cobrir, forca, arco_iris, alfa, rot ou escala)"
+                    ))
+                }
+            }),
+            ["ui", id, campo @ ..] if !campo.is_empty() && campo.len() <= 3 => {
+                if UI_FIXOS.contains(&campo[0]) {
+                    return Err(format!("{onde}: `{}` de um elemento não muda em jogo", campo[0]));
+                }
+                Self::Ui(
+                    (*id).to_string(),
+                    campo.iter().map(|s| (*s).to_string()).collect(),
+                )
+            }
+            ["ui", ..] => {
+                return Err(format!(
+                    "{onde}: `prop` da interface é ui.<id>.<campo> (ex. \"ui.botao.estilo.cor\")"
+                ))
+            }
             ["Sprite", outro] => {
                 return Err(format!(
                     "{onde}: Sprite.{outro} não existe (cor, alfa, rot ou escala)"
@@ -158,14 +211,16 @@ impl Caminho {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Valor {
     Num(f64),
     Cor([f64; 3]),
+    /// Texto, booleano ou objeto (só na interface): muda na hora.
+    Outro(Value),
 }
 
 impl Valor {
-    fn misturar(a: Self, b: Self, k: f64) -> Self {
+    fn misturar(a: &Self, b: &Self, k: f64) -> Self {
         match (a, b) {
             (Self::Num(a), Self::Num(b)) => Self::Num(a + (b - a) * k),
             (Self::Cor(a), Self::Cor(b)) => Self::Cor([
@@ -173,7 +228,7 @@ impl Valor {
                 a[1] + (b[1] - a[1]) * k,
                 a[2] + (b[2] - a[2]) * k,
             ]),
-            (_, b) => b,
+            (_, b) => b.clone(),
         }
     }
 }
@@ -239,14 +294,14 @@ pub fn ler(m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
         .and_then(Value::as_str)
         .ok_or_else(|| format!("{onde}: interpolar precisa de `prop`"))?;
     let caminho = Caminho::ler(prop, onde)?;
-    let cor = caminho == Caminho::Visual(Campo::Cor);
-    let para = valor_de(
-        m.get("para")
-            .ok_or_else(|| format!("{onde}: interpolar precisa de `para`"))?,
-        cor,
-        onde,
-        "para",
-    )?;
+    let cor = caminho.e_cor();
+    let v = m
+        .get("para")
+        .ok_or_else(|| format!("{onde}: interpolar precisa de `para`"))?;
+    let para = match &caminho {
+        Caminho::Ui(..) if !cor && !v.is_number() => Valor::Outro(v.clone()),
+        _ => valor_de(v, cor, onde, "para")?,
+    };
     let de = m
         .get("de")
         .map(|v| valor_de(v, cor, onde, "de"))
@@ -258,6 +313,11 @@ pub fn ler(m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
             .filter(|d| d.is_finite() && (0.0..=DUR_MAX).contains(d))
             .ok_or_else(|| format!("{onde}: `duracao` vai de 0 a {DUR_MAX} segundos"))?,
     };
+    if duracao > 0.0 && matches!(para, Valor::Outro(_)) {
+        return Err(format!(
+            "{onde}: só números e cores mudam aos poucos; tire a `duracao`"
+        ));
+    }
     let curva = match m.get("curva") {
         None => Curva::Suave,
         Some(v) => v.as_str().and_then(Curva::nome).ok_or_else(|| {
@@ -311,6 +371,13 @@ pub struct Aparencia {
     pub alfa: f64,
     pub rot: f64,
     pub escala: f64,
+    /// Cor própria (`Aparencia.cor`); `None` = a do desenho.
+    pub propria: Option<[f64; 3]>,
+    /// A cor própria cobre o desenho em vez de o multiplicar.
+    pub cobrir: bool,
+    pub forca: f64,
+    /// Segundos por volta na roda de cores (0 = desligado).
+    pub arco_iris: f64,
 }
 
 impl Default for Aparencia {
@@ -320,14 +387,22 @@ impl Default for Aparencia {
             alfa: 1.0,
             rot: 0.0,
             escala: 1.0,
+            propria: None,
+            cobrir: false,
+            forca: 1.0,
+            arco_iris: 0.0,
         }
     }
 }
 
 impl Aparencia {
-    /// Sem nenhuma alteração visível (pode sair da tabela).
-    fn neutra(&self) -> bool {
-        *self == Self::default()
+    /// Cor própria no instante `t` (o arco-íris anda com o tempo).
+    pub fn cor_agora(&self, t: f64) -> Option<[f64; 3]> {
+        if self.arco_iris > 0.0 {
+            Some(crate::aparencia::arco_iris(t, self.arco_iris))
+        } else {
+            self.propria
+        }
     }
 }
 
@@ -343,6 +418,10 @@ struct Ativa {
 pub struct Transicoes {
     ativas: Vec<Ativa>,
     visual: HashMap<u64, Aparencia>,
+    /// Componente `Aparencia` de cada objeto: o ponto de partida, quando nada mudou em jogo.
+    bases: HashMap<u64, crate::aparencia::Base>,
+    /// Interface antes das mudanças deste quadro, para desfazer se o resultado não valer.
+    ui_antes: Option<(Option<Value>, Option<Value>)>,
     /// `ao_terminar` de mudanças imediatas, entregues no próximo `avancar`.
     fim: Vec<(String, Option<u64>)>,
 }
@@ -372,11 +451,165 @@ fn escrever_estado(cena: &mut Cena, caminho: &[String], n: f64) -> bool {
     }
 }
 
+fn cor_do_retangulo(cena: &Cena, id: u64) -> Option<[f64; 3]> {
+    let r = cena.get(id)?.componente("Retangulo")?;
+    match valor_de(r.get("cor")?, true, "", "") {
+        Ok(Valor::Cor(c)) => Some(c),
+        _ => None,
+    }
+}
+
+/// O elemento `id` na interface fixa ou nas nomeadas, em qualquer nível.
+fn achar_ui<'a>(estado: &'a mut Value, id: &str) -> Option<&'a mut Value> {
+    fn na_lista<'a>(l: &'a mut [Value], id: &str) -> Option<&'a mut Value> {
+        for e in l {
+            if e.get("id").and_then(Value::as_str) == Some(id) {
+                return Some(e);
+            }
+            if let Some(f) = e.get_mut("filhos").and_then(Value::as_array_mut) {
+                if let Some(x) = na_lista(f, id) {
+                    return Some(x);
+                }
+            }
+        }
+        None
+    }
+    let m = estado.as_object_mut()?;
+    let mut listas: Vec<&mut Value> = Vec::new();
+    for (k, v) in m.iter_mut() {
+        match k.as_str() {
+            "interface" => listas.push(v),
+            "interfaces" => listas.extend(
+                v.as_object_mut()?
+                    .values_mut()
+                    .filter_map(|i| i.get_mut("elementos")),
+            ),
+            _ => {}
+        }
+    }
+    listas
+        .into_iter()
+        .filter_map(Value::as_array_mut)
+        .find_map(|l| na_lista(l, id))
+}
+
+/// Escreve em `e.a.b.c`, criando os objetos do caminho que faltarem.
+fn escrever_em(e: &mut Value, caminho: &[String], v: Value) -> Result<(), String> {
+    let (ultimo, meio) = caminho.split_last().ok_or("caminho vazio")?;
+    let mut alvo = e;
+    for k in meio {
+        alvo = alvo
+            .as_object_mut()
+            .ok_or_else(|| format!("`{k}` não é um grupo de campos"))?
+            .entry(k.clone())
+            .or_insert_with(|| json!({}));
+    }
+    alvo.as_object_mut()
+        .ok_or_else(|| format!("`{ultimo}` não cabe aí"))?
+        .insert(ultimo.clone(), v);
+    Ok(())
+}
+
+/// Atalhos de regra e de script: viram o mesmo pedido de `interpolar`.
+/// `colorir`/`cobrir`: `{cor, duracao}`; `arco_iris`: `{segundos}` (0 desliga); `mudar_ui`: `{id, campo, valor, duracao}`.
+pub fn atalho(nome: &str, m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
+    let aceitas: &[&str] = match nome {
+        "colorir" | "cobrir" => &["alvo", "cor", "duracao"],
+        "arco_iris" => &["alvo", "segundos"],
+        _ => &["id", "campo", "valor", "duracao"],
+    };
+    if let Some(k) = m.keys().find(|k| !aceitas.contains(&k.as_str())) {
+        return Err(format!("{onde}: {nome} não tem a chave \"{k}\""));
+    }
+    let texto = |k: &str| {
+        m.get(k)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| format!("{onde}: {nome} precisa de `{k}`"))
+    };
+    let (prop, chave) = match nome {
+        "colorir" => ("Aparencia.cor".to_string(), "cor"),
+        "cobrir" => ("Aparencia.cobrir".to_string(), "cor"),
+        "arco_iris" => ("Aparencia.arco_iris".to_string(), "segundos"),
+        _ => (format!("ui.{}.{}", texto("id")?, texto("campo")?), "valor"),
+    };
+    let mut c = Map::new();
+    c.insert("prop".into(), prop.into());
+    c.insert(
+        "para".into(),
+        m.get(chave)
+            .cloned()
+            .ok_or_else(|| format!("{onde}: {nome} precisa de `{chave}`"))?,
+    );
+    if let Some(d) = m.get("duracao") {
+        c.insert("duracao".into(), d.clone());
+    }
+    ler(&c, onde)
+}
+
 impl Transicoes {
     pub fn limpar(&mut self) {
         self.ativas.clear();
         self.visual.clear();
         self.fim.clear();
+        self.ui_antes = None;
+    }
+
+    /// Troca as bases (cena nova).
+    pub fn definir_bases(&mut self, bases: HashMap<u64, crate::aparencia::Base>) {
+        self.bases = bases;
+    }
+
+    pub fn base(&self, id: u64) -> Option<&crate::aparencia::Base> {
+        self.bases.get(&id)
+    }
+
+    /// `trocar_sprite` num objeto sem `Sprite`: o `Retangulo` passa a mostrar esta imagem.
+    pub fn definir_imagem(&mut self, id: u64, arquivo: &str) {
+        self.bases.entry(id).or_default().imagem = Some(arquivo.to_string());
+    }
+
+    /// Com o jogo parado por uma interface: só as transições de `ui.*` andam. Devolve nomes de eventos e erros.
+    pub fn avancar_ui(&mut self, cena: &mut Cena, dt: f64) -> (Vec<String>, Vec<String>) {
+        let da_ui = |a: &Ativa| matches!(a.ped.caminho, Caminho::Ui(..));
+        if !self.ativas.iter().any(da_ui) {
+            return (Vec::new(), Vec::new());
+        }
+        let (ui, jogo): (Vec<_>, Vec<_>) = std::mem::take(&mut self.ativas)
+            .into_iter()
+            .partition(da_ui);
+        let fim = std::mem::take(&mut self.fim);
+        self.ativas = ui;
+        let (evs, erros) = self.avancar(cena, dt);
+        self.ativas.extend(jogo);
+        self.fim = fim;
+        let nomes = evs
+            .into_iter()
+            .filter_map(|(_, v)| v.get("nome")?.as_str().map(str::to_string))
+            .collect();
+        (nomes, erros)
+    }
+
+    /// Para as transições da interface (a mudança que elas pedem não vale).
+    pub fn parar_ui(&mut self) {
+        self.ativas
+            .retain(|a| !matches!(a.ped.caminho, Caminho::Ui(..)));
+    }
+
+    /// Objeto criado por `clonar`: nasce com a aparência do modelo.
+    pub fn clonar_base(&mut self, novo: u64, modelo: u64) {
+        if let Some(b) = self.bases.get(&modelo).cloned() {
+            self.bases.insert(novo, b);
+        }
+    }
+
+    fn inicial(&self, id: u64) -> Aparencia {
+        self.bases.get(&id).map(|b| b.visual).unwrap_or_default()
+    }
+
+    /// Algum elemento da interface mudou desde a última vez? Devolve a interface de antes (`interface`, `interfaces`).
+    pub fn tomar_ui(&mut self) -> Option<(Option<Value>, Option<Value>)> {
+        self.ui_antes.take()
     }
 
     pub fn vazio(&self) -> bool {
@@ -385,20 +618,32 @@ impl Transicoes {
 
     /// Como o desenho do objeto está alterado (`None` = normal).
     pub fn aparencia(&self, id: u64) -> Option<&Aparencia> {
-        if self.visual.is_empty() {
+        if self.visual.is_empty() && self.bases.is_empty() {
             return None;
         }
-        self.visual.get(&id)
+        self.visual
+            .get(&id)
+            .or_else(|| self.bases.get(&id).map(|b| &b.visual))
     }
 
     /// Valor de agora de uma propriedade (para o `de` automático e para testes).
     pub fn ler(&self, cena: &mut Cena, id: Option<u64>, c: &Caminho) -> Option<Valor> {
         match c {
             Caminho::Visual(campo) => {
-                let a = id
-                    .and_then(|i| self.visual.get(&i).copied())
-                    .unwrap_or_default();
+                let a = id.map_or_else(Aparencia::default, |i| {
+                    self.visual
+                        .get(&i)
+                        .copied()
+                        .unwrap_or_else(|| self.inicial(i))
+                });
                 Some(match campo {
+                    Campo::Propria | Campo::Cobrir => Valor::Cor(
+                        a.propria
+                            .or_else(|| cor_do_retangulo(cena, id?))
+                            .unwrap_or([255.0; 3]),
+                    ),
+                    Campo::Forca => Valor::Num(a.forca),
+                    Campo::ArcoIris => Valor::Num(a.arco_iris),
                     Campo::Cor => Valor::Cor(a.cor),
                     Campo::Alfa => Valor::Num(a.alfa),
                     Campo::Rot => Valor::Num(a.rot),
@@ -408,6 +653,20 @@ impl Transicoes {
             Caminho::Comp(comp, campo) => cena.numero(id?, comp, campo).map(Valor::Num),
             Caminho::Estado(p) => ler_estado(cena, p)?.as_f64().map(Valor::Num),
             Caminho::Var(n) => cena.var_ler(n).ok()?.as_f64().map(Valor::Num),
+            Caminho::Ui(id, p) => {
+                let e = achar_ui(&mut cena.estado, id)?;
+                let v = p.iter().try_fold(&*e, |v, k| v.get(k));
+                match v {
+                    Some(v) if c.e_cor() => valor_de(v, true, "", "").ok(),
+                    Some(v) => v.as_f64().map(Valor::Num),
+                    // Campos que o elemento não escreveu valem o padrão do player.
+                    None if c.e_cor() => Some(Valor::Cor([255.0; 3])),
+                    None if ["opacidade", "alfa"].contains(&p.last()?.as_str()) => {
+                        Some(Valor::Num(1.0))
+                    }
+                    None => Some(Valor::Num(0.0)),
+                }
+            }
         }
     }
 
@@ -422,15 +681,24 @@ impl Transicoes {
         match (c, v) {
             (Caminho::Visual(campo), v) => {
                 let id = id.ok_or("Sprite.* precisa de um objeto")?;
-                let a = self.visual.entry(id).or_default();
+                let inicial = self.inicial(id);
+                let a = self.visual.entry(id).or_insert(inicial);
                 match (campo, v) {
                     (Campo::Cor, Valor::Cor(c)) => a.cor = c,
                     (Campo::Alfa, Valor::Num(n)) => a.alfa = n.clamp(0.0, 1.0),
                     (Campo::Rot, Valor::Num(n)) => a.rot = n,
                     (Campo::Escala, Valor::Num(n)) => a.escala = n.clamp(0.0, 100.0),
+                    (Campo::Propria, Valor::Cor(c)) => {
+                        (a.propria, a.cobrir, a.arco_iris) = (Some(c), false, 0.0)
+                    }
+                    (Campo::Cobrir, Valor::Cor(c)) => {
+                        (a.propria, a.cobrir, a.arco_iris) = (Some(c), true, 0.0)
+                    }
+                    (Campo::Forca, Valor::Num(n)) => a.forca = n.clamp(0.0, 1.0),
+                    (Campo::ArcoIris, Valor::Num(n)) => a.arco_iris = n.clamp(0.0, 600.0),
                     _ => return Err("tipo de valor errado para a propriedade".into()),
                 }
-                if a.neutra() {
+                if *a == inicial {
                     self.visual.remove(&id);
                 }
                 Ok(())
@@ -455,6 +723,27 @@ impl Transicoes {
                     ))
                 }
             }
+            (Caminho::Ui(id, p), v) => {
+                let antes = || {
+                    (
+                        cena.estado.get("interface").cloned(),
+                        cena.estado.get("interfaces").cloned(),
+                    )
+                };
+                let copia = self.ui_antes.is_none().then(antes);
+                let e = achar_ui(&mut cena.estado, id)
+                    .ok_or_else(|| format!("a interface não tem o elemento \"{id}\""))?;
+                let v = match v {
+                    Valor::Num(n) => json!(n),
+                    Valor::Cor(c) => json!(c.map(|n| n.round() as u8)),
+                    Valor::Outro(v) => v,
+                };
+                escrever_em(e, p, v)?;
+                if copia.is_some() {
+                    self.ui_antes = copia;
+                }
+                Ok(())
+            }
             (Caminho::Var(nome), Valor::Num(n)) => cena
                 .var_definir(nome, &json!(n))
                 .map(|_| ())
@@ -468,8 +757,25 @@ impl Transicoes {
         if ped.caminho.precisa_alvo() && id.is_none_or(|i| cena.get(i).is_none()) {
             return Ok(()); // objeto que já morreu: ignora em silêncio
         }
-        let de = match ped.de {
+        let mut ped = ped;
+        // Cobrir aos poucos um desenho que não estava coberto: a cor entra pela força, de 0 até a de agora.
+        if ped.caminho == Caminho::Visual(Campo::Cobrir) && ped.duracao > 0.0 && ped.de.is_none() {
+            let a = id
+                .and_then(|i| self.aparencia(i).copied())
+                .unwrap_or_default();
+            if !a.cobrir {
+                self.escrever(cena, id, &ped.caminho, ped.para)?;
+                self.ativas
+                    .retain(|x| x.id != id || x.ped.caminho != Caminho::Visual(Campo::Cobrir));
+                ped.caminho = Caminho::Visual(Campo::Forca);
+                ped.de = Some(Valor::Num(0.0));
+                ped.para = Valor::Num(if a.forca > 0.0 { a.forca } else { 1.0 });
+            }
+        }
+        let de = match ped.de.clone() {
             Some(d) => d,
+            // Mudança na hora na interface não parte de lugar nenhum (e um texto não tem "valor de agora").
+            None if ped.duracao <= 0.0 && matches!(ped.caminho, Caminho::Ui(..)) => ped.para.clone(),
             None => self
                 .ler(cena, id, &ped.caminho)
                 .ok_or_else(|| {
@@ -499,7 +805,7 @@ impl Transicoes {
                 "transições demais ao mesmo tempo (máx. {MAX_ATIVAS})"
             ));
         }
-        self.escrever(cena, id, &ped.caminho, de)?;
+        self.escrever(cena, id, &ped.caminho, de.clone())?;
         if let Some(i) = antiga {
             self.ativas.remove(i);
         }
@@ -521,6 +827,7 @@ impl Transicoes {
             eventos.push(Self::evento(&n, id));
         }
         self.visual.retain(|i, _| cena.get(*i).is_some());
+        self.bases.retain(|i, _| cena.get(*i).is_some());
         let mut ativas = std::mem::take(&mut self.ativas);
         ativas.retain_mut(|a| {
             if a.id.is_some_and(|i| cena.get(i).is_none()) {
@@ -544,7 +851,7 @@ impl Transicoes {
             } else {
                 a.ped.curva.aplicar(1.0 - (fase - d) / d)
             };
-            let v = Valor::misturar(a.de, a.ped.para, k);
+            let v = Valor::misturar(&a.de, &a.ped.para, k);
             if let Err(e) = self.escrever(cena, a.id, &a.ped.caminho, v) {
                 erros.push(format!("interpolar {:?}: {e}", a.ped.caminho));
                 return false;
@@ -844,5 +1151,133 @@ mod testes {
         assert!(ruim(json!({"prop": "a..b", "para": 1})).contains("vazio"));
         assert!(ruim(json!({"prop": "x", "para": 1, "voar": 1})).contains("voar"));
         assert!(ruim(json!({"prop": "x", "para": "dez"})).contains("número"));
+    }
+
+    fn com_aparencia() -> (Cena, u64, Transicoes) {
+        let mut c = Cena::nova();
+        c.estado = json!({"interface": [
+            {"id": "p", "tipo": "painel", "w": 9, "h": 9, "filhos": [
+                {"id": "t", "tipo": "texto", "texto": "a", "cor": [0, 0, 0]}]}],
+            "interfaces": {"loja": {"elementos": [{"id": "b", "tipo": "botao", "w": 9, "h": 9}]}}});
+        let id = c
+            .create(&json!({"nome": "o", "Transform": {"x": 0, "y": 0},
+                "Retangulo": {"w": 9, "h": 9, "cor": [10, 20, 30]}, "Aparencia": {"alfa": 0.5}}))
+            .unwrap();
+        let mut t = Transicoes::default();
+        t.definir_bases(crate::aparencia::bases(&c).unwrap());
+        (c, id, t)
+    }
+
+    #[test]
+    fn colorir_parte_da_cor_do_objeto_e_chega_exata() {
+        let (mut c, id, mut t) = com_aparencia();
+        assert_eq!(t.aparencia(id).unwrap().alfa, 0.5, "vale o componente");
+        let ped = |v: Value| atalho("colorir", v.as_object().unwrap(), "t").unwrap();
+        t.pedir(
+            &mut c,
+            Some(id),
+            ped(json!({"cor": [110, 120, 130], "duracao": 1})),
+        )
+        .unwrap();
+        assert_eq!(t.aparencia(id).unwrap().propria, Some([10.0, 20.0, 30.0]));
+        rodar(&mut t, &mut c, 0.5);
+        assert_eq!(t.aparencia(id).unwrap().propria, Some([60.0, 70.0, 80.0]));
+        rodar(&mut t, &mut c, 0.6);
+        let a = *t.aparencia(id).unwrap();
+        assert_eq!(
+            (a.propria, a.alfa, a.cobrir),
+            (Some([110.0, 120.0, 130.0]), 0.5, false)
+        );
+    }
+
+    #[test]
+    fn cobrir_aos_poucos_entra_pela_forca_e_arco_iris_liga_e_desliga() {
+        let (mut c, id, mut t) = com_aparencia();
+        let ped = |n: &str, v: Value| atalho(n, v.as_object().unwrap(), "t").unwrap();
+        t.pedir(
+            &mut c,
+            Some(id),
+            ped("cobrir", json!({"cor": [255, 255, 255], "duracao": 1})),
+        )
+        .unwrap();
+        let a = *t.aparencia(id).unwrap();
+        assert!(a.cobrir && a.forca == 0.0);
+        rodar(&mut t, &mut c, 1.1);
+        assert_eq!(t.aparencia(id).unwrap().forca, 1.0);
+        t.pedir(&mut c, Some(id), ped("arco_iris", json!({"segundos": 6})))
+            .unwrap();
+        assert_eq!(
+            t.aparencia(id).unwrap().cor_agora(2.0),
+            Some([0.0, 255.0, 0.0])
+        );
+        t.pedir(&mut c, Some(id), ped("colorir", json!({"cor": [1, 2, 3]})))
+            .unwrap();
+        let a = *t.aparencia(id).unwrap();
+        assert!(!a.cobrir && a.arco_iris == 0.0 && a.propria == Some([1.0, 2.0, 3.0]));
+    }
+
+    #[test]
+    fn mudar_ui_em_qualquer_nivel_e_nas_nomeadas() {
+        let (mut c, _, mut t) = com_aparencia();
+        let ped = |v: Value| atalho("mudar_ui", v.as_object().unwrap(), "t");
+        assert!(t.tomar_ui().is_none());
+        t.pedir(
+            &mut c,
+            None,
+            ped(json!({"id": "t", "campo": "texto", "valor": "oi"})).unwrap(),
+        )
+        .unwrap();
+        t.pedir(
+            &mut c,
+            None,
+            ped(json!({"id": "t", "campo": "cor", "valor": [200, 100, 0], "duracao": 1})).unwrap(),
+        )
+        .unwrap();
+        t.pedir(
+            &mut c,
+            None,
+            ped(json!({"id": "b", "campo": "estilo.imagem.arquivo", "valor": "motor/bola.png"}))
+                .unwrap(),
+        )
+        .unwrap();
+        rodar(&mut t, &mut c, 0.5);
+        assert_eq!(c.estado["interface"][0]["filhos"][0]["texto"], "oi");
+        assert_eq!(
+            c.estado["interface"][0]["filhos"][0]["cor"],
+            json!([100, 50, 0])
+        );
+        assert_eq!(
+            c.estado["interfaces"]["loja"]["elementos"][0]["estilo"]["imagem"]["arquivo"],
+            "motor/bola.png"
+        );
+        let antes = t.tomar_ui().expect("mudou");
+        assert_eq!(
+            antes.0.unwrap()[0]["filhos"][0]["texto"],
+            "a",
+            "guarda a de antes"
+        );
+        crate::interfaces::ler(&c.estado).expect("continua válida");
+        // Com o jogo parado só a interface anda.
+        let (_, er) = t.avancar_ui(&mut c, 0.25);
+        assert!(er.is_empty());
+        assert_eq!(
+            c.estado["interface"][0]["filhos"][0]["cor"],
+            json!([169, 84, 0])
+        );
+        assert!(t
+            .pedir(
+                &mut c,
+                None,
+                ped(json!({"id": "nada", "campo": "x", "valor": 1})).unwrap()
+            )
+            .is_err());
+        for ruim in [
+            json!({"id": "t", "campo": "filhos", "valor": 1}),
+            json!({"id": "t", "campo": "texto", "valor": "x", "duracao": 1}),
+            json!({"id": "t", "campo": "cor", "valor": 3}),
+            json!({"campo": "cor", "valor": 3}),
+        ] {
+            assert!(ped(ruim.clone()).is_err(), "{ruim}");
+        }
     }
 }

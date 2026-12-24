@@ -861,6 +861,44 @@ Para dados que não cabem numa variável (placar, ondas de inimigos, loja, hist�
 
 `some_com_teclado: true` em um controle (`entrada` ou `joystick`) faz ele sumir quando o jogador usa teclado ou mouse; sem isso os seus controles ficam sempre. `estado.controles_lado: "invertido"` troca os controles de jogo de lado da tela (modo canhoto), sem mexer nos elementos.
 
+## Tudo é imagem: `Aparencia` e cores
+
+O desenho de um objeto é uma imagem que o motor pinta. O `Retangulo` é o quadrado branco com a cor dele; o componente `Aparencia` troca a imagem e muda a cor de qualquer objeto (`Retangulo` ou `Sprite`). A colisão (`Body`) não muda.
+
+```json
+{"nome": "bola", "Transform": {"x": 100, "y": 80}, "Retangulo": {"w": 40, "h": 40, "cor": [255,255,255]},
+ "Aparencia": {"imagem": "motor/circulo.png", "cor": [160, 60, 220]}}
+```
+
+- **Imagens de dentro do player** (brancas, não precisam de arquivo): `motor/quadrado.png`, `motor/arredondado.png` (em 9-slice: `"fatias": 24`), `motor/circulo.png`, `motor/bola.png`, `motor/aro.png`. Valem em `Aparencia`, `Sprite` e na interface.
+- `imagem` estica no tamanho do `Retangulo` (com `Sprite`, a imagem é a do `Sprite`). `alfa` (0 a 1), `rot` (radianos), `escala`.
+- **`modo: "pintar"`** (padrão): num `Sprite` a `cor` **multiplica** (branco não muda nada; um desenho preto continua preto; em desenho branco a cor sai exata). Num `Retangulo` é a cor dele.
+- **`modo: "cobrir"`**: a `cor` cobre o desenho todo e só a silhueta fica. `forca` (0 a 1) é quanto. Bom para o brilho branco de dano e para desenhos escuros.
+- **`arco_iris`**: segundos de uma volta inteira na roda de cores.
+- **Em jogo** (regra e script; sem tempo muda na hora):
+
+```json
+{"colorir": {"alvo": "a", "cor": [160, 60, 220], "duracao": 0.5}}
+{"cobrir": {"alvo": "a", "cor": [255, 255, 255], "duracao": 0.1}}
+{"arco_iris": {"alvo": "a", "segundos": 3}}
+```
+```lua
+e:colorir({160, 60, 220}, 0.5)   e:cobrir({255, 255, 255}, 0.1)   e:arco_iris(3)   -- arco_iris(0) desliga
+```
+- Para voltar ao normal: `colorir` com branco (`Sprite`) ou com a cor de antes. `tingir` continua valendo para o pisca rápido que volta sozinho. Com `interpolar` há mais opções (curva, repetir): `Aparencia.cor`, `Aparencia.cobrir`, `Aparencia.forca`, `Aparencia.arco_iris`, `Aparencia.alfa`, `Aparencia.rot`, `Aparencia.escala`.
+- `trocar_sprite` num objeto sem `Sprite` troca a imagem do `Retangulo`.
+
+### Mudar a interface em jogo
+
+```json
+{"mudar_ui": {"id": "botao", "campo": "estilo.imagem.cor", "valor": [255, 0, 0], "duracao": 0.3}}
+```
+```lua
+e:mudar_ui("titulo", "texto", "Fase 2")   e:mudar_ui("painel", "opacidade", 0, 0.5)
+```
+- `campo` é o caminho dentro do elemento. Números e cores aceitam tempo; textos e imagens mudam na hora. Não mudam: `id`, `tipo`, `filhos`, `itens` e `modelo`. Se o resultado não for válido, nada muda e o erro vai para `--erros`. Imagem que não aparece na cena precisa estar em `estado.sprites_extra` (as `motor/...` não).
+- As mudanças valem até a cena recomeçar. Exemplo de tudo isto: `jogos/exemplo-cores`.
+
 ## Imagens e 9-slice na interface
 
 Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `assets/`) no lugar da cor:
@@ -872,6 +910,8 @@ Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `ass
 ```
 
 - `fatias` = [esquerda, topo, direita, base] em pixels da imagem (ou um número só). Com elas é **9-slice**: os cantos não esticam, só o meio e as bordas; um botão de 24x24 serve para qualquer tamanho. Sem `fatias`, a imagem estica inteira.
+- `cor` na imagem a **multiplica** (branca = fica dessa cor), `alfa` é a transparência dela e `canto` é o tamanho do canto na tela (padrão: o da imagem). Ex.: `{"arquivo":"motor/arredondado.png","fatias":24,"canto":12,"cor":[58,96,190]}`.
+- **Joystick com imagens:** a base é `estilo.imagem` e a bolinha é `"bola": {"arquivo": "motor/bola.png", "cor": [255,255,255]}`.
 - `{"tipo":"imagem","arquivo":"ui/icone.png","w":64,"h":64}` é o atalho para uma imagem solta.
 - **Ícone em botão:** `{"tipo":"botao","w":64,"h":64,"icone":"ui/pausa.png"}`. Sozinho, o ícone fica no centro; com `texto`, fica encostado na esquerda e o texto continua no centro. `icone_tamanho` (px) troca o tamanho (padrão: 60% do menor lado do botão). O botão continua clicável.
 - **Imagem que clica** (como um ImageButton): `{"tipo":"imagem","arquivo":"ui/x.png","w":32,"h":32,"clicavel":true,"hover":{"opacidade":0.7}}` (aceita `entrada`, `hover` e `pressionado` como qualquer elemento).

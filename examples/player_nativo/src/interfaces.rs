@@ -363,7 +363,7 @@ impl Transformacao {
                     *alfa = a(*alfa);
                     *r = self.retangulo(*r, area);
                 }
-                CmdUi::Imagem(_, alfa, _, r) => {
+                CmdUi::Imagem(_, _, alfa, _, r) => {
                     *alfa = a(*alfa);
                     *r = self.retangulo(*r, area);
                 }
@@ -463,6 +463,13 @@ impl Gerente {
             defs,
             pilha,
             soltos: Soltos::default(),
+        }
+    }
+
+    /// Troca os elementos (mudança em jogo) sem mexer em quem está aberto. As interfaces são as mesmas, na mesma ordem.
+    pub fn atualizar(&mut self, defs: Vec<Def>) {
+        if defs.len() == self.defs.len() {
+            self.defs = defs;
         }
     }
 

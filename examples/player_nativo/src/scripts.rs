@@ -702,6 +702,52 @@ fn criar_engine() -> (Engine, Foto) {
             interpolar(e, prop.as_str(), para, dur, opcoes)
         },
     );
+    // Atalhos do `interpolar`: `e.colorir([160, 60, 220], 0.5)`, `e.cobrir([255, 255, 255], 0.1)`, `e.arco_iris(3)` e
+    // `e.mudar_ui("botao", "estilo.cor", [255, 0, 0], 0.3)`. O tempo é opcional (sem ele muda na hora).
+    fn atalho(
+        e: &mut Ent,
+        nome: &str,
+        campos: &[(&str, Dynamic)],
+    ) -> Result<(), Box<rhai::EvalAltResult>> {
+        let mut m = serde_json::Map::new();
+        for (k, v) in campos {
+            let v = rhai_para_json(v, 0).ok_or_else(|| format!("{nome}: `{k}` inválido"))?;
+            m.insert((*k).into(), v);
+        }
+        let p = crate::transicoes::atalho(nome, &m, "script")?;
+        e.0.borrow_mut().cmds.push(Cmd::Prop(None, Box::new(p)));
+        Ok(())
+    }
+    for nome in ["colorir", "cobrir"] {
+        e.register_fn(nome, move |e: &mut Ent, cor: Dynamic| {
+            atalho(e, nome, &[("cor", cor)])
+        });
+        e.register_fn(nome, move |e: &mut Ent, cor: Dynamic, dur: Dynamic| {
+            atalho(e, nome, &[("cor", cor), ("duracao", dur)])
+        });
+    }
+    e.register_fn("arco_iris", |e: &mut Ent, s: Dynamic| {
+        atalho(e, "arco_iris", &[("segundos", s)])
+    });
+    e.register_fn(
+        "mudar_ui",
+        |e: &mut Ent, id: ImmutableString, campo: ImmutableString, v: Dynamic| {
+            let c = [("id", id.into()), ("campo", campo.into()), ("valor", v)];
+            atalho(e, "mudar_ui", &c)
+        },
+    );
+    e.register_fn(
+        "mudar_ui",
+        |e: &mut Ent, id: ImmutableString, campo: ImmutableString, v: Dynamic, dur: Dynamic| {
+            let c = [
+                ("id", id.into()),
+                ("campo", campo.into()),
+                ("valor", v),
+                ("duracao", dur),
+            ];
+            atalho(e, "mudar_ui", &c)
+        },
+    );
     e.register_fn("destruir", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Destruir);
     });
@@ -873,6 +919,13 @@ fn set(name, v) { this.definir(name, v) }
 fn add(name, v) { this.somar(name, v) }
 fn emit(name) { this.emitir(name) }
 fn set_sprite(file) { this.trocar_sprite(file) }
+fn colorize(color) { this.colorir(color) }
+fn colorize(color, seconds) { this.colorir(color, seconds) }
+fn cover(color) { this.cobrir(color) }
+fn cover(color, seconds) { this.cobrir(color, seconds) }
+fn rainbow(seconds) { this.arco_iris(seconds) }
+fn set_ui(id, field, v) { this.mudar_ui(id, field, v) }
+fn set_ui(id, field, v, seconds) { this.mudar_ui(id, field, v, seconds) }
 fn speed(value, seconds) { this.velocidade(value, seconds) }
 fn speed(value) { this.velocidade(value) }
 fn save(key, v) { this.salvar(key, v) }

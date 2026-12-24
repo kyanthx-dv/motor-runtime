@@ -43,8 +43,8 @@ pub struct HudJogo<'a> {
 pub enum CmdUi {
     Ret(Cor, u8, RetF),
     Sprite(SpriteHandle, u8, RetF),
-    /// Imagem de interface: textura, opacidade, pedaço da imagem (9-slice) e destino.
-    Imagem(SpriteHandle, u8, Option<Recorte>, RetF),
+    /// Imagem de interface: textura, cor que a multiplica, opacidade, pedaço da imagem (9-slice) e destino.
+    Imagem(SpriteHandle, Cor, u8, Option<Recorte>, RetF),
     /// Liga (`Some`) ou desliga (`None`) o recorte, em coordenadas lógicas.
     Recorte(Option<RetF>),
 }
@@ -88,6 +88,8 @@ pub enum ItemDesenho {
         rotacao: f64,
         flip_x: bool,
         flip_y: bool,
+        /// Silhueta por cima (`Aparencia.cobrir`): textura toda branca, cor e opacidade.
+        capa: Option<(SpriteHandle, Cor, u8)>,
     },
     Sprite {
         handle: SpriteHandle,
@@ -133,6 +135,18 @@ pub trait Renderer {
     fn carregar_sprite(&mut self, png: &[u8]) -> Result<SpriteHandle, String> {
         let _ = png;
         Err("este renderer não suporta Sprite".into())
+    }
+    /// O retângulo com as bordas nos pixels inteiros da janela.
+    fn encostar_na_grade(&self, r: RetF) -> RetF {
+        r
+    }
+    /// Como `carregar_sprite`, sempre com filtro suave (imagens de dentro do player: círculos e cantos).
+    fn carregar_sprite_liso(&mut self, png: &[u8]) -> Result<SpriteHandle, String> {
+        self.carregar_sprite(png)
+    }
+    /// A mesma imagem toda branca, com a transparência dela. Feita uma vez e guardada.
+    fn silhueta(&mut self, handle: SpriteHandle) -> Result<SpriteHandle, String> {
+        Ok(handle)
     }
     /// Liga (`Some`) ou desliga (`None`) o recorte: nada é desenhado fora do retângulo (coordenadas lógicas).
     fn recortar(&mut self, area: Option<RetF>) -> Result<(), String> {
@@ -416,9 +430,17 @@ impl Desenhista {
                     rotacao,
                     flip_x,
                     flip_y,
-                } => r.desenhar_sprite_cor(
-                    handle, cor, alfa, recorte, destino, rotacao, flip_x, flip_y,
-                )?,
+                    capa,
+                } => {
+                    if !capa.is_some_and(|(_, _, a)| a == alfa) {
+                        r.desenhar_sprite_cor(
+                            handle, cor, alfa, recorte, destino, rotacao, flip_x, flip_y,
+                        )?;
+                    }
+                    if let Some((h, c, a)) = capa {
+                        r.desenhar_sprite_cor(h, c, a, recorte, destino, rotacao, flip_x, flip_y)?;
+                    }
+                }
                 ItemDesenho::Sprite {
                     handle,
                     recorte,
@@ -441,7 +463,15 @@ impl Desenhista {
             match *c {
                 CmdUi::Ret(cor, a, rect) => r.desenhar_f_alfa(cor, a, &[rect])?,
                 CmdUi::Sprite(h, a, rect) => r.desenhar_sprite_alfa(h, a, rect)?,
-                CmdUi::Imagem(h, a, rec, rect) => r.desenhar_imagem_alfa(h, a, rec, rect)?,
+                CmdUi::Imagem(h, cor, a, rec, rect) => {
+                    // Pedaços do 9-slice encostam uns nos outros: na grade de pixels não sobra fresta entre eles.
+                    let rect = if rec.is_some() {
+                        r.encostar_na_grade(rect)
+                    } else {
+                        rect
+                    };
+                    r.desenhar_sprite_cor(h, cor, a, rec, rect, 0.0, false, false)?
+                }
                 CmdUi::Recorte(area) => r.recortar(area)?,
             }
         }

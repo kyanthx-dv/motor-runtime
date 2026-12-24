@@ -341,6 +341,75 @@ fn mouse_logico<R: Renderer>(
 /// Texturas das imagens da interface, por arquivo; ficam entre cenas (carrega uma vez só).
 type ImagensUi = HashMap<String, (crate::render::SpriteHandle, u32, u32)>;
 
+/// Textura de um arquivo do jogo; as imagens de dentro do player saem sempre lisas.
+fn textura(render: &mut RendererSdl, arquivo: &str, bytes: &[u8]) -> Result<SpriteHandle, String> {
+    if crate::recursos::e_embutido(arquivo) {
+        render.carregar_sprite_liso(bytes)
+    } else {
+        render.carregar_sprite(bytes)
+    }
+}
+
+/// Texturas das imagens de `Aparencia` (e do quadrado), no mesmo mapa do `trocar_sprite`.
+fn carregar_aparencias(
+    render: &mut RendererSdl,
+    bases: &HashMap<u64, crate::aparencia::Base>,
+    assets: &pacote::AssetCache,
+    mapa: &mut HashMap<String, SpriteHandle>,
+) -> Result<(), String> {
+    let mut lista = crate::aparencia::imagens(bases);
+    lista.push(crate::recursos::QUADRADO.to_string());
+    for arq in lista {
+        if mapa.contains_key(&arq) {
+            continue;
+        }
+        let (_, bytes) = assets
+            .obter(&arq)
+            .ok_or_else(|| format!("Aparencia: imagem ausente {arq}"))?;
+        let h = textura(render, &arq, bytes)?;
+        mapa.insert(arq, h);
+    }
+    Ok(())
+}
+
+/// Refaz a interface depois que `mudar_ui` ou uma transição mexeu nela. Se o resultado não vale, volta ao de antes.
+fn refazer_interface(
+    render: &mut RendererSdl,
+    cena: &mut Cena,
+    antes: (Option<serde_json::Value>, Option<serde_json::Value>),
+    assets: &pacote::AssetCache,
+    imagens: &mut ImagensUi,
+    ficam: (
+        &mut Vec<crate::ui::Elemento>,
+        &mut Vec<crate::ui::Elemento>,
+        &mut crate::interfaces::Gerente,
+    ),
+) -> Result<(), String> {
+    let r = crate::interfaces::ler(&cena.estado).and_then(|c| {
+        for lista in c.listas() {
+            carregar_imagens_ui(render, lista, assets, imagens).map_err(|e| {
+                format!("{e} (ponha a imagem em estado.sprites_extra para usá-la num script)")
+            })?;
+        }
+        Ok(c)
+    });
+    match r {
+        Ok(c) => {
+            (*ficam.0, *ficam.1) = (c.fixa, c.topo);
+            ficam.2.atualizar(c.nomeadas);
+            Ok(())
+        }
+        Err(e) => {
+            for (k, v) in [("interface", antes.0), ("interfaces", antes.1)] {
+                if let (Some(v), Some(m)) = (v, cena.estado.as_object_mut()) {
+                    m.insert(k.into(), v);
+                }
+            }
+            Err(e)
+        }
+    }
+}
+
 fn carregar_imagens_ui(
     render: &mut RendererSdl,
     interface: &[crate::ui::Elemento],
@@ -354,9 +423,8 @@ fn carregar_imagens_ui(
         let (info, bytes) = assets
             .obter(&arq)
             .ok_or_else(|| format!("interface: imagem ausente {arq}"))?;
-        let h = render
-            .carregar_sprite(bytes)
-            .map_err(|e| format!("interface: imagem {arq}: {e}"))?;
+        let h =
+            textura(render, &arq, bytes).map_err(|e| format!("interface: imagem {arq}: {e}"))?;
         mapa.insert(arq, (h, info.largura, info.altura));
     }
     Ok(())
@@ -595,6 +663,7 @@ fn itens_particulas(
             (handle, l, l)
         };
         saida.push(ItemDesenho::SpriteCor {
+            capa: None,
             cor: d.cor,
             alfa: d.alfa,
             handle,
@@ -628,8 +697,7 @@ fn trocar_sprite(
     let handle = match texturas.get(caminho) {
         Some(h) => *h,
         None => {
-            let h = render
-                .carregar_sprite(bytes)
+            let h = textura(render, caminho, bytes)
                 .map_err(|e| format!("script: trocar_sprite {caminho}: {e}"))?;
             texturas.insert(caminho.to_string(), h);
             h
@@ -667,8 +735,7 @@ fn preparar_sprites(
                     s.arquivo
                 )
             })?;
-            let handle = render
-                .carregar_sprite(bytes)
+            let handle = textura(render, &s.arquivo, bytes)
                 .map_err(|e| format!("cena.json: Sprite {}: {e}", s.arquivo))?;
             let folha = match s.quadro {
                 Some((qw, qh)) => Some(
@@ -938,6 +1005,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut tintas = crate::tintas::Tintas::default();
     // Propriedades universais e transições (`interpolar`): cor, alfa, giro e escala do desenho, variáveis, campos.
     let mut trans = crate::transicoes::Transicoes::default();
+    if modo_pacote {
+        let bases = crate::aparencia::bases(&cena)?;
+        carregar_aparencias(&mut render, &bases, &assets, &mut texturas_troca)?;
+        trans.definir_bases(bases);
+    }
     let mut seq = regras::Sequencias::default();
     let mut formas_tex: HashMap<crate::particulas::Forma, SpriteHandle> = HashMap::new();
     let mut mapas = crate::tilemap::ler(&cena)?;
@@ -1885,6 +1957,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 interface = conjunto.fixa;
                 interface_topo = conjunto.topo;
                 telas = crate::interfaces::Gerente::novo(conjunto.nomeadas);
+                let bases = crate::aparencia::bases(&cena)?;
+                carregar_aparencias(&mut render, &bases, &pk.assets, &mut texturas_troca)?;
+                trans.definir_bases(bases);
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 ponteiro_ui.limpar();
@@ -2264,6 +2339,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     Some(p) => {
                                         visuais.push(visuais[p]);
                                         sprites_prontos.push(sprites_prontos[p]);
+                                        trans.clonar_base(*novo, *modelo);
                                     }
                                     None => {
                                         visuais.push(crate::pacote::Visual {
@@ -2515,6 +2591,26 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     let Some(p) = ids_visuais.iter().position(|i| i == id) else {
                         continue;
                     };
+                    if sprites_prontos[p].is_none() && visuais[p].w > 0 {
+                        // Objeto sem Sprite: o `Retangulo` passa a mostrar a imagem.
+                        let r = match (texturas_troca.contains_key(caminho), assets_vivos.obter(caminho)) {
+                            (true, _) => Ok(()),
+                            (_, Some((_, b))) => textura(&mut render, caminho, b).map(|h| {
+                                texturas_troca.insert(caminho.clone(), h);
+                            }),
+                            _ => Err(format!("script: trocar_sprite: \"{caminho}\" não está na cena nem em estado.sprites_extra")),
+                        };
+                        match r {
+                            Ok(()) => trans.definir_imagem(*id, caminho),
+                            Err(e) => {
+                                if registro_erros.registrar(cena_nome, "script", &e) {
+                                    eprintln!("player: {e}");
+                                    registro_erros.gravar();
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     let erro = match trocar_sprite(
                         &mut render,
                         &assets_vivos,
@@ -2543,6 +2639,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 visuais.push(visuais[p]);
                                 sprites_prontos.push(sprites_prontos[p]);
                                 ids_visuais.push(*novo);
+                                trans.clonar_base(*novo, *modelo);
                             }
                             None => {
                                 cena.destroy(*novo);
@@ -2576,6 +2673,35 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 ultima_sat = Some(agora);
             }
             sat_antes = relogio.saturados;
+        }
+        if congelado && !parado {
+            // Interface que para o jogo: as transições dela continuam.
+            let (ev, er) = trans.avancar_ui(&mut cena, real);
+            eventos_dialogo.extend(ev);
+            for erro in &er {
+                let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                if registro_erros.registrar(cena_nome, "interpolar", erro) {
+                    eprintln!("player: {erro}");
+                    registro_erros.gravar();
+                }
+            }
+        }
+        if let Some(antes) = trans.tomar_ui() {
+            if let Err(erro) = refazer_interface(
+                &mut render,
+                &mut cena,
+                antes,
+                &assets_vivos,
+                &mut imagens_ui,
+                (&mut interface, &mut interface_topo, &mut telas),
+            ) {
+                trans.parar_ui();
+                let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                if registro_erros.registrar(cena_nome, "mudar_ui", &erro) {
+                    eprintln!("player: {erro}");
+                    registro_erros.gravar();
+                }
+            }
         }
         let ult_passos = passos;
         max_passos_visto = max_passos_visto.max(passos);
@@ -2703,6 +2829,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 None
             };
             let dt_esmaecer = f64::from(passos) * DT_FIXO;
+            // `cobrir` desenha a silhueta: as texturas saem antes (uma vez por imagem).
+            let tempo_jogo = total_passos as f64 * DT_FIXO;
+            let mut capas: HashMap<u64, SpriteHandle> = HashMap::new();
+            for (id, sprite) in ids_visuais.iter().zip(&sprites_prontos) {
+                if !trans.aparencia(*id).is_some_and(|a| a.cobrir) {
+                    continue;
+                }
+                let h = sprite.as_ref().map(|s| s.handle).or_else(|| {
+                    let b = trans.base(*id)?.imagem.as_ref()?;
+                    texturas_troca.get(b).copied()
+                });
+                if let Some(h) = h {
+                    capas.insert(*id, render.silhueta(h)?);
+                }
+            }
             let mut mundo: Vec<(f64, ItemDesenho)> = {
                 cena.posicoes()
                     .zip(visuais.iter())
@@ -2756,9 +2897,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 _ => 1.0,
                             };
                             if let Some((cor, a)) = tinta {
+                                let alfa = (f32::from(a) * opaco).round() as u8;
+                                let (cor, capa) =
+                                    pintura(cor, alfa, ap.as_ref(), capas.get(&id), tempo_jogo);
                                 ItemDesenho::SpriteCor {
                                     cor,
-                                    alfa: (f32::from(a) * opaco).round() as u8,
+                                    alfa,
+                                    capa,
                                     handle: s.handle,
                                     recorte,
                                     destino,
@@ -2789,17 +2934,61 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         } else {
                             let (rx, ry, w, h) = pacote::retangulo(x, y, v);
                             let r = cam.retangulo(RetF { x: rx, y: ry, w, h });
-                            match tinta {
-                                Some((c, a)) => {
-                                    let m =
-                                        |p: u8, q: u8| (u16::from(p) * u16::from(q) / 255) as u8;
-                                    ItemDesenho::CorAlfa(
-                                        Cor(m(v.cor.0, c.0), m(v.cor.1, c.1), m(v.cor.2, c.2)),
-                                        a,
-                                        r,
-                                    )
+                            let imagem = trans
+                                .base(id)
+                                .and_then(|b| b.imagem.as_ref())
+                                .and_then(|n| texturas_troca.get(n));
+                            match (tinta, imagem) {
+                                (Some((c, a)), imagem) => {
+                                    let fundo = ap
+                                        .as_ref()
+                                        .filter(|x| !x.cobrir)
+                                        .and_then(|x| x.cor_agora(tempo_jogo))
+                                        .map_or(v.cor, cor_de_f64);
+                                    let cor = multiplicar(fundo, c);
+                                    let (rot, esc) =
+                                        ap.map_or((0.0, 1.0), |x| (x.rot, x.escala as f32));
+                                    if imagem.is_none() && rot == 0.0 {
+                                        // Quadrado reto: um retângulo cheio, com a capa já misturada na cor.
+                                        let cor = match ap.as_ref().filter(|x| x.cobrir) {
+                                            Some(x) => misturar_cor(
+                                                cor,
+                                                x.cor_agora(tempo_jogo).map_or(cor, cor_de_f64),
+                                                x.forca,
+                                            ),
+                                            None => cor,
+                                        };
+                                        ItemDesenho::CorAlfa(cor, a, em_escala(r, esc))
+                                    } else {
+                                        let capa = ap.as_ref().and_then(|x| {
+                                            let h = capas.get(&id).copied().or_else(|| {
+                                                x.cobrir.then(|| {
+                                                    texturas_troca
+                                                        .get(crate::recursos::QUADRADO)
+                                                        .copied()
+                                                })?
+                                            })?;
+                                            let c = cor_de_f64(x.cor_agora(tempo_jogo)?);
+                                            Some((h, c, (f64::from(a) * x.forca).round() as u8))
+                                        });
+                                        ItemDesenho::SpriteCor {
+                                            cor,
+                                            alfa: a,
+                                            capa,
+                                            handle: imagem
+                                                .or_else(|| {
+                                                    texturas_troca.get(crate::recursos::QUADRADO)
+                                                })
+                                                .copied()?,
+                                            recorte: None,
+                                            destino: em_escala(r, esc),
+                                            rotacao: rot,
+                                            flip_x: false,
+                                            flip_y: false,
+                                        }
+                                    }
                                 }
-                                None => ItemDesenho::Cor(v.cor, r),
+                                (None, _) => ItemDesenho::Cor(v.cor, r),
                             }
                         };
                         Some((y, item))
@@ -2911,24 +3100,26 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     let inicio_camada = cmds_ui.len();
                     for c in m.cmds {
                         match c {
-                            crate::ui::Cmd::Imagem(arq, fatias, a, r) => {
-                                if let Some(&(h, iw, ih)) = imagens_ui.get(&arq) {
-                                    match fatias {
+                            crate::ui::Cmd::Imagem(im, a, r) => {
+                                if let Some(&(h, iw, ih)) = imagens_ui.get(&im.arquivo) {
+                                    use crate::render::{CmdUi, Recorte};
+                                    match im.fatias {
                                         Some(f) => {
+                                            let k = im.escala_do_canto();
                                             for ((x, y, w, hh), d) in
-                                                crate::ui::fatiar(r, (iw, ih), f)
+                                                crate::ui::fatiar_em(r, (iw, ih), f, k)
                                             {
-                                                let rec = crate::render::Recorte { x, y, w, h: hh };
-                                                cmds_ui.push(crate::render::CmdUi::Imagem(
+                                                let rec = Recorte { x, y, w, h: hh };
+                                                cmds_ui.push(CmdUi::Imagem(
                                                     h,
+                                                    im.cor,
                                                     a,
                                                     Some(rec),
                                                     d,
                                                 ));
                                             }
                                         }
-                                        None => cmds_ui
-                                            .push(crate::render::CmdUi::Imagem(h, a, None, r)),
+                                        None => cmds_ui.push(CmdUi::Imagem(h, im.cor, a, None, r)),
                                     }
                                 }
                             }
@@ -3074,6 +3265,49 @@ fn trocar(cena: &mut Cena, relogio: &mut Relogio, n: u32, desde: &mut f64) -> Re
 /// O aviso fica vermelho só por 2 s depois da última saturação (o total continua no console).
 fn recente(ultima: Option<Instant>, agora: Instant) -> bool {
     ultima.is_some_and(|t| agora.duration_since(t).as_secs_f64() < 2.0)
+}
+
+fn cor_de_f64(c: [f64; 3]) -> Cor {
+    let n = |x: f64| x.round().clamp(0.0, 255.0) as u8;
+    Cor(n(c[0]), n(c[1]), n(c[2]))
+}
+
+fn multiplicar(a: Cor, b: Cor) -> Cor {
+    let m = |p: u8, q: u8| (u16::from(p) * u16::from(q) / 255) as u8;
+    Cor(m(a.0, b.0), m(a.1, b.1), m(a.2, b.2))
+}
+
+fn misturar_cor(a: Cor, b: Cor, k: f64) -> Cor {
+    let m = |p: u8, q: u8| f64::from(p) + (f64::from(q) - f64::from(p)) * k;
+    cor_de_f64([m(a.0, b.0), m(a.1, b.1), m(a.2, b.2)])
+}
+
+/// Cresce ou encolhe em volta do centro.
+fn em_escala(r: RetF, k: f32) -> RetF {
+    RetF {
+        x: r.x + r.w * (1.0 - k) / 2.0,
+        y: r.y + r.h * (1.0 - k) / 2.0,
+        w: r.w * k,
+        h: r.h * k,
+    }
+}
+
+/// Cor que multiplica um sprite e, no modo `cobrir`, a silhueta por cima (`None` = sem silhueta).
+fn pintura(
+    cor: Cor,
+    alfa: u8,
+    ap: Option<&crate::transicoes::Aparencia>,
+    capa: Option<&SpriteHandle>,
+    t: f64,
+) -> (Cor, Option<(SpriteHandle, Cor, u8)>) {
+    let Some((ap, propria)) = ap.and_then(|a| Some((a, cor_de_f64(a.cor_agora(t)?)))) else {
+        return (cor, None);
+    };
+    if !ap.cobrir {
+        return (multiplicar(cor, propria), None);
+    }
+    let capa = capa.map(|h| (*h, propria, (f64::from(alfa) * ap.forca).round() as u8));
+    (cor, capa)
 }
 
 /// Junta a tinta/pisca de `tingir`/`piscar` com a aparência de `interpolar` (cor multiplica, opacidade multiplica).

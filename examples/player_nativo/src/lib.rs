@@ -4,6 +4,7 @@
 pub mod acoes;
 pub mod animacao_auto;
 pub mod animacao_sprite;
+pub mod aparencia;
 pub mod armas;
 pub mod audio;
 pub mod camadas;
@@ -39,6 +40,7 @@ pub mod particulas;
 pub mod progresso;
 pub mod props;
 pub mod quests;
+pub mod recursos;
 pub mod regras;
 pub mod relogio;
 pub mod render;

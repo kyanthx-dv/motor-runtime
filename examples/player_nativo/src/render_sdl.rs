@@ -18,6 +18,9 @@ pub struct RendererSdl {
     frects: Vec<FRect>,
     texture_creator: &'static TextureCreator<WindowContext>,
     textures: HashMap<u32, Texture<'static>>,
+    pngs: HashMap<u32, Vec<u8>>,
+    /// Textura -> a mesma toda branca.
+    silhuetas: HashMap<u32, SpriteHandle>,
     proximo_sprite: u32,
     modo: crate::tela::ModoTela,
     /// `esticar` e `preencher`: escala e deslocamento aplicados por nós ao desenhar. Sem `set_scale`/`set_viewport`
@@ -56,7 +59,48 @@ fn some_na_grade(r: &FRect, e: (f32, f32)) -> bool {
     e != (1.0, 1.0) && (r.width() * e.0 < 0.5 || r.height() * e.1 < 0.5)
 }
 
+/// PNG RGB ou RGBA -> (largura, altura, pixels RGBA).
+fn decodificar(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    let decoder = png::Decoder::new(Cursor::new(bytes));
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| format!("não foi possível decodificar Sprite: {e}"))?;
+    let mut bruto = vec![0u8; reader.output_buffer_size()];
+    let info = reader
+        .next_frame(&mut bruto)
+        .map_err(|e| format!("não foi possível ler pixels do Sprite: {e}"))?;
+    let rgba = match info.color_type {
+        ColorType::Rgba => bruto[..info.buffer_size()].to_vec(),
+        ColorType::Rgb => bruto[..info.buffer_size()]
+            .chunks_exact(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        _ => return Err("Sprite precisa ser PNG RGB ou RGBA".into()),
+    };
+    Ok((info.width, info.height, rgba))
+}
+
 impl RendererSdl {
+    fn criar_textura(&mut self, w: u32, h: u32, rgba: &[u8]) -> Result<SpriteHandle, String> {
+        let mut textura = self
+            .texture_creator
+            .create_texture_streaming(
+                sdl2::pixels::PixelFormatEnum::RGBA32, // bytes R,G,B,A na memória (independe da ordem do processador)
+                w,
+                h,
+            )
+            .map_err(|e| format!("não foi possível criar textura do Sprite: {e}"))?;
+        // Sem isto o canal alfa é ignorado e a parte transparente do PNG sai como bloco sólido.
+        textura.set_blend_mode(sdl2::render::BlendMode::Blend);
+        textura
+            .update(None, rgba, w as usize * 4)
+            .map_err(|e| format!("não foi possível enviar pixels do Sprite: {e}"))?;
+        let handle = SpriteHandle(self.proximo_sprite);
+        self.proximo_sprite = self.proximo_sprite.wrapping_add(1);
+        self.textures.insert(handle.0, textura);
+        Ok(handle)
+    }
+
     /// Zera escala, viewport e tela lógica: o canvas passa a desenhar em pixels da janela.
     fn coordenadas_da_janela(&mut self) -> Result<(), String> {
         self.canvas
@@ -132,6 +176,8 @@ impl RendererSdl {
             frects: Vec::new(),
             texture_creator,
             textures: HashMap::new(),
+            pngs: HashMap::new(),
+            silhuetas: HashMap::new(),
             proximo_sprite: 0,
             modo: crate::tela::ModoTela::default(),
             transf: None,
@@ -244,40 +290,49 @@ impl Renderer for RendererSdl {
     }
 
     fn carregar_sprite(&mut self, bytes: &[u8]) -> Result<SpriteHandle, String> {
-        let decoder = png::Decoder::new(Cursor::new(bytes));
-        let mut reader = decoder
-            .read_info()
-            .map_err(|e| format!("não foi possível decodificar Sprite: {e}"))?;
-        let tamanho = reader.output_buffer_size();
-        let mut bruto = vec![0u8; tamanho];
-        let info = reader
-            .next_frame(&mut bruto)
-            .map_err(|e| format!("não foi possível ler pixels do Sprite: {e}"))?;
-        let rgba = match info.color_type {
-            ColorType::Rgba => bruto[..info.buffer_size()].to_vec(),
-            ColorType::Rgb => bruto[..info.buffer_size()]
-                .chunks_exact(3)
-                .flat_map(|p| [p[0], p[1], p[2], 255])
-                .collect(),
-            _ => return Err("Sprite precisa ser PNG RGB ou RGBA".into()),
-        };
-        let mut textura = self
-            .texture_creator
-            .create_texture_streaming(
-                sdl2::pixels::PixelFormatEnum::RGBA32, // bytes R,G,B,A na memória (independe da ordem do processador)
-                info.width,
-                info.height,
-            )
-            .map_err(|e| format!("não foi possível criar textura do Sprite: {e}"))?;
-        // Sem isto o canal alfa é ignorado e a parte transparente do PNG sai como bloco sólido.
-        textura.set_blend_mode(sdl2::render::BlendMode::Blend);
-        textura
-            .update(None, &rgba, info.width as usize * 4)
-            .map_err(|e| format!("não foi possível enviar pixels do Sprite: {e}"))?;
-        let handle = SpriteHandle(self.proximo_sprite);
-        self.proximo_sprite = self.proximo_sprite.wrapping_add(1);
-        self.textures.insert(handle.0, textura);
+        let (w, h, rgba) = decodificar(bytes)?;
+        let handle = self.criar_textura(w, h, &rgba)?;
+        // O PNG (pequeno) fica guardado para a silhueta; os pixels, não.
+        self.pngs.insert(handle.0, bytes.to_vec());
         Ok(handle)
+    }
+
+    fn encostar_na_grade(&self, r: RetF) -> RetF {
+        // Nos modos com escala própria (`esticar`, `preencher`) a conta é feita com a escala deles.
+        let e = self.transf.map_or_else(|| self.canvas.scale(), |(e, _)| e);
+        let f = na_grade(FRect::new(r.x, r.y, r.w, r.h), e);
+        RetF {
+            x: f.x(),
+            y: f.y(),
+            w: f.width(),
+            h: f.height(),
+        }
+    }
+
+    fn carregar_sprite_liso(&mut self, bytes: &[u8]) -> Result<SpriteHandle, String> {
+        const HINT: &str = "SDL_RENDER_SCALE_QUALITY";
+        let antes = sdl2::hint::get(HINT);
+        sdl2::hint::set(HINT, "1");
+        let r = self.carregar_sprite(bytes);
+        sdl2::hint::set(HINT, antes.as_deref().unwrap_or("0"));
+        r
+    }
+
+    fn silhueta(&mut self, handle: SpriteHandle) -> Result<SpriteHandle, String> {
+        if let Some(h) = self.silhuetas.get(&handle.0) {
+            return Ok(*h);
+        }
+        let png = self
+            .pngs
+            .get(&handle.0)
+            .ok_or("silhueta: a imagem não foi carregada")?;
+        let (w, h, mut rgba) = decodificar(png)?;
+        for p in rgba.chunks_exact_mut(4) {
+            p[..3].fill(255);
+        }
+        let nova = self.criar_textura(w, h, &rgba)?;
+        self.silhuetas.insert(handle.0, nova);
+        Ok(nova)
     }
 
     fn recortar(&mut self, area: Option<RetF>) -> Result<(), String> {
