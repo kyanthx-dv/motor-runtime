@@ -1414,6 +1414,17 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
     } else if let Some((l, cb)) = e.borda {
         pecas_para_cmds(forma::anel(r.w, r.h, raio, l, cb), (r.x, r.y), opac, saida);
     }
+    // Cantos lisos: os pixels da borda entram com a opacidade proporcional ao quanto são cobertos.
+    let (cor_fora, grad_fora, opac_fora) = match (e.borda, e.cor) {
+        (Some((_, cb)), _) => (Some(cb), None, opac),
+        (None, Some(c)) => (Some(c), gradiente_de(e), opac * e.alfa.unwrap_or(1.0)),
+        (None, None) => (None, None, 0.0),
+    };
+    if let Some(c) = cor_fora {
+        for (p, cobertura) in forma::franja(r.w, r.h, raio, c, grad_fora) {
+            pecas_para_cmds(vec![p], (r.x, r.y), opac_fora * cobertura, saida);
+        }
+    }
 }
 
 /// Tudo o que o desenho precisa saber do jogo.
@@ -2452,7 +2463,11 @@ mod testes {
         let c = montar_json(json!([
             {"tipo":"painel","w":40,"h":20,"estilo":{"cor":[0,0,0],"alfa":0.5,"raio":6,
               "borda":{"largura":1,"cor":[255,255,255]}}}]));
-        let r = rets(&c);
+        // sem os pixels de borda suave, que têm opacidade parcial de propósito
+        let r: Vec<_> = rets(&c)
+            .into_iter()
+            .filter(|x| x.2.w > 1.0 || x.2.h > 1.0)
+            .collect();
         assert!(r.iter().filter(|x| x.0 == Cor(0, 0, 0)).all(|x| x.1 == 128));
         assert!(r
             .iter()
@@ -2483,7 +2498,10 @@ mod testes {
         let c = montar_json(json!([
             {"tipo":"painel","w":100,"h":40,"estilo":{"cor":[0,0,0],"cor2":[255,255,255],"raio":8,
               "borda":{"largura":2,"cor":[255,0,0]},"sombra":{"x":0,"y":4,"alfa":0.5}}}]));
-        let r = rets(&c);
+        let r: Vec<_> = rets(&c)
+            .into_iter()
+            .filter(|x| x.2.w > 1.0 || x.2.h > 1.0)
+            .collect();
         // Primeiro a sombra (preta, meio transparente), depois o miolo em gradiente, por último a borda.
         assert_eq!(r[0].0, Cor(0, 0, 0));
         assert_eq!(r[0].1, 128);

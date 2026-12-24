@@ -203,9 +203,86 @@ pub fn anel(w: f32, h: f32, raio: f32, largura: f32, cor: Cor) -> Vec<Peca> {
     pecas
 }
 
+/// Pontos por pixel (por eixo) para medir quanto de um pixel da borda fica dentro do canto.
+const AMOSTRAS: u32 = 4;
+
+/// Pixels de borda dos cantos que `preencher`/`anel` deixam de fora, cada um com a fração coberta (0 a 1).
+/// Desenhados por cima com essa opacidade, o canto deixa de ficar serrilhado. A cor segue o gradiente, se houver.
+pub fn franja(w: f32, h: f32, raio: f32, cor: Cor, grad: Option<Gradiente>) -> Vec<(Peca, f32)> {
+    if !(w >= 1.0 && h >= 1.0) || !w.is_finite() || !h.is_finite() {
+        return Vec::new();
+    }
+    let r = raio_valido(w, h, raio);
+    let altura = h.round().max(1.0) as u32;
+    let mut saida = Vec::new();
+    for y in 0..r.min(altura / 2) {
+        let cheio = recuo(y, altura, r);
+        for x in 0..cheio.min(r) {
+            let mut dentro = 0;
+            for sy in 0..AMOSTRAS {
+                for sx in 0..AMOSTRAS {
+                    let dx = r as f32 - (x as f32 + (sx as f32 + 0.5) / AMOSTRAS as f32);
+                    let dy = r as f32 - (y as f32 + (sy as f32 + 0.5) / AMOSTRAS as f32);
+                    if dx * dx + dy * dy <= (r * r) as f32 {
+                        dentro += 1;
+                    }
+                }
+            }
+            if dentro == 0 {
+                continue;
+            }
+            let cobertura = dentro as f32 / (AMOSTRAS * AMOSTRAS) as f32;
+            // O mesmo pixel nos quatro cantos.
+            let (direita, baixo) = (w - 1.0 - x as f32, (altura - 1 - y) as f32);
+            for (px, py) in [
+                (x as f32, y as f32),
+                (direita, y as f32),
+                (x as f32, baixo),
+                (direita, baixo),
+            ] {
+                let c = match &grad {
+                    Some(g) => {
+                        let k = match g.direcao {
+                            Direcao::Vertical => (py + 0.5) / altura as f32,
+                            Direcao::Horizontal => (px + 0.5) / w,
+                        };
+                        mistura(g.de, g.ate, k.clamp(0.0, 1.0))
+                    }
+                    None => cor,
+                };
+                let peca = Peca {
+                    x: px,
+                    y: py,
+                    w: 1.0,
+                    h: 1.0,
+                    cor: c,
+                };
+                saida.push((peca, cobertura));
+            }
+        }
+    }
+    saida
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn franja_suaviza_so_os_cantos_sem_repetir_o_miolo() {
+        assert!(franja(100.0, 40.0, 0.0, BRANCO, None).is_empty());
+        let cheias = preencher(60.0, 60.0, 30.0, BRANCO, None);
+        let bordas = franja(60.0, 60.0, 30.0, BRANCO, None);
+        assert!(!bordas.is_empty());
+        for (b, cobertura) in &bordas {
+            assert!(*cobertura > 0.0 && *cobertura <= 1.0);
+            assert!(b.x >= 0.0 && b.x <= 59.0 && b.y >= 0.0 && b.y <= 59.0);
+            let repetido = cheias
+                .iter()
+                .any(|p| b.x >= p.x && b.x < p.x + p.w && b.y >= p.y && b.y < p.y + p.h);
+            assert!(!repetido, "{b:?}");
+        }
+    }
 
     const BRANCO: Cor = Cor(255, 255, 255);
 

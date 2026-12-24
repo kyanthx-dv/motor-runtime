@@ -2732,7 +2732,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     } else {
                         entrada.clone()
                     };
-                    textos.extend(crate::input::desenho_controles(&vista, tela_viva));
+                    let controles = crate::input::desenho_controles(&vista, tela_viva);
+                    let bordas = crate::input::suavizar(&controles);
+                    textos.extend(controles.into_iter().chain(bordas));
                 }
             } else {
                 let vista = if celular {
@@ -2740,9 +2742,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 } else {
                     entrada.clone()
                 };
-                textos.extend(crate::input::desenho_direcional(&vista, tela_viva));
+                let controles = crate::input::desenho_direcional(&vista, tela_viva);
+                let bordas = crate::input::suavizar(&controles);
+                textos.extend(controles.into_iter().chain(bordas));
                 if botao_acao && toque_usado {
-                    textos.extend(crate::input::desenho_acao(&entrada, tela_viva));
+                    let controles = crate::input::desenho_acao(&entrada, tela_viva);
+                    let bordas = crate::input::suavizar(&controles);
+                    textos.extend(controles.into_iter().chain(bordas));
                 }
             }
             let mut textos_ttf = hud_jogo::montar_ttf(&hud_elementos, &cena.estado);

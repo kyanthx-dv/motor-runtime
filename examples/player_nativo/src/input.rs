@@ -498,7 +498,7 @@ impl Entrada {
     }
 }
 
-/// Disco cheio feito de faixas horizontais de 2 px (o renderer só desenha retângulos).
+/// Disco cheio feito de retângulos de 1 px (o renderer só desenha retângulos).
 pub fn disco(cx: f32, cy: f32, r: f32) -> Vec<crate::render::RetF> {
     faixas(cx, cy, r, 0.0)
 }
@@ -508,46 +508,72 @@ pub fn anel(cx: f32, cy: f32, r: f32, esp: f32) -> Vec<crate::render::RetF> {
     faixas(cx, cy, r, (r - esp).max(0.0))
 }
 
+/// O quadrado (em pixels inteiros) que envolve um círculo: canto de cima à esquerda e lado.
+fn quadrado(cx: f32, cy: f32, r: f32) -> Option<(f32, f32, f32)> {
+    (r.is_finite() && r >= 1.0).then(|| {
+        let raio = r.round().min(crate::forma::RAIO_MAX);
+        (cx.round() - raio, cy.round() - raio, raio * 2.0)
+    })
+}
+
 fn faixas(cx: f32, cy: f32, r: f32, r_in: f32) -> Vec<crate::render::RetF> {
-    use crate::render::RetF;
-    let mut v = Vec::new();
-    if !(r.is_finite() && r > 0.0) {
-        return v;
-    }
-    let passo = 2.0_f32;
-    let mut y = -r;
-    while y < r {
-        let m = y + passo / 2.0; // meio da faixa
-        let ext = (r * r - m * m).max(0.0).sqrt();
-        let int = if r_in > 0.0 && m.abs() < r_in {
-            (r_in * r_in - m * m).max(0.0).sqrt()
-        } else {
-            0.0
-        };
-        if int > 0.0 {
-            v.push(RetF {
-                x: cx - ext,
-                y: cy + y,
-                w: ext - int,
-                h: passo,
-            });
-            v.push(RetF {
-                x: cx + int,
-                y: cy + y,
-                w: ext - int,
-                h: passo,
-            });
-        } else if ext > 0.0 {
-            v.push(RetF {
-                x: cx - ext,
-                y: cy + y,
-                w: 2.0 * ext,
-                h: passo,
+    let Some((x, y, lado)) = quadrado(cx, cy, r) else {
+        return Vec::new();
+    };
+    let branco = crate::render::Cor(255, 255, 255);
+    let pecas = if r_in > 0.0 {
+        crate::forma::anel(lado, lado, lado / 2.0, r - r_in, branco)
+    } else {
+        crate::forma::preencher(lado, lado, lado / 2.0, branco, None)
+    };
+    pecas
+        .into_iter()
+        .map(|p| crate::render::RetF {
+            x: x + p.x,
+            y: y + p.y,
+            w: p.w,
+            h: p.h,
+        })
+        .collect()
+}
+
+/// Borda lisa dos círculos já desenhados: para cada camada redonda de `camadas` (disco ou aro), os pixels da borda
+/// com a opacidade proporcional. Vai por cima de tudo, sem mudar as camadas originais.
+pub fn suavizar(camadas: &[crate::hud_jogo::TextoPronto]) -> Vec<crate::hud_jogo::TextoPronto> {
+    let mut saida = Vec::new();
+    for t in camadas {
+        let min =
+            |f: fn(&crate::render::RetF) -> f32| t.rects.iter().map(f).fold(f32::MAX, f32::min);
+        let max =
+            |f: fn(&crate::render::RetF) -> f32| t.rects.iter().map(f).fold(f32::MIN, f32::max);
+        let (x, y) = (min(|r| r.x), min(|r| r.y));
+        let (w, h) = (max(|r| r.x + r.w) - x, max(|r| r.y + r.h) - y);
+        if t.rects.is_empty() || (w - h).abs() > 0.5 {
+            continue; // só círculos
+        }
+        // um lote por nível de cobertura
+        let mut niveis: [Vec<crate::render::RetF>; 4] = Default::default();
+        for (p, cobertura) in crate::forma::franja(w, h, w / 2.0, t.cor, None) {
+            let nivel = ((cobertura * 4.0).ceil() as usize).clamp(1, 4) - 1;
+            niveis[nivel].push(crate::render::RetF {
+                x: x + p.x,
+                y: y + p.y,
+                w: p.w,
+                h: p.h,
             });
         }
-        y += passo;
+        for (i, rects) in niveis.into_iter().enumerate() {
+            let alfa = (f32::from(t.alfa) * (i as f32 + 0.5) / 4.0).round() as u8;
+            if !rects.is_empty() && alfa > 0 {
+                saida.push(crate::hud_jogo::TextoPronto {
+                    cor: t.cor,
+                    alfa,
+                    rects,
+                });
+            }
+        }
     }
-    v
+    saida
 }
 
 fn camada(
