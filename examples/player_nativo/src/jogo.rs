@@ -815,7 +815,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut render = RendererSdl::novo(
         &video,
         &ConfigJanela {
-            titulo: "player nativo (spike)",
+            titulo: "Jogo",
             largura: TELA.0 as u32,
             altura: TELA.1 as u32,
             software: op.software,
