@@ -381,6 +381,21 @@ pub fn carregar_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, S
     })
 }
 
+/// Fonte lisa que vem dentro do player: `"fonte": "motor/padrao.ttf"` vale em qualquer jogo, sem arquivo em `assets/`.
+pub const FONTE_PADRAO: &str = "motor/padrao.ttf";
+const BYTES_FONTE_PADRAO: &[u8] = include_bytes!("recursos/LiberationSans-Bold.ttf");
+
+/// Um arquivo do jogo com o mesmo caminho vence a fonte de dentro do player.
+fn ler_fonte<F>(arq: &str, ler: &mut F) -> Result<Vec<u8>, String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+{
+    match ler(arq) {
+        Err(_) if arq == FONTE_PADRAO => Ok(BYTES_FONTE_PADRAO.to_vec()),
+        r => r,
+    }
+}
+
 /// Carrega todos os Sprite v1 antes do primeiro quadro. A chave é o caminho JSON
 /// exato; não há normalização que permita trocar maiúsculas ou atravessar assets/.
 pub fn carregar_texto_com_assets<F>(texto: &str, mut ler: F) -> Result<Pacote, String>
@@ -401,7 +416,8 @@ where
         if !vistas.insert(arq.clone()) {
             continue;
         }
-        let bytes = ler(&arq).map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
+        let bytes =
+            ler_fonte(&arq, &mut ler).map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
@@ -412,7 +428,7 @@ where
         if !vistas.insert(arq.clone()) {
             continue;
         }
-        let bytes = ler(&arq).map_err(|m| format!("interface ({arq}): {m}"))?;
+        let bytes = ler_fonte(&arq, &mut ler).map_err(|m| format!("interface ({arq}): {m}"))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("interface ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
@@ -424,7 +440,8 @@ where
             .and_then(|m| m.estilo.fonte)
             .filter(|arq| vistas.insert(arq.clone()))
     {
-        let bytes = ler(&arq).map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
+        let bytes =
+            ler_fonte(&arq, &mut ler).map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
@@ -464,7 +481,7 @@ where
         }
     }
     for arq in caminhos {
-        let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
+        let bytes = ler_fonte(&arq, &mut ler).map_err(|e| format!("script {arq}: {e}"))?;
         if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {
             return Err(format!(
                 "script {arq}: passa de {} bytes",
@@ -1046,5 +1063,23 @@ mod testes {
             r#"{"tipo":"rpg"}"#,
         );
         assert!(!tem(&carregar_texto(&com_script).unwrap()));
+    }
+
+    #[test]
+    fn a_fonte_padrao_vem_dentro_do_player() {
+        let cena = |f: &str| {
+            format!(
+                r#"{{"formato":1,"estado":{{"interface":[{{"tipo":"texto","texto":"Olá","fonte":"{f}"}}],
+                   "interfaces":{{"loja":{{"elementos":[{{"tipo":"texto","texto":"Pão","fonte":"{f}"}}]}}}}}},"entidades":[]}}"#
+            )
+        };
+        let p = carregar_texto_com_assets(&cena(FONTE_PADRAO), |a| Err(format!("falta {a}")))
+            .expect("sem arquivo nenhum em assets");
+        assert_eq!(p.fontes.len(), 1);
+        assert!(!p.fontes[0].1.posicionar("Olá", 20.0).is_empty());
+        assert!(
+            carregar_texto_com_assets(&cena("fontes/x.ttf"), |a| Err(format!("falta {a}")))
+                .is_err()
+        );
     }
 }

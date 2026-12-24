@@ -374,6 +374,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - **Visibilidade**: `visivel`, `se` (condições de `vars`, como no HUD) e `opacidade` (vale também para os filhos).
 - **Recorte**: `recorta: true` corta tudo o que os filhos desenham fora da caixa do pai (úteis para listas e lojas). O corte é retangular; os filhos desenham por cima da borda do pai.
 - **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
+- **Fonte padrão**: `"fonte": "motor/padrao.ttf"` é uma letra lisa, com acentos, que já vem dentro do player (HUD, interface e menus); não precisa pôr arquivo em `assets/`.
 - **Barra**: `valor` e `max` (variável ou número), `direcao` (`direita`, `esquerda`, `cima`, `baixo`), `preenchimento`.
 - Limites: 1024 elementos (somando as interfaces nomeadas), 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.
 

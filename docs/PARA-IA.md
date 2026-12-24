@@ -57,6 +57,7 @@ Fatos que importam:
 - Tela lógica **800 × 450**. Posição = **centro** da entidade. Ordem das entidades = ordem de desenho (primeira fica atrás).
 - `estado.tipo`: `"rpg"` (4 direções, sem gravidade) ou `"plataforma"` (gravidade, andar e pular nativos). O movimento nativo vale para a entidade com etiqueta/nome `jogador` **sem** `Script`.
 - `Body.massa: 0` = parado/sólido fixo. `sensor: true` só avisa (evento `gatilho`), não empurra. Colisão entre dois sólidos = evento `colisao`.
+- Texto com acentos sem arquivo de fonte: `"fonte": "motor/padrao.ttf"`.
 - Jogo em pé (celular na vertical): `"tela": {"orientacao": "vertical"}`; a tela passa a ser 450 x 800. Exemplo: `jogos/chuva-de-estrelas`.
 - Para o mundo não ser infinito, cerque a tela com 4 paredes (`massa: 0`), como no modelo.
 - `Sprite {arquivo: "sprites/x.png"}` desenha PNG (RGB/RGBA 8 bits); sem imagem use `Retangulo`.

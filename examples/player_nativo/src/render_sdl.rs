@@ -50,6 +50,12 @@ fn na_grade(r: FRect, e: (f32, f32)) -> FRect {
     FRect::new(x, y, w, h)
 }
 
+/// Com a tela reduzida, uma faixa fina pode não cobrir nenhum pixel inteiro. O SDL a desenharia com 1 px, por cima da
+/// vizinha: opaca não se nota, transparente vira listra.
+fn some_na_grade(r: &FRect, e: (f32, f32)) -> bool {
+    e != (1.0, 1.0) && (r.width() * e.0 < 0.5 || r.height() * e.1 < 0.5)
+}
+
 impl RendererSdl {
     /// Zera escala, viewport e tela lógica: o canvas passa a desenhar em pixels da janela.
     fn coordenadas_da_janela(&mut self) -> Result<(), String> {
@@ -229,7 +235,8 @@ impl Renderer for RendererSdl {
         self.frects.extend(
             rects
                 .iter()
-                .map(|r| na_grade(rect_f(t, r.x, r.y, r.w, r.h), e)),
+                .map(|r| na_grade(rect_f(t, r.x, r.y, r.w, r.h), e))
+                .filter(|r| !some_na_grade(r, e)),
         );
         let r = self.canvas.fill_frects(&self.frects);
         self.canvas.set_blend_mode(sdl2::render::BlendMode::None);
