@@ -406,7 +406,7 @@ impl Aparencia {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Ativa {
     id: Option<u64>,
     ped: Pedido,
@@ -422,6 +422,8 @@ pub struct Transicoes {
     bases: HashMap<u64, crate::aparencia::Base>,
     /// Interface antes das mudanças deste quadro, para desfazer se o resultado não valer.
     ui_antes: Option<(Option<Value>, Option<Value>)>,
+    /// Imagens que o jogo tem, para recusar na hora uma que não existe (`None` = não confere).
+    imagens: Option<std::collections::HashSet<String>>,
     /// `ao_terminar` de mudanças imediatas, entregues no próximo `avancar`.
     fim: Vec<(String, Option<u64>)>,
 }
@@ -558,6 +560,28 @@ impl Transicoes {
     /// Troca as bases (cena nova).
     pub fn definir_bases(&mut self, bases: HashMap<u64, crate::aparencia::Base>) {
         self.bases = bases;
+    }
+
+    pub fn definir_imagens(&mut self, imagens: std::collections::HashSet<String>) {
+        self.imagens = Some(imagens);
+    }
+
+    /// A interface, como está agora, vale?
+    fn conferir_ui(&self, cena: &Cena) -> Result<(), String> {
+        let c = crate::interfaces::ler(&cena.estado)?;
+        let Some(tem) = &self.imagens else {
+            return Ok(());
+        };
+        let falta = c
+            .listas()
+            .flat_map(crate::ui::imagens_usadas)
+            .find(|i| !tem.contains(i) && !crate::recursos::e_embutido(i));
+        match falta {
+            Some(i) => Err(format!(
+                "interface: imagem ausente {i} (ponha a imagem em estado.sprites_extra para usá-la num script)"
+            )),
+            None => Ok(()),
+        }
     }
 
     pub fn base(&self, id: u64) -> Option<&crate::aparencia::Base> {
@@ -754,6 +778,38 @@ impl Transicoes {
 
     /// Começa uma transição. Duração 0 muda na hora. Devolve o erro, se houver.
     pub fn pedir(&mut self, cena: &mut Cena, id: Option<u64>, ped: Pedido) -> Result<(), String> {
+        if !matches!(ped.caminho, Caminho::Ui(..)) {
+            return self.aceitar(cena, id, ped);
+        }
+        // Interface: confere o destino e a partida já aqui. Um pedido errado não desfaz nem para os outros.
+        let antes: Vec<(&str, Value)> = ["interface", "interfaces"]
+            .into_iter()
+            .filter_map(|k| Some((k, cena.estado.get(k)?.clone())))
+            .collect();
+        let voltar = |cena: &mut Cena| {
+            for (k, v) in &antes {
+                cena.estado[*k] = v.clone();
+            }
+        };
+        let (ui_antes, ativas, fim) = (self.ui_antes.clone(), self.ativas.clone(), self.fim.len());
+        let r = self
+            .escrever(cena, None, &ped.caminho, ped.para.clone())
+            .and_then(|()| self.conferir_ui(cena))
+            .and_then(|()| {
+                voltar(cena);
+                self.aceitar(cena, id, ped)
+            })
+            .and_then(|()| self.conferir_ui(cena));
+        if r.is_err() {
+            voltar(cena);
+            self.ui_antes = ui_antes;
+            self.ativas = ativas;
+            self.fim.truncate(fim);
+        }
+        r
+    }
+
+    fn aceitar(&mut self, cena: &mut Cena, id: Option<u64>, ped: Pedido) -> Result<(), String> {
         if ped.caminho.precisa_alvo() && id.is_none_or(|i| cena.get(i).is_none()) {
             return Ok(()); // objeto que já morreu: ignora em silêncio
         }
@@ -1214,6 +1270,40 @@ mod testes {
             .unwrap();
         let a = *t.aparencia(id).unwrap();
         assert!(!a.cobrir && a.arco_iris == 0.0 && a.propria == Some([1.0, 2.0, 3.0]));
+    }
+
+    #[test]
+    fn mudar_ui_errado_nao_para_as_outras_mudancas() {
+        let (mut c, _, mut t) = com_aparencia();
+        t.definir_imagens(["tem.png".to_string()].into());
+        let ped = |v: Value| atalho("mudar_ui", v.as_object().unwrap(), "t").unwrap();
+        t.pedir(
+            &mut c,
+            None,
+            ped(json!({"id": "t", "campo": "cor", "valor": [200, 100, 0], "duracao": 1})),
+        )
+        .unwrap();
+        for ruim in [
+            json!({"id": "b", "campo": "estilo.imagem.arquivo", "valor": "nao.png"}),
+            json!({"id": "p", "campo": "w", "valor": "texto"}),
+            json!({"id": "p", "campo": "w", "valor": -5, "duracao": 1}),
+        ] {
+            let era = c.estado.clone();
+            assert!(t.pedir(&mut c, None, ped(ruim.clone())).is_err(), "{ruim}");
+            assert_eq!(c.estado, era, "{ruim}");
+        }
+        t.pedir(
+            &mut c,
+            None,
+            ped(json!({"id": "b", "campo": "estilo.imagem.arquivo", "valor": "tem.png"})),
+        )
+        .unwrap();
+        rodar(&mut t, &mut c, 1.1);
+        assert_eq!(
+            c.estado["interface"][0]["filhos"][0]["cor"],
+            json!([200, 100, 0])
+        );
+        crate::interfaces::ler(&c.estado).unwrap();
     }
 
     #[test]

@@ -1009,6 +1009,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let bases = crate::aparencia::bases(&cena)?;
         carregar_aparencias(&mut render, &bases, &assets, &mut texturas_troca)?;
         trans.definir_bases(bases);
+        trans.definir_imagens(assets.png.keys().cloned().collect());
     }
     let mut seq = regras::Sequencias::default();
     let mut formas_tex: HashMap<crate::particulas::Forma, SpriteHandle> = HashMap::new();
@@ -1960,6 +1961,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 let bases = crate::aparencia::bases(&cena)?;
                 carregar_aparencias(&mut render, &bases, &pk.assets, &mut texturas_troca)?;
                 trans.definir_bases(bases);
+                trans.definir_imagens(pk.assets.png.keys().cloned().collect());
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 ponteiro_ui.limpar();
