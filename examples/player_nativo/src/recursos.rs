@@ -72,7 +72,9 @@ mod testes {
             let info = l.next_frame(&mut b).unwrap();
             assert_eq!(info.color_type, png::ColorType::Rgba, "{nome}");
             assert!(
-                b.chunks_exact(4).all(|p| p[..3] == [255, 255, 255]),
+                (0..b.len())
+                    .step_by(4)
+                    .all(|i| b[i..i + 3] == [255, 255, 255]),
                 "{nome}: branca também onde é transparente, senão a borda escurece"
             );
         }

@@ -72,7 +72,7 @@ fn decodificar(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let rgba = match info.color_type {
         ColorType::Rgba => bruto[..info.buffer_size()].to_vec(),
         ColorType::Rgb => bruto[..info.buffer_size()]
-            .chunks_exact(3)
+            .chunks(3)
             .flat_map(|p| [p[0], p[1], p[2], 255])
             .collect(),
         _ => return Err("Sprite precisa ser PNG RGB ou RGBA".into()),
