@@ -71,6 +71,7 @@ Detalhes e JSON de cada item: **`docs/GUIA-RAPIDO.md`** (leia a seção do item 
 - Regras em JSON (`quando`/`se`/`fazer`): `somar`, `definir`, `destruir`, `emitir`, `parar`, `pausar`, `ui`, seletores por `etiqueta`, por `equipe` (componente `basico`) ou `{}`.
 - Várias cenas (`cenas/*.json`), menus, tela de loja, salvar/carregar, volume.
 - UI: painel, botão (com `icone`), imagem clicável, texto, barra, alternar, slider, joystick (com `vars` escreve mira/direção em variáveis suas), lista; 9-slice; `layout: "coluna"|"linha"`, `conteudo: "auto"`, rolagem.
+- Várias interfaces por cena (`estado.interfaces`): loja, mapa, ajuda; ações `abrir_interface`/`fechar_interface`/`trocar_interface` (e nos scripts), efeitos de entrada e saída, `congela`. Troca de cena com `ir_para.transicao.tipo` (fade, seco, cortinas, círculo). Veja GUIA-RAPIDO, "Várias interfaces", e `jogos/exemplo-interfaces`.
 - Componentes prontos (ex.: `vida`) e `chamar`; scripts Rhai com `ao_iniciar`, `a_cada_passo(e, dt)` etc.
 - `interpolar` (regras e `e.interpolar`): muda aos poucos cor/alfa/giro/escala do desenho, campos de componentes, `estado.*` e variáveis, com curvas e `ao_terminar`; veja GUIA-RAPIDO, "Propriedades e transições".
 - `{"esperar": segundos}` no `fazer` de uma regra faz passos em sequência; veja GUIA-RAPIDO, "Passos com espera".

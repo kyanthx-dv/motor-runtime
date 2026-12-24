@@ -18,6 +18,8 @@
 //! `estado.sprites_extra`),
 //! `e.tingir(255, 80, 80, 0.3)` (multiplica a cor do desenho e volta ao normal em 0,3 s), `e.piscar(1.0)` (some e
 //! aparece durante 1 s),
+//! `e.abrir_interface("loja")`, `e.fechar_interface("loja")`, `e.trocar_interface("loja")` (efeito e duração
+//! opcionais) e `e.interface_aberta("loja")` (ver `interfaces`),
 //! `e.destruir()`, `e.parar()` (fim de partida), `e.salvar("chave", v)` / `e.obter("chave")` (memória da própria
 //! entidade entre passos), `e.acao` (botão de ação: Espaço ou toque na metade direita), `e.sortear(a, b)` (número
 //! aleatório, o mesmo em toda partida) e `e.clonar("modelo", x, y)` / `e.clonar("modelo", x, y, vx, vy)` (cria uma
@@ -107,6 +109,7 @@ enum Cmd {
     /// Pedidos feitos por um parente (`e.pai().destruir()` etc.).
     PropEm(u64, Box<crate::transicoes::Pedido>),
     DestruirEm(u64),
+    Interface(crate::interfaces::Pedido),
     ChamarEm(u64, String, serde_json::Map<String, Value>),
 }
 
@@ -321,6 +324,8 @@ struct Dados {
     /// Pais e filhos, no começo do passo (só leitura).
     arvore: Arvore,
     cmds: Vec<Cmd>,
+    /// Interfaces nomeadas abertas no começo do passo (`interface_aberta`).
+    abertas: Rc<HashSet<String>>,
     /// Bytes já pedidos nesta chamada (só o Luau limita por aqui).
     peso: usize,
 }
@@ -703,6 +708,7 @@ fn criar_engine() -> (Engine, Foto) {
     e.register_fn("parar", |e: &mut Ent| {
         e.0.borrow_mut().cmds.push(Cmd::Parar);
     });
+    registrar_interfaces(&mut e);
     let foto: Foto = Rc::new(RefCell::new((Value::Null, None, Rc::new(()))));
     registrar_math(&mut e, &foto);
     registrar_dados(&mut e);
@@ -728,6 +734,44 @@ fn criar_engine() -> (Engine, Foto) {
         json_para_dyn(e.0.borrow().mem.get(chave.as_str()))
     });
     (e, foto)
+}
+
+/// `abrir_interface`, `fechar_interface`, `trocar_interface` (com efeito e duração opcionais) e `interface_aberta`.
+fn registrar_interfaces(e: &mut Engine) {
+    use crate::interfaces::{Acao, Pedido};
+    fn pedir(e: &mut Ent, a: Acao, nome: &str, efeito: Option<&str>, dur: Option<f64>) {
+        let c = match Pedido::de_script(a, nome, efeito, dur) {
+            Ok(p) => Cmd::Interface(p),
+            Err(m) => Cmd::Erro(m),
+        };
+        e.0.borrow_mut().cmds.push(c);
+    }
+    for (funcao, a) in [
+        ("abrir_interface", Acao::Abrir),
+        ("fechar_interface", Acao::Fechar),
+        ("trocar_interface", Acao::Trocar),
+    ] {
+        e.register_fn(funcao, move |e: &mut Ent, nome: ImmutableString| {
+            pedir(e, a, &nome, None, None);
+        });
+        e.register_fn(
+            funcao,
+            move |e: &mut Ent, nome: ImmutableString, efeito: ImmutableString| {
+                pedir(e, a, &nome, Some(&efeito), None);
+            },
+        );
+        e.register_fn(
+            funcao,
+            move |e: &mut Ent, nome: ImmutableString, efeito: ImmutableString, dur: Dynamic| {
+                // Duração que não é número vira erro (`NaN` é recusado).
+                let d = numero(&dur).unwrap_or(f64::NAN);
+                pedir(e, a, &nome, Some(&efeito), Some(d));
+            },
+        );
+    }
+    e.register_fn("interface_aberta", |e: &mut Ent, nome: ImmutableString| {
+        e.0.borrow().abertas.contains(nome.as_str())
+    });
 }
 
 /// Métodos de escrita em `estado.dados` (a leitura é a variável `dados`, ver `registrar_math`).
@@ -812,6 +856,16 @@ fn registrar_dados(e: &mut Engine) {
 const APELIDOS_EM_INGLES: &str = r#"
 fn destroy() { this.destruir() }
 fn stop() { this.parar() }
+fn open_interface(name) { this.abrir_interface(name) }
+fn open_interface(name, effect) { this.abrir_interface(name, effect) }
+fn open_interface(name, effect, seconds) { this.abrir_interface(name, effect, seconds) }
+fn close_interface(name) { this.fechar_interface(name) }
+fn close_interface(name, effect) { this.fechar_interface(name, effect) }
+fn close_interface(name, effect, seconds) { this.fechar_interface(name, effect, seconds) }
+fn switch_interface(name) { this.trocar_interface(name) }
+fn switch_interface(name, effect) { this.trocar_interface(name, effect) }
+fn switch_interface(name, effect, seconds) { this.trocar_interface(name, effect, seconds) }
+fn is_interface_open(name) { this.interface_aberta(name) }
 fn clone(model, x, y) { this.clonar(model, x, y) }
 fn clone(model, x, y, vx, vy) { this.clonar(model, x, y, vx, vy) }
 fn get(name) { this.ler(name) }
@@ -973,6 +1027,8 @@ pub struct SaidaScripts {
     pub tintas: Vec<(u64, crate::tintas::Pedido)>,
     /// `e.interpolar`: (objeto, pedido).
     pub props: Vec<(Option<u64>, crate::transicoes::Pedido)>,
+    /// `abrir_interface` e companhia, na ordem pedida.
+    pub interfaces: Vec<crate::interfaces::Pedido>,
 }
 
 pub struct Scripts {
@@ -993,6 +1049,7 @@ pub struct Scripts {
     rng: u64,
     acao: bool,
     tempo: f64,
+    abertas: Rc<HashSet<String>>,
 }
 
 /// Cópia de `estado.dados` para os scripts (`{}` quando o jogo não tem).
@@ -1121,11 +1178,17 @@ impl Scripts {
             rng: SEMENTE_SORTEIO,
             acao: false,
             tempo: 0.0,
+            abertas: Rc::new(HashSet::new()),
         })
     }
 
     pub fn vazio(&self) -> bool {
         self.instancias.is_empty()
+    }
+
+    /// Interfaces nomeadas abertas agora, para `interface_aberta` (quem chama avisa antes do passo).
+    pub fn definir_interfaces_abertas(&mut self, abertas: HashSet<String>) {
+        self.abertas = Rc::new(abertas);
     }
 
     /// Roda os scripts de um passo (depois da física e das regras). `eventos` são os `gatilho`/`colisao` do passo.
@@ -1290,6 +1353,7 @@ impl Scripts {
             outros: Rc::clone(&self.outros),
             arvore: Rc::clone(&self.arvore),
             cmds: Vec::new(),
+            abertas: Rc::clone(&self.abertas),
             peso: 0,
         };
         let ent = Ent(Rc::new(RefCell::new(dados)));
@@ -1390,6 +1454,7 @@ impl Scripts {
                     saida.destruiu = true;
                 }
                 Cmd::Parar => saida.parar = true,
+                Cmd::Interface(p) => saida.interfaces.push(p),
                 Cmd::Chamar {
                     alvo,
                     comando,
@@ -1492,12 +1557,16 @@ mod testes {
     use serde_json::json;
 
     fn cena() -> Cena {
+        cena_com_script("scripts/a.rhai")
+    }
+
+    fn cena_com_script(arquivo: &str) -> Cena {
         let texto = json!({
             "formato": 1,
             "estado": {"vars": {"pontos": 0, "fim": false, "ox": 0, "oy": 0, "ol": 0, "oa": 0}},
             "entidades": [
                 {"id": 1, "nome": "a", "Transform": {"x": 10, "y": 20}, "Velocity": {"vx": 0, "vy": 0},
-                 "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}, "Script": {"arquivo": "scripts/a.rhai"}},
+                 "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}, "Script": {"arquivo": arquivo}},
                 {"id": 2, "nome": "b", "Etiquetas": ["moeda"], "Transform": {"x": 0, "y": 0},
                  "Retangulo": {"w": 4, "h": 4, "cor": [1, 2, 3]}}
             ]
@@ -2048,5 +2117,52 @@ mod testes {
         assert_eq!(c.var_ler("vida").unwrap().as_f64(), Some(7.0));
         c.flush();
         assert!(c.find("tronco").is_none());
+    }
+
+    #[test]
+    fn scripts_pedem_interfaces_em_rhai_e_luau() {
+        use crate::interfaces::{Acao, Efeito, Pedido};
+        let rhai = r#"fn a_cada_passo(e, dt) {
+            if e.interface_aberta("loja") && e.is_interface_open("loja") { e.x = 7; }
+            e.abrir_interface("loja");
+            e.fechar_interface("mapa", "zoom");
+            e.trocar_interface("loja", "fade", 1);
+            e.open_interface("a"); e.close_interface("b"); e.switch_interface("c", "seco", 0.5);
+            e.abrir_interface("loja", "girar");
+        }"#;
+        let luau = r#"function a_cada_passo(e, dt)
+            if e:interface_aberta("loja") and e:is_interface_open("loja") then e.x = 7 end
+            e:abrir_interface("loja")
+            e:fechar_interface("mapa", "zoom")
+            e:trocar_interface("loja", "fade", 1)
+            e:open_interface("a") e:close_interface("b") e:switch_interface("c", "seco", 0.5)
+            e:abrir_interface("loja", "girar")
+        end"#;
+        for (arquivo, src) in [("scripts/a.rhai", rhai), ("scripts/a.luau", luau)] {
+            let mut c = cena_com_script(arquivo);
+            let mut s = Scripts::novo(&[(arquivo.to_string(), src.to_string())], &c).unwrap();
+            s.definir_interfaces_abertas(HashSet::from(["loja".to_string()]));
+            let saida = s.passo(&mut c, 1.0 / 60.0, &[], false);
+            let p = |acao, nome: &str, efeito, duracao| Pedido {
+                acao,
+                nome: nome.to_string(),
+                efeito,
+                duracao,
+            };
+            assert_eq!(
+                saida.interfaces,
+                vec![
+                    p(Acao::Abrir, "loja", None, None),
+                    p(Acao::Fechar, "mapa", Some(Efeito::Zoom), None),
+                    p(Acao::Trocar, "loja", Some(Efeito::Fade), Some(1.0)),
+                    p(Acao::Abrir, "a", None, None),
+                    p(Acao::Fechar, "b", None, None),
+                    p(Acao::Trocar, "c", Some(Efeito::Seco), Some(0.5)),
+                ],
+                "{arquivo}"
+            );
+            assert_eq!(saida.erros.len(), 1, "{arquivo}: {:?}", saida.erros);
+            assert_eq!(c.numero(1, "Transform", "x"), Some(7.0), "{arquivo}");
+        }
     }
 }

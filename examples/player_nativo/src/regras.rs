@@ -14,6 +14,8 @@
 //!   no instante em que a regra dispara (regras e ações anteriores já mudaram as variáveis). Sem `se`, sempre vale.
 //! - Ações rodam na ordem do array. Entidade destruída por uma regra não dispara regras em eventos seguintes do mesmo lote
 //!   (várias regras do MESMO evento ainda a enxergam: ela só some no `flush`).
+//! - `{"abrir_interface":{"nome":"loja"}}`, `fechar_interface` e `trocar_interface` (ver `interfaces`; `efeito` e
+//!   `duracao` opcionais).
 //! - `{"pausar":{}}` abre o menu de pausa (ex.: regra `ui` de um botão `btn_pausa` da interface).
 //! - `{"dialogo":{"nome":"velho"}}` abre um diálogo de `estado.dialogos` (ver `dialogo`).
 //! - `{"parar":{}}` congela a simulação (fim de partida): o player continua desenhando e espera reiniciar (R ou toque).
@@ -21,7 +23,6 @@
 //!   (ver `progresso`). Depois de `ir_para` ou `parar` o resto do lote não vale mais.
 //! - `emitir` só devolve o nome (o áudio do PR 7 vai consumir); `somar`/`definir` usam as variáveis de `estado.vars`.
 //! - Variáveis e tipos são conferidos na carga: erro de regra para o carregamento com mensagem clara.
-use crate::render::Cor;
 use runtime_core::Cena;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -130,10 +131,12 @@ pub enum Acao {
         comando: String,
         args: serde_json::Map<String, Value>,
     },
-    /// Troca de cena, com transição (cor e duração) se pedida.
+    /// `abrir_interface`, `fechar_interface`, `trocar_interface`.
+    Interface(crate::interfaces::Pedido),
+    /// Troca de cena, com transição se pedida.
     IrPara {
         cena: String,
-        transicao: Option<(Cor, f64)>,
+        transicao: Option<crate::efeitos::Transicao>,
     },
     Salvar,
     /// Inverte uma variável booleana.
@@ -196,7 +199,9 @@ pub struct Saida {
     /// Alguma regra pediu `ir_para` (nome da cena).
     pub ir_para: Option<String>,
     /// Transição pedida junto do `ir_para`.
-    pub transicao: Option<(Cor, f64)>,
+    pub transicao: Option<crate::efeitos::Transicao>,
+    /// Pedidos de interfaces nomeadas, na ordem das regras.
+    pub interfaces: Vec<crate::interfaces::Pedido>,
     /// Efeitos de tela e câmera pedidos neste lote.
     pub efeitos: Vec<crate::efeitos::Efeito>,
     /// Efeitos no desenho dos objetos (`tingir`, `piscar`): (objeto, pedido).
@@ -453,7 +458,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest/dados)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest/dados/abrir_interface/fechar_interface/trocar_interface)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     if let Some(alvo) = corpo.get("alvo").and_then(Value::as_str) {
@@ -565,6 +570,14 @@ fn acao(
         "dados" => {
             let (nome, op) = crate::dados::ler_acao(corpo, onde, &crate::dados::nomes(estado))?;
             Ok(Acao::Dados { nome, op })
+        }
+        "abrir_interface" | "fechar_interface" | "trocar_interface" => {
+            let a = match chave.as_str() {
+                "abrir_interface" => crate::interfaces::Acao::Abrir,
+                "fechar_interface" => crate::interfaces::Acao::Fechar,
+                _ => crate::interfaces::Acao::Trocar,
+            };
+            crate::interfaces::ler_acao(a, corpo, onde, estado).map(Acao::Interface)
         }
         "dialogo" => {
             let nome = corpo
@@ -784,11 +797,11 @@ fn acao(
     }
 }
 
-/// Ids de todos os elementos de `estado.interface` (qualquer nível, inclusive os gerados por listas). Interface
+/// Ids de todos os elementos de `estado.interface` e das nomeadas (qualquer nível, inclusive os gerados por listas). Interface
 /// inválida não derruba a leitura das regras: o erro dela aparece quando a interface é lida.
 fn ids_da_interface(estado: &Value) -> Vec<String> {
-    crate::ui::ler(estado)
-        .map(|e| crate::ui::ids(&e))
+    crate::interfaces::ler(estado)
+        .map(|c| c.listas().flat_map(crate::ui::ids).collect())
         .unwrap_or_default()
 }
 
@@ -830,11 +843,22 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                 && !n.starts_with("dialogo.")
                 && !n.starts_with("quest.")
                 && !n.starts_with("transicao.")
+                && !n.starts_with("interface.")
                 && n != "coletavel.coletou"
             {
                 return Err(format!(
                     "{onde}.quando: não existe o gatilho \"{n}\" em estado.componentes"
                 ));
+            }
+            if let Some(resto) = n.strip_prefix("interface.") {
+                let nome = resto
+                    .strip_prefix("abriu.")
+                    .or_else(|| resto.strip_prefix("fechou."));
+                if !nome.is_some_and(|x| crate::interfaces::nomes(estado).iter().any(|i| i == x)) {
+                    return Err(format!(
+                        "{onde}.quando: \"{n}\" é interface.abriu.<nome> ou interface.fechou.<nome>, com um nome de estado.interfaces"
+                    ));
+                }
             }
             comp = Some(n.to_string());
             let a = match q.get("a") {
@@ -848,7 +872,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
             })?;
             if !ids_da_interface(estado).iter().any(|i| i == id) {
                 return Err(format!(
-                    "{onde}.quando: não existe elemento \"{id}\" em estado.interface"
+                    "{onde}.quando: não existe elemento \"{id}\" em estado.interface nem em estado.interfaces"
                 ));
             }
             let tipo = match q.get("tipo").map(Value::as_str) {
@@ -1118,6 +1142,7 @@ fn executar(
             }
             Acao::Pausar => saida.pausar = true,
             Acao::Dialogo(n) => saida.dialogo = Some(n.clone()),
+            Acao::Interface(p) => saida.interfaces.push(p.clone()),
             Acao::Tempo(p) => saida.tempo.push(*p),
             Acao::Salvar => saida.salvar = true,
             Acao::Alternar(v) => {
@@ -2052,5 +2077,49 @@ mod testes {
             "interface": [{"id":"b","tipo":"painel","w":1,"h":1,"clicavel":true}],
             "regras": [{"quando":{"evento":"ui","nome":"b"},"fazer":[{"alternar":{"variavel":"n"}}]}]});
         assert!(ler(&ruim).unwrap_err().contains("booleana"));
+    }
+
+    #[test]
+    fn acoes_e_eventos_de_interface() {
+        use crate::interfaces::{Acao as AcaoUi, Pedido};
+        let estado = json!({"vars": {"n": 0},
+            "interfaces": {"loja": {"elementos": [{"id": "sair", "tipo": "botao", "w": 4, "h": 4}]}},
+            "regras": [
+                {"quando": {"evento": "ui", "nome": "sair"},
+                 "fazer": [{"fechar_interface": {"nome": "loja", "efeito": "zoom", "duracao": 1}},
+                           {"abrir_interface": {"nome": "loja"}},
+                           {"trocar_interface": {"nome": "loja"}}]},
+                {"quando": {"evento": "componente", "nome": "interface.abriu.loja"},
+                 "fazer": [{"somar": {"variavel": "n", "valor": 1}}]}]});
+        let r = ler(&estado).unwrap();
+        let Acao::Interface(p) = &r[0].fazer[0] else {
+            panic!("ação de interface");
+        };
+        assert_eq!(
+            p,
+            &Pedido {
+                acao: AcaoUi::Fechar,
+                nome: "loja".into(),
+                efeito: Some(crate::interfaces::Efeito::Zoom),
+                duracao: Some(1.0),
+            }
+        );
+        let erro = |acao: Value| {
+            let mut e = estado.clone();
+            e["regras"] = json!([{"quando": {"evento": "ui", "nome": "sair"}, "fazer": [acao]}]);
+            ler(&e).unwrap_err()
+        };
+        assert!(erro(json!({"abrir_interface": {"nome": "mapa"}})).contains("\"mapa\""));
+        assert!(erro(json!({"abrir_interface": {}})).contains("`nome`"));
+        assert!(erro(json!({"fechar_interface": {"nome": "loja", "x": 1}})).contains("\"x\""));
+        assert!(
+            erro(json!({"trocar_interface": {"nome": "loja", "efeito": "x"}})).contains("fade")
+        );
+        assert!(
+            erro(json!({"abrir_interface": {"nome": "loja", "duracao": 9}})).contains("duracao")
+        );
+        let mut e = estado.clone();
+        e["regras"][1]["quando"]["nome"] = json!("interface.abriu.mapa");
+        assert!(ler(&e).unwrap_err().contains("interface.abriu.mapa"));
     }
 }

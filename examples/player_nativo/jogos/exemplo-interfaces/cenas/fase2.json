@@ -1,0 +1,212 @@
+{
+ "formato": 1,
+ "estado": {
+  "vars": {
+   "moedas": 0,
+   "pocoes": 0
+  },
+  "interface": [
+   {
+    "tipo": "texto",
+    "texto": "FASE 2   moedas: {moedas}   pocoes: {pocoes}",
+    "ancora": "topo",
+    "y": 16,
+    "escala": 2,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   {
+    "id": "voltar",
+    "tipo": "botao",
+    "w": 160,
+    "h": 48,
+    "texto": "VOLTAR",
+    "estilo": {
+     "cor": [
+      46,
+      110,
+      200
+     ],
+     "raio": 10,
+     "borda": {
+      "largura": 2,
+      "cor": [
+       255,
+       255,
+       255
+      ]
+     }
+    },
+    "hover": {
+     "opacidade": 0.85
+    },
+    "pressionado": {
+     "opacidade": 0.7
+    },
+    "ancora": "base",
+    "y": -24
+   }
+  ],
+  "regras": [
+   {
+    "quando": {
+     "evento": "ui",
+     "nome": "voltar"
+    },
+    "fazer": [
+     {
+      "ir_para": {
+       "cena": "principal",
+       "transicao": {
+        "tipo": "circulo",
+        "cor": [
+         0,
+         0,
+         0
+        ],
+        "duracao": 0.5
+       }
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 9,
+   "nome": "fundo",
+   "Transform": {
+    "x": 400,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 1000,
+    "h": 450,
+    "cor": [
+     90,
+     50,
+     70
+    ]
+   }
+  },
+  {
+   "id": 1,
+   "nome": "parede_1",
+   "Transform": {
+    "x": 400,
+    "y": -10
+   },
+   "Retangulo": {
+    "w": 820,
+    "h": 20,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 820,
+    "h": 20,
+    "massa": 0
+   }
+  },
+  {
+   "id": 2,
+   "nome": "parede_2",
+   "Transform": {
+    "x": 400,
+    "y": 460
+   },
+   "Retangulo": {
+    "w": 820,
+    "h": 20,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 820,
+    "h": 20,
+    "massa": 0
+   }
+  },
+  {
+   "id": 3,
+   "nome": "parede_3",
+   "Transform": {
+    "x": -10,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 470,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 20,
+    "h": 470,
+    "massa": 0
+   }
+  },
+  {
+   "id": 4,
+   "nome": "parede_4",
+   "Transform": {
+    "x": 810,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 20,
+    "h": 470,
+    "cor": [
+     40,
+     70,
+     110
+    ]
+   },
+   "Body": {
+    "w": 20,
+    "h": 470,
+    "massa": 0
+   }
+  },
+  {
+   "id": 10,
+   "nome": "bola",
+   "Transform": {
+    "x": 150,
+    "y": 300
+   },
+   "Velocity": {
+    "vx": 140,
+    "vy": 90
+   },
+   "Retangulo": {
+    "w": 34,
+    "h": 34,
+    "cor": [
+     120,
+     230,
+     140
+    ]
+   },
+   "Body": {
+    "w": 34,
+    "h": 34,
+    "massa": 1,
+    "quique": 1
+   }
+  }
+ ]
+}

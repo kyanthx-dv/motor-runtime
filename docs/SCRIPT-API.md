@@ -35,6 +35,10 @@ Cada item tem o nome em inglês e o original em português (os dois funcionam; o
 | `e.parent()`, `e.children()`, `e.child("nome")` / `e.child(0)` | `e.pai()`, `e.filhos()`, `e.filho(..)` | pai e filhos (componente `Pai`); o objeto devolvido tem `id`, `nome`, `x`, `y`, `attr`, `interpolar`, `destruir`, `chamar`, `pai`, `filhos`, `filho`. `()` = não existe |
 | `e.destroy()` | `e.destruir()` | remove a entidade |
 | `e.stop()` | `e.parar()` | fim de partida |
+| `e.open_interface("loja")` | `e.abrir_interface(..)` | abre uma interface de `estado.interfaces`; 2º argumento opcional = efeito, 3º = duração em segundos (só naquela vez) |
+| `e.close_interface("loja")` | `e.fechar_interface(..)` | fecha (mesmos argumentos) |
+| `e.switch_interface("loja")` | `e.trocar_interface(..)` | fecha as outras nomeadas e abre esta (mesmos argumentos) |
+| `e.is_interface_open("loja")` | `e.interface_aberta(..)` | `true`/`false`, como estava no começo do passo |
 | `e.clone("modelo", x, y)` / `e.clone("modelo", x, y, vx, vy)` | `e.clonar(...)` | cria cópia da entidade chamada "modelo" |
 | `e.attr("Comp", "campo")` | `e.atributo(...)` | atributo de componente próprio |
 | `e.attr_of("nome", "Comp", "campo")` | `e.atributo_de(...)` | atributo de outro objeto |

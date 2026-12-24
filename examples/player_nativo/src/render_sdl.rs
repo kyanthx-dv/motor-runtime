@@ -42,8 +42,8 @@ fn na_grade(r: FRect, e: (f32, f32)) -> FRect {
     let lado = |ini: f32, tam: f32, k: f32| {
         let a = (ini * k).round();
         let b = ((ini + tam) * k).round();
-        // a folga evita que 8,9999 vire 8 quando o SDL volta a multiplicar pela escala
-        ((a + 0.01) / k, (b - a) / k)
+        // a folga evita que 8,9999 vire 8 quando o SDL volta a multiplicar pela escala (na posição e no tamanho)
+        ((a + 0.01) / k, (b - a + 0.01) / k)
     };
     let (x, w) = lado(r.x(), r.width(), e.0);
     let (y, h) = lado(r.y(), r.height(), e.1);

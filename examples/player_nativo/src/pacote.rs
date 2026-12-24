@@ -406,8 +406,9 @@ where
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
     }
-    // Fontes da interface (`estado.interface`).
-    for arq in crate::ui::fontes_usadas(&crate::ui::ler(&pacote.cena.estado)?) {
+    // Fontes da interface (`estado.interface` e `estado.interfaces`).
+    let conjunto = crate::interfaces::ler(&pacote.cena.estado)?;
+    for arq in conjunto.listas().flat_map(crate::ui::fontes_usadas) {
         if !vistas.insert(arq.clone()) {
             continue;
         }
@@ -578,8 +579,8 @@ where
         crate::tilemap::conferir(m, info.largura, info.altura)?;
     }
     // Imagens da interface (`estilo.imagem`): carregadas junto; erro de `estado.interface` aparece depois, ao ler.
-    if let Ok(els) = crate::ui::ler(&cena.estado) {
-        for caminho in crate::ui::imagens_usadas(&els) {
+    if let Ok(conjunto) = crate::interfaces::ler(&cena.estado) {
+        for caminho in conjunto.listas().flat_map(crate::ui::imagens_usadas) {
             if cache.png.contains_key(&caminho) {
                 continue;
             }

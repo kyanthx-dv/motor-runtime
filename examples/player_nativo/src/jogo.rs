@@ -999,16 +999,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
-    let mut interface = if modo_pacote {
-        crate::ui::ler(&cena.estado)?
+    // `estado.interface` (sempre na tela) e a pilha das nomeadas (`estado.interfaces`).
+    let conjunto = if modo_pacote {
+        crate::interfaces::ler(&cena.estado)?
     } else {
-        Vec::new()
+        Default::default()
     };
     // Componentes (`estado.componentes`): definições e a fila de comandos chamados (valem no começo do passo seguinte).
     let mut defs_comp = crate::componentes::ler(&cena.estado)?;
     let mut fila_comp: Vec<crate::componentes::Chamada> = Vec::new();
     let mut imagens_ui: ImagensUi = HashMap::new();
-    carregar_imagens_ui(&mut render, &interface, &assets, &mut imagens_ui)?;
+    for lista in conjunto.listas() {
+        carregar_imagens_ui(&mut render, lista, &assets, &mut imagens_ui)?;
+    }
+    let mut interface = conjunto.fixa;
+    let mut telas = crate::interfaces::Gerente::novo(conjunto.nomeadas);
     // Regras de jogo: validadas na carga; etiquetas lidas uma vez. `ids_visuais` acompanha `visuais`/`sprites_prontos`
     // (uma entrada por entidade com Transform, na ordem da cena) para sobreviver às entidades destruídas.
     let mut regras_jogo = if modo_pacote {
@@ -1078,7 +1083,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             progresso::conferir_persistidas(&pk.cena.estado, &persistir, n, &cena.estado)?;
             let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            crate::ui::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            crate::interfaces::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             crate::camadas::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             for d in regras::destinos(&r) {
                 if !destinos.contains(&d) {
@@ -1147,8 +1152,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Default::default()
     };
-    let mut troca_pendente: Option<(Destino, f64, crate::render::Cor)> = None;
-    let mut fade_ao_entrar: Option<(crate::render::Cor, f64)> = None;
+    let mut troca_pendente: Option<(Destino, f64, efeitos::Transicao)> = None;
+    let mut transicao_ao_entrar: Option<efeitos::Transicao> = None;
     // Valores das variáveis persistidas na entrada da cena atual (reiniciar a cena volta a eles).
     let mut ao_entrar = progresso::capturar(&cena, &persistir);
     // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
@@ -1283,7 +1288,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
         // Cursor de jogo escondido (e não liberado): o mouse não age sobre a interface.
+        // Interface que congela o jogo é como um menu: o mouse volta a agir.
         let mouse_oculto = !cursor_livre
+            && !telas.congela()
             && !cursor_cena_menu
             && matches!(
                 cursores.as_ref().and_then(|c| c.jogo.as_ref()),
@@ -1388,7 +1395,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 _ => {}
             }
             // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
-            if modo_pacote && !menu_aberto(&menu) && !interface.is_empty() {
+            if modo_pacote && !menu_aberto(&menu) && (!interface.is_empty() || !telas.vazio()) {
                 match &ev {
                     Event::MouseMotion { x, y, which, .. }
                         if *which != MOUSE_DO_TOQUE && !mouse_oculto =>
@@ -1842,11 +1849,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 tintas.limpar();
                 trans.limpar();
                 seq.limpar();
-                if let Some((cor, d)) = fade_ao_entrar.take() {
-                    fx.iniciar(efeitos::Efeito {
-                        tipo: efeitos::Tipo::FadeEntrada { cor },
-                        duracao: d,
-                    });
+                if let Some(e) = transicao_ao_entrar.take().and_then(|t| t.entrada()) {
+                    fx.iniciar(e);
                 }
                 let alvo = alvo.filter(|n| n != "principal");
                 let pk = carregar_pacote(origem, alvo.as_deref())?;
@@ -1873,8 +1877,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 ao_entrar = progresso::capturar(&cena, &persistir);
                 cena_atual = alvo;
                 hud_elementos = hud_jogo::ler(&cena.estado)?;
-                interface = crate::ui::ler(&cena.estado)?;
-                carregar_imagens_ui(&mut render, &interface, &pk.assets, &mut imagens_ui)?;
+                let conjunto = crate::interfaces::ler(&cena.estado)?;
+                for lista in conjunto.listas() {
+                    carregar_imagens_ui(&mut render, lista, &pk.assets, &mut imagens_ui)?;
+                }
+                interface = conjunto.fixa;
+                telas = crate::interfaces::Gerente::novo(conjunto.nomeadas);
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 ponteiro_ui.limpar();
@@ -1925,7 +1933,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 1
             } else if ponteiro_ui.sobre_algo() {
                 2
-            } else if cursor_cena_menu || cursor_livre {
+            } else if cursor_cena_menu || cursor_livre || telas.congela() {
                 1
             } else {
                 0
@@ -1949,6 +1957,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
         fx.avancar(real);
+        telas.avancar(real);
         if let Some(m) = &mut menu {
             m.animar(real as f32);
             for s in m.tomar_sons() {
@@ -1964,9 +1973,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         if let Some(p) = &mut troca_pendente {
             p.1 -= real;
             if p.1 <= 0.0 {
-                let (dest, d, cor) = troca_pendente.take().expect("pendente");
+                let (dest, _, t) = troca_pendente.take().expect("pendente");
                 destino = Some(dest);
-                fade_ao_entrar = Some((cor, d));
+                transicao_ao_entrar = Some(t);
             }
         }
         // Diálogo: a caixa usa a interface; cliques nela e o texto aparecendo andam em tempo real (o jogo pode estar parado).
@@ -2009,7 +2018,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     tecla: falar_tecla,
                     botao,
                     toque,
-                    ocupado: dialogo_estava_aberto || d.aberto() || menu_aberto(&menu),
+                    ocupado: dialogo_estava_aberto
+                        || d.aberto()
+                        || menu_aberto(&menu)
+                        || telas.congela(),
                 };
                 if let Some(nome) = falar.passo(&mut cena, entrada) {
                     if let Err(e) = d.iniciar(&nome) {
@@ -2029,14 +2041,26 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let menu_trava = dialogo_trava
             || menu_aberto(&menu)
                 && (padroes.pausa_congela || !menu.as_ref().is_some_and(Controlador::pausa_aberta));
-        let passos = if pausado || fim || menu_trava || troca_pendente.is_some() {
+        let parado = pausado || fim || menu_trava || troca_pendente.is_some();
+        // Interface com `congela`: a simulação para, mas os cliques e eventos dela ainda viram regras.
+        let congelado = telas.congela();
+        if congelado {
+            coletar_tecla = false;
+        }
+        let so_interface = !parado
+            && congelado
+            && (!ui_eventos.is_empty()
+                || !ponteiro_ui.ajustes.is_empty()
+                || !eventos_dialogo.is_empty()
+                || !fila_comp.is_empty());
+        let passos = if parado || congelado {
             0
         } else {
             relogio.quadro(tempo.avancar(real)).passos
         };
         particulas.avancar(f64::from(passos) * DT_FIXO);
         tintas.avancar(f64::from(passos) * DT_FIXO);
-        for _ in 0..passos {
+        for _ in 0..passos.max(u32::from(so_interface)) {
             let (dirs, acao, eixo, apertados) = controles_ui.estado();
             controles_ui.passo_lido();
             for nome in controles_ui.nomes_livres() {
@@ -2107,28 +2131,32 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         cena.var_definir(&format!("botao_{nome}"), &serde_json::json!(apertado));
                 }
             }
-            // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
-            anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
-            let (ev_trans, er_trans) = trans.avancar(&mut cena, DT_CHAMADA);
-            for erro in &er_trans {
-                let cena_nome = cena_atual.as_deref().unwrap_or("principal");
-                if registro_erros.registrar(cena_nome, "interpolar", erro) {
-                    eprintln!("player: {erro}");
-                    registro_erros.gravar();
+            // Com a interface congelando o jogo, só os eventos dela e as regras andam: nada de simulação.
+            let mut evs = Vec::new();
+            if !so_interface {
+                // Posições de antes do passo, só para o desenho interpolar; o jogo não lê isto.
+                anterior.guardar(cena.posicoes().map(|(_, x, y)| (x, y)));
+                let (ev_trans, er_trans) = trans.avancar(&mut cena, DT_CHAMADA);
+                for erro in &er_trans {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "interpolar", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
                 }
-            }
-            crate::animacao_auto::antes(&mut cena);
-            crate::ia::antes(&mut cena, DT_CHAMADA);
-            if !cat_armas.vazio() {
-                armas.antes(&mut cena, DT_CHAMADA);
-            }
-            cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
-            // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
-            let mut evs = cena.eventos_pendentes();
-            evs.extend(ev_trans);
-            evs.extend(crate::animacao_auto::depois(&mut cena));
-            if let Some(q) = &mut quests {
-                eventos_dialogo.extend(q.passo(&mut cena));
+                crate::animacao_auto::antes(&mut cena);
+                crate::ia::antes(&mut cena, DT_CHAMADA);
+                if !cat_armas.vazio() {
+                    armas.antes(&mut cena, DT_CHAMADA);
+                }
+                cena.avancar(DT_CHAMADA, tela_viva).map_err(|e| e.detalhe)?;
+                // Os eventos do passo são sempre consumidos (senão a fila cresce sem limite); no pacote, viram regras.
+                evs = cena.eventos_pendentes();
+                evs.extend(ev_trans);
+                evs.extend(crate::animacao_auto::depois(&mut cena));
+                if let Some(q) = &mut quests {
+                    eventos_dialogo.extend(q.passo(&mut cena));
+                }
             }
             for nome in eventos_dialogo.drain(..) {
                 evs.push((
@@ -2146,7 +2174,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     serde_json::json!({"nome": id, "tipo": tipo}),
                 ));
             }
-            if crate::coletaveis::Coletaveis::existe(&cena) {
+            if !so_interface && crate::coletaveis::Coletaveis::existe(&cena) {
                 let c = coletaveis.passo(
                     &mut cena,
                     &etiquetas,
@@ -2187,7 +2215,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             } else {
                 coletar_tecla = false;
             }
-            if !cat_armas.vazio() {
+            if !so_interface && !cat_armas.vazio() {
                 let a = armas.passo(&mut cena, &cat_armas, DT_CHAMADA, &evs, false);
                 for erro in &a.erros {
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");
@@ -2301,7 +2329,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     &etiquetas,
                     &evs,
                     &mut seq,
-                    DT_CHAMADA,
+                    if so_interface { 0.0 } else { DT_CHAMADA },
                 )?;
                 for erro in &saida.erros {
                     let cena_nome = cena_atual.as_deref().unwrap_or("principal");
@@ -2333,6 +2361,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     entrada.soltar_tudo();
                     if let Some(m) = &mut menu {
                         m.abrir_pausa();
+                    }
+                }
+                for p in &saida.interfaces {
+                    match telas.pedir(p) {
+                        Ok(ev) => eventos_dialogo.extend(ev),
+                        Err(erro) => {
+                            let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                            if registro_erros.registrar(cena_nome, "regras", &erro) {
+                                eprintln!("player: {erro}");
+                                registro_erros.gravar();
+                            }
+                        }
                     }
                 }
                 if saida.salvar || saida.ir_para.is_some() {
@@ -2379,14 +2419,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     } else {
                         Some(n.clone())
                     };
-                    match saida.transicao {
-                        // Com transição: a tela escurece, o jogo espera, e só então a cena troca.
-                        Some((cor, d)) => {
-                            fx.iniciar(efeitos::Efeito {
-                                tipo: efeitos::Tipo::FadeSaida { cor },
-                                duracao: d,
-                            });
-                            troca_pendente = Some((Destino::Cena(n), d, cor));
+                    match saida.transicao.and_then(|t| Some((t, t.saida()?))) {
+                        // Com transição: a tela é coberta, o jogo espera, e só então a cena troca.
+                        Some((t, cobrir)) => {
+                            fx.iniciar(cobrir);
+                            troca_pendente = Some((Destino::Cena(n), t.duracao, t));
                             entrada.soltar_tudo();
                         }
                         None => destino = Some(Destino::Cena(n)),
@@ -2402,7 +2439,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             // Scripts (Rhai) das entidades: depois da física e das regras do passo.
-            if !scripts.vazio() {
+            if !so_interface && !scripts.vazio() {
+                if !telas.vazio() {
+                    scripts.definir_interfaces_abertas(telas.abertas());
+                }
                 let s = scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao());
                 fila_comp.extend(s.chamadas.iter().cloned());
                 for p in &s.tempo {
@@ -2426,6 +2466,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if s.parar {
                     fim = true;
                     entrada.soltar_tudo();
+                }
+                for p in &s.interfaces {
+                    match telas.pedir(p) {
+                        Ok(ev) => eventos_dialogo.extend(ev),
+                        Err(erro) => {
+                            let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                            if registro_erros.registrar(cena_nome, "script", &erro) {
+                                eprintln!("player: {erro}");
+                                registro_erros.gravar();
+                            }
+                        }
+                    }
                 }
                 for (id, p) in &s.tintas {
                     tintas.pedir(*id, *p);
@@ -2496,7 +2548,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             // Fim de partida ou troca de cena: os passos que sobraram deste quadro não rodam.
-            if fim || destino.is_some() || troca_pendente.is_some() {
+            // O mesmo vale quando o passo abriu uma interface que congela o jogo.
+            if fim || destino.is_some() || troca_pendente.is_some() || telas.congela() {
                 break;
             }
         }
@@ -2803,67 +2856,98 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             if menu_aberto(&menu) {
                 ui_eventos.extend(ponteiro_ui.limpar());
                 controles_ui.solta_tudo();
-            } else if !interface.is_empty() {
+            } else if !interface.is_empty() || !telas.vazio() {
                 let ctx = crate::ui::Contexto {
                     estado: &cena.estado,
                     fontes: &fontes,
                 };
-                let m = crate::ui::montar(
-                    &interface,
-                    &ctx,
-                    (tela_viva.0 as f32, tela_viva.1 as f32),
-                    &crate::ui::Interacao {
-                        teclado: entrada_fisica,
-                        ..ponteiro_ui.inter
-                    },
-                    &ponteiro_ui.rolagem,
-                    &if celular {
-                        controles_ui.knobs_com_teclado(entrada.eixos_de_fora_da_interface())
-                    } else {
-                        controles_ui.knobs.clone()
-                    },
-                );
-                controles_ui.definir_alvos(&m.alvos);
-                ponteiro_ui.alvos = m.alvos;
-                ponteiro_ui.areas = m.areas;
-                for c in m.cmds {
-                    match c {
-                        crate::ui::Cmd::Imagem(arq, fatias, a, r) => {
-                            if let Some(&(h, iw, ih)) = imagens_ui.get(&arq) {
-                                match fatias {
-                                    Some(f) => {
-                                        for ((x, y, w, hh), d) in crate::ui::fatiar(r, (iw, ih), f)
-                                        {
-                                            let rec = crate::render::Recorte { x, y, w, h: hh };
-                                            cmds_ui.push(crate::render::CmdUi::Imagem(
-                                                h,
-                                                a,
-                                                Some(rec),
-                                                d,
-                                            ));
+                let area = (tela_viva.0 as f32, tela_viva.1 as f32);
+                let inter = crate::ui::Interacao {
+                    teclado: entrada_fisica,
+                    ..ponteiro_ui.inter
+                };
+                let knobs = if celular {
+                    controles_ui.knobs_com_teclado(entrada.eixos_de_fora_da_interface())
+                } else {
+                    controles_ui.knobs.clone()
+                };
+                // `estado.interface` primeiro; por cima, as nomeadas na ordem em que foram abertas.
+                let fixa = crate::interfaces::Vista {
+                    elementos: &interface,
+                    transformacao: crate::interfaces::Transformacao::NENHUMA,
+                    clicavel: true,
+                };
+                let (mut alvos, mut areas) = (Vec::new(), Vec::new());
+                for (camada, v) in std::iter::once(fixa).chain(telas.vistas(area)).enumerate() {
+                    let mut m = crate::ui::montar(
+                        v.elementos,
+                        &ctx,
+                        area,
+                        &inter,
+                        &ponteiro_ui.rolagem,
+                        &knobs,
+                    );
+                    let inicio_camada = cmds_ui.len();
+                    for c in m.cmds {
+                        match c {
+                            crate::ui::Cmd::Imagem(arq, fatias, a, r) => {
+                                if let Some(&(h, iw, ih)) = imagens_ui.get(&arq) {
+                                    match fatias {
+                                        Some(f) => {
+                                            for ((x, y, w, hh), d) in
+                                                crate::ui::fatiar(r, (iw, ih), f)
+                                            {
+                                                let rec = crate::render::Recorte { x, y, w, h: hh };
+                                                cmds_ui.push(crate::render::CmdUi::Imagem(
+                                                    h,
+                                                    a,
+                                                    Some(rec),
+                                                    d,
+                                                ));
+                                            }
                                         }
-                                    }
-                                    None => {
-                                        cmds_ui.push(crate::render::CmdUi::Imagem(h, a, None, r))
+                                        None => cmds_ui
+                                            .push(crate::render::CmdUi::Imagem(h, a, None, r)),
                                     }
                                 }
                             }
-                        }
-                        crate::ui::Cmd::Ret(cor, a, r) => {
-                            cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))
-                        }
-                        crate::ui::Cmd::Recorte(r) => {
-                            cmds_ui.push(crate::render::CmdUi::Recorte(r))
-                        }
-                        crate::ui::Cmd::Texto(t, a) => {
-                            for (h, r) in
-                                cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)?
-                            {
-                                cmds_ui.push(crate::render::CmdUi::Sprite(h, a, r));
+                            crate::ui::Cmd::Ret(cor, a, r) => {
+                                cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))
+                            }
+                            crate::ui::Cmd::Recorte(r) => {
+                                cmds_ui.push(crate::render::CmdUi::Recorte(r))
+                            }
+                            crate::ui::Cmd::Texto(t, a) => {
+                                for (h, r) in
+                                    cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)?
+                                {
+                                    cmds_ui.push(crate::render::CmdUi::Sprite(h, a, r));
+                                }
                             }
                         }
                     }
+                    v.transformacao.desenho(&mut cmds_ui[inicio_camada..], area);
+                    v.transformacao
+                        .toque(&mut m.alvos, &mut m.areas, camada, area);
+                    if v.clicavel {
+                        alvos.extend(m.alvos);
+                        areas.extend(m.areas);
+                    }
                 }
+                controles_ui.definir_alvos(&alvos);
+                ponteiro_ui.alvos = alvos;
+                ponteiro_ui.areas = areas;
+                soltar_controles(&mut cena, &controles_ui, telas.tomar_soltos());
+            }
+            // Cortina e círculo da troca de cena: por cima de tudo, na tela lógica inteira.
+            let panos = fx.panos((tela_viva.0 as f32, tela_viva.1 as f32));
+            if !panos.is_empty() {
+                cmds_ui.push(crate::render::CmdUi::Recorte(None));
+                cmds_ui.extend(
+                    panos
+                        .into_iter()
+                        .map(|(cor, r)| crate::render::CmdUi::Ret(cor, 255, r)),
+                );
             }
             desenhista.quadro_misto(
                 &mut render,
@@ -2933,6 +3017,30 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         relogio.saturados
     );
     Ok(())
+}
+
+/// Uma interface fechou: os botões e joysticks dela voltam ao repouso (salvo se outra na tela usa o mesmo nome).
+fn soltar_controles(
+    cena: &mut Cena,
+    controles: &crate::ui::EntradasUi,
+    soltos: crate::interfaces::Soltos,
+) {
+    let vivos = controles.nomes_livres();
+    for nome in soltos.botoes.iter().filter(|n| !vivos.contains(n)) {
+        let _ = cena.var_definir(&format!("botao_{nome}"), &serde_json::json!(false));
+    }
+    let joysticks = controles.joysticks_vars();
+    for vars in soltos.joysticks {
+        if joysticks.iter().any(|(v, _)| *v == vars) {
+            continue;
+        }
+        for n in [&vars.x, &vars.y, &vars.forca].into_iter().flatten() {
+            let _ = cena.var_definir(n, &serde_json::json!(0.0));
+        }
+        if let Some(n) = &vars.ativo {
+            let _ = cena.var_definir(n, &serde_json::json!(false));
+        }
+    }
 }
 
 fn trocar(cena: &mut Cena, relogio: &mut Relogio, n: u32, desde: &mut f64) -> Result<u32, String> {

@@ -22,7 +22,10 @@
 //!   fades cobrem a tela toda.
 //! - Troca de cena com transição: `{"ir_para":{"cena":"fase2","transicao":{"cor":[0,0,0],"duracao":0.4}}}` escurece
 //!   a tela, troca a cena e clareia de volta (o jogo fica parado durante a saída).
-use crate::render::Cor;
+//! - `transicao.tipo`: `fade` (padrão), `seco` (imediata), `cortina_esq`, `cortina_dir`, `cortina_cima`,
+//!   `cortina_baixo` (um pano da `cor` cobre a tela andando naquele sentido, a cena troca coberta e o pano segue
+//!   para fora) e `circulo` (a cor fecha em círculo até cobrir e abre depois). `duracao` vale para cada metade.
+use crate::render::{Cor, RetF};
 use serde_json::Value;
 
 pub const DUR_MIN: f64 = 0.05;
@@ -31,13 +34,178 @@ pub const MAX_ATIVOS: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Tipo {
-    Tremer { forca: f64 },
-    Flash { cor: Cor, alfa: f64 },
-    FadeSaida { cor: Cor },
-    FadeEntrada { cor: Cor },
-    Zoom { forca: f64 },
-    Vinheta { cor: Cor, alfa: f64 },
-    Tom { cor: Cor, alfa: f64 },
+    Tremer {
+        forca: f64,
+    },
+    Flash {
+        cor: Cor,
+        alfa: f64,
+    },
+    FadeSaida {
+        cor: Cor,
+    },
+    FadeEntrada {
+        cor: Cor,
+    },
+    Zoom {
+        forca: f64,
+    },
+    Vinheta {
+        cor: Cor,
+        alfa: f64,
+    },
+    Tom {
+        cor: Cor,
+        alfa: f64,
+    },
+    /// Metade de uma transição em cortina: `saida` cobre (e segura), senão descobre.
+    Cortina {
+        cor: Cor,
+        sentido: Sentido,
+        saida: bool,
+    },
+    /// Metade de uma transição em círculo.
+    Circulo {
+        cor: Cor,
+        saida: bool,
+    },
+}
+
+impl Tipo {
+    /// Fica na tela no fim, até a cena trocar.
+    fn segura(&self) -> bool {
+        matches!(
+            self,
+            Tipo::FadeSaida { .. }
+                | Tipo::Cortina { saida: true, .. }
+                | Tipo::Circulo { saida: true, .. }
+        )
+    }
+
+    /// Começo de cena: tira quem estava segurando a tela.
+    fn descobre(&self) -> bool {
+        matches!(
+            self,
+            Tipo::FadeEntrada { .. }
+                | Tipo::Cortina { saida: false, .. }
+                | Tipo::Circulo { saida: false, .. }
+        )
+    }
+}
+
+/// Para onde o pano da cortina anda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sentido {
+    Esq,
+    Dir,
+    Cima,
+    Baixo,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TipoTransicao {
+    Fade,
+    Seco,
+    Cortina(Sentido),
+    Circulo,
+}
+
+/// `ir_para.transicao`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transicao {
+    pub tipo: TipoTransicao,
+    pub cor: Cor,
+    pub duracao: f64,
+}
+
+impl Transicao {
+    fn metade(&self, saida: bool) -> Option<Efeito> {
+        let cor = self.cor;
+        let tipo = match self.tipo {
+            TipoTransicao::Seco => return None,
+            TipoTransicao::Fade if saida => Tipo::FadeSaida { cor },
+            TipoTransicao::Fade => Tipo::FadeEntrada { cor },
+            TipoTransicao::Cortina(sentido) => Tipo::Cortina {
+                cor,
+                sentido,
+                saida,
+            },
+            TipoTransicao::Circulo => Tipo::Circulo { cor, saida },
+        };
+        Some(Efeito {
+            tipo,
+            duracao: self.duracao,
+        })
+    }
+
+    /// Efeito que cobre a cena antes da troca (`None` = troca imediata).
+    pub fn saida(&self) -> Option<Efeito> {
+        self.metade(true)
+    }
+
+    /// Efeito que descobre a cena nova.
+    pub fn entrada(&self) -> Option<Efeito> {
+        self.metade(false)
+    }
+}
+
+/// Altura das faixas que desenham o círculo (pixels lógicos).
+const FAIXA: f32 = 4.0;
+
+/// O pano da cortina em `k` (0 a 1) da sua metade.
+fn pano(sentido: Sentido, saida: bool, k: f32, tela: (f32, f32)) -> RetF {
+    let (w, h) = tela;
+    // Borda que anda: distância percorrida no sentido do pano (inteira, para não sobrar fresta).
+    let (x, y) = ((w * k).round(), (h * k).round());
+    let (rx, ry, rw, rh) = match (sentido, saida) {
+        (Sentido::Dir, true) => (0.0, 0.0, x, h),
+        (Sentido::Dir, false) => (x, 0.0, w - x, h),
+        (Sentido::Esq, true) => (w - x, 0.0, x, h),
+        (Sentido::Esq, false) => (0.0, 0.0, w - x, h),
+        (Sentido::Baixo, true) => (0.0, 0.0, w, y),
+        (Sentido::Baixo, false) => (0.0, y, w, h - y),
+        (Sentido::Cima, true) => (0.0, h - y, w, y),
+        (Sentido::Cima, false) => (0.0, 0.0, w, h - y),
+    };
+    RetF {
+        x: rx,
+        y: ry,
+        w: rw,
+        h: rh,
+    }
+}
+
+/// Tudo menos um buraco redondo de raio `r` no centro, em faixas horizontais.
+fn fora_do_circulo(r: f32, tela: (f32, f32), v: &mut Vec<RetF>) {
+    let (w, h) = tela;
+    // Coordenadas inteiras: com frações sobrava uma coluna de pixels descoberta na borda.
+    let (cx, cy) = ((w / 2.0).floor(), h / 2.0);
+    let mut por = |x: f32, y: f32, w: f32, h: f32| {
+        if w > 0.0 && h > 0.0 {
+            v.push(RetF { x, y, w, h });
+        }
+    };
+    let topo = (cy - r).floor().max(0.0);
+    let base = (cy + r).ceil().min(h);
+    if base <= topo {
+        por(0.0, 0.0, w, h);
+        return;
+    }
+    por(0.0, 0.0, w, topo);
+    por(0.0, base, w, h - base);
+    let mut y = topo;
+    while y < base {
+        let alt = FAIXA.min(base - y);
+        let d = y + alt / 2.0 - cy;
+        let meia = (r * r - d * d).max(0.0).sqrt().round();
+        if meia <= 0.0 {
+            por(0.0, y, w, alt);
+        } else {
+            por(0.0, y, cx - meia, alt);
+            por(cx + meia, y, w - cx - meia, alt);
+        }
+        y += alt;
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -152,19 +320,33 @@ pub fn ler_efeito(corpo: &Value, onde: &str) -> Result<Efeito, String> {
     })
 }
 
-/// Lê `{"cor":[..],"duracao":..}` de uma transição de cena.
-pub fn ler_transicao(corpo: &Value, onde: &str) -> Result<(Cor, f64), String> {
+/// Lê `{"tipo":..,"cor":[..],"duracao":..}` de uma transição de cena.
+pub fn ler_transicao(corpo: &Value, onde: &str) -> Result<Transicao, String> {
     let m = corpo
         .as_object()
         .ok_or_else(|| format!("{onde}: transicao precisa ser um objeto"))?;
     for k in m.keys() {
-        if k != "cor" && k != "duracao" {
+        if k != "tipo" && k != "cor" && k != "duracao" {
             return Err(format!("{onde}: chave desconhecida \"{k}\""));
         }
     }
+    let tipo = match m.get("tipo").map(Value::as_str) {
+        None | Some(Some("fade")) => TipoTransicao::Fade,
+        Some(Some("seco")) => TipoTransicao::Seco,
+        Some(Some("cortina_esq")) => TipoTransicao::Cortina(Sentido::Esq),
+        Some(Some("cortina_dir")) => TipoTransicao::Cortina(Sentido::Dir),
+        Some(Some("cortina_cima")) => TipoTransicao::Cortina(Sentido::Cima),
+        Some(Some("cortina_baixo")) => TipoTransicao::Cortina(Sentido::Baixo),
+        Some(Some("circulo")) => TipoTransicao::Circulo,
+        _ => {
+            return Err(format!(
+                "{onde}: `tipo` é fade, seco, cortina_esq, cortina_dir, cortina_cima, cortina_baixo ou circulo"
+            ))
+        }
+    };
     let cor = cor_de(m.get("cor"), onde, Cor(0, 0, 0))?;
-    let d = numero(m, "duracao", onde, DUR_MIN, DUR_MAX)?.unwrap_or(0.4);
-    Ok((cor, d))
+    let duracao = numero(m, "duracao", onde, DUR_MIN, DUR_MAX)?.unwrap_or(0.4);
+    Ok(Transicao { tipo, cor, duracao })
 }
 
 /// Tela ou câmera por cima do mundo, num quadro.
@@ -216,15 +398,10 @@ impl Efeitos {
             *t = (*t + dt).min(e.duracao);
         }
         self.ativos
-            .retain(|(e, t)| *t < e.duracao || matches!(e.tipo, Tipo::FadeSaida { .. }));
+            .retain(|(e, t)| *t < e.duracao || e.tipo.segura());
         // Um `fade_entrada` novo tira o `fade_saida` que estava segurando a tela.
-        if self
-            .ativos
-            .iter()
-            .any(|(e, _)| matches!(e.tipo, Tipo::FadeEntrada { .. }))
-        {
-            self.ativos
-                .retain(|(e, _)| !matches!(e.tipo, Tipo::FadeSaida { .. }));
+        if self.ativos.iter().any(|(e, _)| e.tipo.descobre()) {
+            self.ativos.retain(|(e, _)| !e.tipo.segura());
         }
     }
 
@@ -270,6 +447,40 @@ impl Efeitos {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Retângulos opacos das transições em cortina e círculo, cobrindo a tela lógica `tela`.
+    pub fn panos(&self, tela: (f32, f32)) -> Vec<(Cor, RetF)> {
+        let mut v = Vec::new();
+        for (e, t) in &self.ativos {
+            let k = (t / e.duracao).clamp(0.0, 1.0) as f32;
+            // Curva suave, a mesma das interfaces.
+            let k = k * k * (3.0 - 2.0 * k);
+            match e.tipo {
+                Tipo::Cortina {
+                    cor,
+                    sentido,
+                    saida,
+                } => {
+                    let r = pano(sentido, saida, k, tela);
+                    if r.w > 0.0 && r.h > 0.0 {
+                        v.push((cor, r));
+                    }
+                }
+                Tipo::Circulo { cor, saida } => {
+                    let max = (tela.0 / 2.0).hypot(tela.1 / 2.0);
+                    let raio = max * if saida { 1.0 - k } else { k };
+                    let mut faixas = Vec::new();
+                    // Buraco do tamanho da tela inteira: nada a desenhar.
+                    if raio < max {
+                        fora_do_circulo(raio, tela, &mut faixas);
+                    }
+                    v.extend(faixas.into_iter().map(|r| (cor, r)));
+                }
+                _ => {}
+            }
+        }
+        v
     }
 
     /// Camadas que cobrem a tela inteira (cor e opacidade 0 a 255), de baixo para cima.
@@ -386,10 +597,18 @@ mod testes {
 
     #[test]
     fn transicao() {
-        assert_eq!(ler_transicao(&json!({}), "t").unwrap(), (Cor(0, 0, 0), 0.4));
+        let fade = |cor, duracao| Transicao {
+            tipo: TipoTransicao::Fade,
+            cor,
+            duracao,
+        };
+        assert_eq!(
+            ler_transicao(&json!({}), "t").unwrap(),
+            fade(Cor(0, 0, 0), 0.4)
+        );
         assert_eq!(
             ler_transicao(&json!({"cor":[9,9,9],"duracao":1.5}), "t").unwrap(),
-            (Cor(9, 9, 9), 1.5)
+            fade(Cor(9, 9, 9), 1.5)
         );
         assert!(ler_transicao(&json!({"duracao":0}), "t").is_err());
         assert!(ler_transicao(&json!({"x":1}), "t").is_err());
@@ -493,5 +712,106 @@ mod testes {
         f.iniciar(le(json!({"tipo":"tremer","duracao":1})).unwrap());
         f.avancar(100.0); // um engasgo de 100 s vale só 0,25 s de efeito
         assert!(!f.vazio());
+    }
+
+    fn transicao_de(tipo: &str) -> Transicao {
+        ler_transicao(&json!({"tipo": tipo, "duracao": 1.0}), "t").unwrap()
+    }
+
+    fn area_coberta(v: &[(Cor, RetF)]) -> f32 {
+        v.iter().map(|(_, r)| r.w * r.h).sum()
+    }
+
+    #[test]
+    fn tipos_de_transicao() {
+        for t in [
+            "fade",
+            "seco",
+            "cortina_esq",
+            "cortina_dir",
+            "cortina_cima",
+            "cortina_baixo",
+            "circulo",
+        ] {
+            let x = transicao_de(t);
+            assert_eq!(x.saida().is_none(), t == "seco");
+            assert_eq!(x.entrada().is_none(), t == "seco");
+        }
+        assert!(ler_transicao(&json!({"tipo": "girar"}), "t")
+            .unwrap_err()
+            .contains("cortina_esq"));
+    }
+
+    #[test]
+    fn cortina_no_comeco_meio_e_fim() {
+        let r = |x: f32, y: f32, w: f32, h: f32| RetF { x, y, w, h };
+        // (tipo, cobrindo no meio, descobrindo no meio)
+        for (tipo, cobre, descobre) in [
+            (
+                "cortina_esq",
+                r(400.0, 0.0, 400.0, 450.0),
+                r(0.0, 0.0, 400.0, 450.0),
+            ),
+            (
+                "cortina_dir",
+                r(0.0, 0.0, 400.0, 450.0),
+                r(400.0, 0.0, 400.0, 450.0),
+            ),
+            (
+                "cortina_cima",
+                r(0.0, 225.0, 800.0, 225.0),
+                r(0.0, 0.0, 800.0, 225.0),
+            ),
+            (
+                "cortina_baixo",
+                r(0.0, 0.0, 800.0, 225.0),
+                r(0.0, 225.0, 800.0, 225.0),
+            ),
+        ] {
+            let t = transicao_de(tipo);
+            let tela = (800.0, 450.0);
+            let inteira = r(0.0, 0.0, 800.0, 450.0);
+            let mut f = Efeitos::default();
+            f.iniciar(t.saida().unwrap());
+            assert!(f.panos(tela).is_empty(), "{tipo}");
+            passar(&mut f, 0.5);
+            assert_eq!(f.panos(tela), vec![(Cor(0, 0, 0), cobre)], "{tipo}");
+            passar(&mut f, 0.7);
+            assert_eq!(f.panos(tela), vec![(Cor(0, 0, 0), inteira)], "{tipo}");
+            f.limpar();
+            f.iniciar(t.entrada().unwrap());
+            assert_eq!(f.panos(tela), vec![(Cor(0, 0, 0), inteira)], "{tipo}");
+            passar(&mut f, 0.5);
+            assert_eq!(f.panos(tela), vec![(Cor(0, 0, 0), descobre)], "{tipo}");
+            passar(&mut f, 0.7);
+            assert!(f.vazio(), "{tipo}");
+        }
+    }
+
+    #[test]
+    fn circulo_fecha_ate_cobrir_tudo_e_abre() {
+        for tela in [(800.0, 450.0), (450.0, 800.0), (975.0, 450.0)] {
+            let total = tela.0 * tela.1;
+            let t = transicao_de("circulo");
+            let mut f = Efeitos::default();
+            f.iniciar(t.saida().unwrap());
+            assert!(f.panos(tela).is_empty());
+            passar(&mut f, 0.5);
+            let meio = area_coberta(&f.panos(tela));
+            assert!(meio > total * 0.2 && meio < total * 0.9, "{meio}");
+            // O centro segue descoberto no meio do caminho.
+            let centro = (tela.0 / 2.0, tela.1 / 2.0);
+            assert!(!f.panos(tela).iter().any(|(_, r)| centro.0 > r.x
+                && centro.0 < r.x + r.w
+                && centro.1 > r.y
+                && centro.1 < r.y + r.h));
+            passar(&mut f, 0.7);
+            assert!((area_coberta(&f.panos(tela)) - total).abs() < 1.0);
+            f.limpar();
+            f.iniciar(t.entrada().unwrap());
+            assert!((area_coberta(&f.panos(tela)) - total).abs() < 1.0);
+            passar(&mut f, 1.2);
+            assert!(f.vazio());
+        }
     }
 }
