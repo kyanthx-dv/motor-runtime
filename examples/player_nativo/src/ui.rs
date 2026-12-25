@@ -48,6 +48,8 @@ pub struct Sombra {
     pub y: f32,
     pub cor: Cor,
     pub alfa: f32,
+    /// Quantos pixels a borda leva a desaparecer (0 = borda dura).
+    pub suave: f32,
 }
 
 /// Imagem PNG de fundo (de `assets/`). Com `fatias` [esq, topo, dir, base] (pixels da imagem) vira 9-slice: os cantos
@@ -579,7 +581,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             .ok_or_else(|| format!("{onde}.sombra: precisa ser um objeto"))?;
         let o = format!("{onde}.sombra");
         for k in sm.keys() {
-            if !["x", "y", "cor", "alfa"].contains(&k.as_str()) {
+            if !["x", "y", "cor", "alfa", "suave"].contains(&k.as_str()) {
                 return Err(format!("{o}: chave desconhecida \"{k}\""));
             }
         }
@@ -591,6 +593,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             x: get("x", -200.0, 200.0, 0.0)?,
             y: get("y", -200.0, 200.0, 4.0)?,
             alfa: get("alfa", 0.0, 1.0, 0.5)?,
+            suave: get("suave", 0.0, 64.0, 0.0)?,
             cor: sm
                 .get("cor")
                 .map(|c| cor_de(c, &o, "cor"))
@@ -1466,25 +1469,58 @@ fn gradiente_de(e: &Estilo) -> Option<Gradiente> {
     }
 }
 
+/// Sombra suave: a mesma forma várias vezes, da maior para a menor. Devolve quanto cada camada cresce para fora (pixels
+/// inteiros, para os pedaços do 9-slice encostarem) e a opacidade dela; empilhadas, vão de nada a `alfa` numa curva suave.
+fn camadas_da_sombra(suave: f32, alfa: f32) -> Vec<(f32, f32)> {
+    let s = suave.round() as i32;
+    if s < 1 {
+        return vec![(0.0, alfa)];
+    }
+    let n = (2 * s).clamp(2, 20);
+    let mut feito = 0.0f32;
+    let mut saida = Vec::new();
+    for i in 0..=n {
+        let u = (i + 1) as f32 / (n + 1) as f32;
+        let alvo = alfa.clamp(0.0, 0.995) * u * u * (3.0 - 2.0 * u);
+        // O que falta para o alvo, já arredondado para os 256 níveis que a tela tem.
+        let a = f32::from(alfa8(1.0 - (1.0 - alvo) / (1.0 - feito))) / 255.0;
+        if a > 0.0 {
+            feito = 1.0 - (1.0 - feito) * (1.0 - a);
+            saida.push(((s as f32 * (1.0 - 2.0 * i as f32 / n as f32)).round(), a));
+        }
+    }
+    saida
+}
+
 /// Desenha a forma de um estilo (sombra, preenchimento e borda) dentro de `r`.
 fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
     let raio = e.raio.unwrap_or(0.0);
-    // Com imagem, a sombra é a silhueta dela; sem, é a forma do estilo.
-    if let (Some(s), Some(im)) = (&e.sombra, &e.imagem) {
-        let sombra = ImagemUi {
-            cor: s.cor,
-            silhueta: true,
-            ..im.clone()
-        };
-        let onde = RetF {
-            x: r.x + s.x,
-            y: r.y + s.y,
-            ..r
-        };
-        saida.push(Cmd::Imagem(sombra, alfa8(opac * s.alfa), onde));
-    } else if let Some(s) = &e.sombra {
-        let p = forma::preencher(r.w, r.h, raio, s.cor, None);
-        pecas_para_cmds(p, (r.x + s.x, r.y + s.y), opac * s.alfa, saida);
+    if let Some(s) = &e.sombra {
+        for (d, alfa) in camadas_da_sombra(s.suave, opac * s.alfa) {
+            let onde = RetF {
+                x: r.x + s.x - d,
+                y: r.y + s.y - d,
+                w: r.w + 2.0 * d,
+                h: r.h + 2.0 * d,
+            };
+            if onde.w < 1.0 || onde.h < 1.0 {
+                continue;
+            }
+            // Com imagem, a sombra é a silhueta dela; sem, é a forma do estilo.
+            if let Some(im) = &e.imagem {
+                let maior = im.fatias.map_or(0.0, |f| f.into_iter().fold(0.0, f32::max));
+                let sombra = ImagemUi {
+                    cor: s.cor,
+                    silhueta: true,
+                    canto: (maior > 0.0).then(|| (im.canto.unwrap_or(maior) + d).max(1.0).round()),
+                    ..im.clone()
+                };
+                saida.push(Cmd::Imagem(sombra, alfa8(alfa), onde));
+            } else {
+                let p = forma::preencher(onde.w, onde.h, (raio + d).max(0.0), s.cor, None);
+                pecas_para_cmds(p, (onde.x, onde.y), alfa, saida);
+            }
+        }
     }
     if let Some(im) = &e.imagem {
         saida.push(Cmd::Imagem(im.clone(), alfa8(opac * im.alfa), r));
@@ -3791,6 +3827,30 @@ mod testes {
         assert!(s.silhueta && s.cor == Cor(1, 2, 3));
         assert_eq!((*a, r.x, r.y, r.w), (102, 2.0, 4.0, 50.0));
         assert!(matches!(&m.cmds[1], Cmd::Imagem(i, 255, _) if !i.silhueta));
+    }
+
+    #[test]
+    fn sombra_suave_soma_a_opacidade_pedida() {
+        assert_eq!(camadas_da_sombra(0.0, 0.4), [(0.0, 0.4)]);
+        let c = camadas_da_sombra(8.0, 0.5);
+        assert!(
+            c[0].0 >= 7.0 && c[0].1 < 0.03,
+            "começa quase invisível: {c:?}"
+        );
+        assert_eq!(c.last().unwrap().0, -8.0);
+        assert!(c.windows(2).all(|p| p[0].0 > p[1].0));
+        let soma = 1.0 - c.iter().fold(1.0, |f, (_, a)| f * (1.0 - a));
+        assert!((soma - 0.5).abs() < 0.01, "{soma}");
+        let e = estado(json!([{"tipo": "painel", "w": 10, "h": 10, "estilo": {
+            "imagem": {"arquivo": "motor/arredondado.png", "fatias": 24, "canto": 6},
+            "sombra": {"suave": 8}}}]));
+        // As camadas maiores do que a própria forma somem quando não cabem.
+        let m = montar_com(&e, Interacao::default());
+        assert!(m.cmds.len() > 6 && m.cmds.len() < 17, "{}", m.cmds.len());
+        assert!(ler(&estado(
+            json!([{"tipo": "painel", "w": 5, "h": 5, "estilo": {"sombra": {"suave": 99}}}])
+        ))
+        .is_err());
     }
 
     #[test]

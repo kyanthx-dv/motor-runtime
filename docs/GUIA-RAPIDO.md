@@ -911,7 +911,7 @@ Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `ass
 
 - `fatias` = [esquerda, topo, direita, base] em pixels da imagem (ou um número só). Com elas é **9-slice**: os cantos não esticam, só o meio e as bordas; um botão de 24x24 serve para qualquer tamanho. Sem `fatias`, a imagem estica inteira.
 - `cor` na imagem a **multiplica** (branca = fica dessa cor), `alfa` é a transparência dela e `canto` é o tamanho do canto na tela (padrão: o da imagem). Ex.: `{"arquivo":"motor/arredondado.png","fatias":24,"canto":12,"cor":[58,96,190]}`. Em `hover` e `pressionado` basta o que muda: `{"imagem":{"cor":[80,120,220]}}`.
-- **Sombra com imagem:** `estilo.sombra` desenha a silhueta da imagem (acompanha os cantos e a transparência).
+- **Sombra com imagem:** `estilo.sombra` desenha a silhueta da imagem (acompanha os cantos e a transparência). `"suave": 10` na sombra (0 a 64, com ou sem imagem) desfaz a borda aos poucos.
 - **Só no PC ou no celular:** `"so_em": "celular"` ou `"so_em": "pc"` em qualquer elemento (os filhos vão junto). Sem a chave aparece nos dois. Num PC com ecrã de toque, o primeiro toque passa a contar como celular. Para testar no PC: `--celular 900x405`.
 - **Interruptor suave:** `"duracao": 0.15` num `alternar` faz a bolinha deslizar e a cor mudar aos poucos (0 = na hora).
 - **Letras de dentro do player:** `motor/padrao.ttf` (negrito), `motor/padrao-normal.ttf`, `motor/padrao-italico.ttf` e `motor/padrao-negrito-italico.ttf`.
