@@ -438,7 +438,10 @@ impl Cena {
     /// Põe (ou troca) um componente genérico numa entidade que já existe. Não serve para os que têm campos tipados ou
     /// índice (`Transform`, `Velocity`, `Pai`) nem para `Modelo`, que esconde a entidade. Devolve se pôs.
     pub fn anexar(&mut self, id: u64, comp: &str, valor: Value) -> bool {
-        let reservado = matches!(comp, "Transform" | "Velocity" | "Pai" | "Modelo" | "id" | "nome");
+        let reservado = matches!(
+            comp,
+            "Transform" | "Velocity" | "Pai" | "Modelo" | "id" | "nome"
+        );
         if reservado || !valor.is_object() || !self.entidades.contains_key(&id) {
             return false;
         }
