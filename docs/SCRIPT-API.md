@@ -209,7 +209,7 @@ Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("
 | Chamada | O que faz |
 |---|---|
 | `e:criar{forma = "circulo", x = 10, y = 20, w = 16, h = 16, cor = {255, 0, 0}}` | objeto novo, sem original. Opções: `nome`, `x`, `y`, `w`, `h`, `cor`, `forma` (`retangulo`, `circulo`, `arredondado`) ou `imagem = "sprites/a.png"`, `vx`, `vy`, `etiqueta`, `corpo` (`true`/`"solido"`, `"parado"`, `"sensor"`), `script`, `vida`, `texto` |
-| `e:clonar("arvore", x, y)` | se não há objeto com esse nome no mapa, usa o modelo de `estado.modelos` (com os filhos) |
+| `e:clonar("arvore", x, y)` | com um modelo em `estado.modelos`, nasce do modelo (com os filhos); senão, copia o objeto do mapa |
 | `e:pintar("chao", x, y, tile)` | tile no ponto do mundo; 0 apaga |
 | `e:pintar_celula("chao", coluna, linha, tile)` | o mesmo por coluna e linha, a partir de 1 |
 | `local c, l = e:tamanho_do_mapa("chao")` | colunas e linhas |

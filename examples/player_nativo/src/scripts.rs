@@ -2166,10 +2166,11 @@ impl Scripts {
                     Err(e) => saida.erros.push(format!("script: {e}")),
                 },
                 Cmd::Clonar { modelo, x, y, vel } => {
-                    if let Some(origem) = cena.find(&modelo).map(|e| e.id) {
-                        self.copiar(cena, id, origem, (x, y), vel, saida);
-                    } else if let Some(l) = crate::nascer::modelo(&cena.estado, &modelo).cloned() {
+                    // O modelo vem antes: a segunda cópia não pode sair da primeira (já mexida e sem os filhos).
+                    if let Some(l) = crate::nascer::modelo(&cena.estado, &modelo).cloned() {
                         self.nascer(cena, id, &modelo, l, Some((x, y)), vel, saida);
+                    } else if let Some(origem) = cena.find(&modelo).map(|e| e.id) {
+                        self.copiar(cena, id, origem, (x, y), vel, saida);
                     } else {
                         saida
                             .erros
