@@ -1,12 +1,13 @@
 //! Scripts em Luau (`.luau`). Usam a mesma fila de pedidos (`Cmd`) e os mesmos limites de jogo dos scripts Rhai:
 //! aqui só muda como o script fala com o player. Um erro desliga só aquele script.
 
+use super::eventos::Gancho;
 use super::{Cmd, Dados, Ent, Foto, MAX_OPERACOES};
 use crate::interfaces::{Acao, Pedido};
 use crate::matematica::{lerp, Aleatorio, Ruido};
 use mlua::{
-    AnyUserData, FromLua, Function, Lua, MultiValue, Table, UserData, UserDataFields,
-    UserDataMethods, Value as L, VmState,
+    AnyUserData, FromLua, Function, Lua, MultiValue, Table, Thread, ThreadStatus, UserData,
+    UserDataFields, UserDataMethods, Value as L, VmState,
 };
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
@@ -38,7 +39,61 @@ pub(super) struct Script {
     /// resultado em qualquer aparelho.
     resta: Rc<Cell<u64>>,
     prazo: Rc<Cell<Instant>>,
+    ganchos: Vec<(Gancho, Function)>,
 }
+
+/// `quando`/`a_cada` do arquivo, na ordem; `None` depois da carga (registrar no meio do jogo é erro).
+struct Registro(Option<Vec<(Gancho, Function)>>);
+
+/// O objeto da chamada atual, para `jogo.x` e `e.vars.x`.
+struct Ativo(Option<Ent>);
+
+/// Mais ganchos que isto num arquivo é engano (um `quando` dentro de laço, por exemplo).
+const MAX_GANCHOS: usize = 256;
+
+/// Uma função parada em `esperar`.
+pub(super) struct Parada {
+    linha: Thread,
+    ud: AnyUserData,
+    ent: Ent,
+}
+
+impl Parada {
+    /// Os dados do objeto são trocados pelos de agora antes de continuar: o `e` do script é sempre o mesmo.
+    pub(super) fn ent(&self) -> &Ent {
+        &self.ent
+    }
+}
+
+/// `esperar` e companhia são Lua puro: só assim a função pode parar no meio e voltar depois.
+const ESPERAS: &str = r#"
+local yield, podeParar, erro, tipo = coroutine.yield, coroutine.isyieldable, error, type
+local function parar(s)
+    if not podeParar() then
+        erro("esperar não funciona aqui: use dentro de um quando(...), a_cada(...), ao_iniciar ou ao_colidir", 3)
+    end
+    return yield(s)
+end
+local function esperar(s)
+    if tipo(s) ~= "number" or s ~= s or s < 0 or s > 86400 then
+        erro("esperar(segundos): use um número de 0 a 86400", 2)
+    end
+    parar(s)
+end
+local function esperar_quadro() parar(0) end
+local function esperar_ate(f, max)
+    if tipo(f) ~= "function" then
+        erro("esperar_ate(função): falta a função que responde true quando acabar", 2)
+    end
+    local t = 0
+    while not f() do
+        if max and t >= max then return false end
+        t += parar(0) or 0
+    end
+    return true
+end
+return esperar, esperar_quadro, esperar_ate
+"#;
 
 /// `dados` da chamada atual, convertido só se o script pedir.
 struct Atual {
@@ -76,8 +131,11 @@ impl Script {
             }
         });
         preparar_globais(&lua)?;
+        preparar_eventos(&lua)?;
         lua.sandbox(true)?;
         lua.set_app_data(Vivos::default());
+        lua.set_app_data(Ativo(None));
+        lua.set_app_data(Registro(Some(Vec::new())));
 
         let env = lua.create_table()?;
         let meta = lua.create_table()?;
@@ -98,27 +156,28 @@ impl Script {
             .set_name(format!("@{caminho}"))
             .set_environment(env.clone())
             .exec()?;
+        let ganchos = lua
+            .app_data_mut::<Registro>()
+            .and_then(|mut r| r.0.take())
+            .unwrap_or_default();
         Ok(Script {
             lua,
             env,
             resta,
             prazo,
+            ganchos,
         })
+    }
+
+    pub(super) fn ganchos(&self) -> Vec<Gancho> {
+        self.ganchos.iter().map(|(g, _)| g.clone()).collect()
     }
 
     pub(super) fn tem(&self, nome: &str) -> bool {
         matches!(self.env.raw_get::<L>(nome), Ok(L::Function(_)))
     }
 
-    /// Chama `funcao(e, arg)` do script.
-    pub(super) fn chamar(
-        &self,
-        funcao: &str,
-        ent: Ent,
-        arg: Option<&Arg>,
-        foto: &Foto,
-    ) -> mlua::Result<()> {
-        let f: Function = self.env.raw_get(funcao)?;
+    fn preparar(&self, ent: &Ent, foto: &Foto) {
         match self.lua.app_data_mut::<Atual>() {
             Some(mut a) => a.foto = Rc::clone(foto),
             None => {
@@ -128,26 +187,254 @@ impl Script {
                 });
             }
         }
+        self.lua.set_app_data(Ativo(Some(ent.clone())));
         self.resta.set(MAX_OPERACOES);
         self.prazo.set(Instant::now() + PRAZO);
-        let ud = self.lua.create_userdata(ent)?;
-        let r = match arg {
-            None => f.call::<()>(&ud),
-            Some(Arg::Dt(dt)) => f.call::<()>((&ud, *dt)),
-            Some(Arg::Outro(v)) => para_lua(&self.lua, v, 0).and_then(|v| f.call::<()>((&ud, v))),
-        };
-        // `e` e os parentes guardados em variável não funcionam depois da chamada, nem seguram memória.
-        let _ = ud.destroy();
-        let vivos = self
-            .lua
-            .app_data_mut::<Vivos>()
-            .map(|mut v| std::mem::take(&mut v.0))
-            .unwrap_or_default();
-        for o in vivos {
-            let _ = o.destroy();
-        }
+    }
+
+    /// Chama `funcao(e, arg)` do script; ela não pode esperar.
+    pub(super) fn chamar(
+        &self,
+        funcao: &str,
+        ent: Ent,
+        arg: Option<&Arg>,
+        foto: &Foto,
+    ) -> mlua::Result<()> {
+        let f: Function = self.env.raw_get(funcao)?;
+        self.direto(&f, ent, arg, foto)
+    }
+
+    /// Como `chamar`, para o gancho número `i`.
+    pub(super) fn chamar_gancho(
+        &self,
+        i: usize,
+        ent: Ent,
+        arg: Option<&Arg>,
+        foto: &Foto,
+    ) -> mlua::Result<()> {
+        self.direto(&self.ganchos[i].1, ent, arg, foto)
+    }
+
+    fn direto(&self, f: &Function, ent: Ent, arg: Option<&Arg>, foto: &Foto) -> mlua::Result<()> {
+        self.preparar(&ent, foto);
+        let ud = self.lua.create_userdata(ent.clone())?;
+        let r = self.argumento(arg).and_then(|a| f.call::<()>((&ud, a)));
+        self.encerrar(&ud, &ent);
         r
     }
+
+    fn argumento(&self, arg: Option<&Arg>) -> mlua::Result<L> {
+        match arg {
+            None => Ok(L::Nil),
+            Some(Arg::Dt(dt)) => Ok(L::Number(*dt)),
+            Some(Arg::Outro(v)) => para_lua(&self.lua, v, 0),
+        }
+    }
+
+    /// Começa uma função que pode esperar. `Some` = parou; o número são os segundos pedidos.
+    pub(super) fn iniciar(
+        &self,
+        qual: Result<usize, &str>,
+        ent: Ent,
+        arg: Option<&Arg>,
+        foto: &Foto,
+    ) -> mlua::Result<Option<(Parada, f64)>> {
+        let f: Function = match qual {
+            Ok(i) => self.ganchos[i].1.clone(),
+            Err(nome) => self.env.raw_get(nome)?,
+        };
+        self.preparar(&ent, foto);
+        let ud = self.lua.create_userdata(ent.clone())?;
+        let arg = self.argumento(arg)?;
+        let p = Parada {
+            linha: self.lua.create_thread(f)?,
+            ud: ud.clone(),
+            ent,
+        };
+        self.andar(p, (&ud, arg))
+    }
+
+    /// Continua uma função parada; `passou` são os segundos desde a parada.
+    pub(super) fn continuar(
+        &self,
+        p: Parada,
+        passou: f64,
+        foto: &Foto,
+    ) -> mlua::Result<Option<(Parada, f64)>> {
+        self.preparar(&p.ent, foto);
+        self.andar(p, passou)
+    }
+
+    fn andar(
+        &self,
+        p: Parada,
+        args: impl mlua::IntoLuaMulti,
+    ) -> mlua::Result<Option<(Parada, f64)>> {
+        let r = p.linha.resume::<MultiValue>(args);
+        match r {
+            Ok(v) if p.linha.status() == ThreadStatus::Resumable => {
+                // Pais e filhos continuam valendo depois da espera; o coletor de lixo do Lua cuida deles.
+                self.soltar_vivos();
+                self.lua.set_app_data(Ativo(None));
+                let s = v.front().and_then(numero).filter(|s| *s >= 0.0);
+                Ok(Some((p, s.unwrap_or(0.0))))
+            }
+            r => {
+                self.encerrar(&p.ud, &p.ent);
+                r.map(|_| None)
+            }
+        }
+    }
+
+    fn soltar_vivos(&self) -> Vec<AnyUserData> {
+        self.lua
+            .app_data_mut::<Vivos>()
+            .map(|mut v| std::mem::take(&mut v.0))
+            .unwrap_or_default()
+    }
+
+    /// `e` e os parentes guardados em variável não funcionam depois da chamada, nem seguram memória.
+    fn encerrar(&self, ud: &AnyUserData, ent: &Ent) {
+        self.lua.set_app_data(Ativo(None));
+        let _ = ud.destroy();
+        for o in self.soltar_vivos() {
+            let _ = o.destroy();
+        }
+        ent.0.borrow_mut().morto = true;
+    }
+}
+
+/// `quando`, `a_cada`, `esperar` e as tabelas `jogo` e `e.vars`.
+fn preparar_eventos(lua: &Lua) -> mlua::Result<()> {
+    let g = lua.globals();
+    fn registrar(lua: &Lua, gancho: Gancho, f: Function) -> mlua::Result<()> {
+        let erro = mlua::Error::runtime;
+        let mut r = lua
+            .app_data_mut::<Registro>()
+            .ok_or_else(|| erro("quando: indisponível"))?;
+        let Some(l) = &mut r.0 else {
+            return Err(erro(
+                "quando(...) e a_cada(...) ficam fora das funções, no arquivo do script",
+            ));
+        };
+        if l.len() >= MAX_GANCHOS {
+            return Err(erro("quando(...) demais neste arquivo (máximo 256)"));
+        }
+        l.push((gancho, f));
+        Ok(())
+    }
+    g.set(
+        "quando",
+        lua.create_function(|lua, args: MultiValue| {
+            let mut textos: Vec<String> = Vec::new();
+            let mut f = None;
+            let n = args.len();
+            for (i, v) in args.into_iter().enumerate() {
+                match v {
+                    L::Function(x) if i + 1 == n => f = Some(x),
+                    v if textos.len() < 3 && f.is_none() => match v {
+                        L::String(s) => textos.push(s.to_str()?.to_string()),
+                        v => {
+                            return Err(mlua::Error::runtime(format!(
+                                "quando(...): esperava um texto, veio {}",
+                                v.type_name()
+                            )))
+                        }
+                    },
+                    _ => return Err(mlua::Error::runtime("quando(...): argumentos demais")),
+                }
+            }
+            let f = f.ok_or_else(|| {
+                mlua::Error::runtime("quando(...): falta a função no fim: function(e) ... end")
+            })?;
+            let t = |i: usize| textos.get(i).map(String::as_str);
+            let g =
+                Gancho::ler(t(0).unwrap_or_default(), t(1), t(2)).map_err(mlua::Error::runtime)?;
+            registrar(lua, g, f)
+        })?,
+    )?;
+    g.set(
+        "a_cada",
+        lua.create_function(|lua, (s, f): (f64, Function)| {
+            if !(s > 0.0 && s <= 86400.0) {
+                return Err(mlua::Error::runtime(
+                    "a_cada(segundos, função): use um número maior que 0",
+                ));
+            }
+            registrar(lua, Gancho::ACada(s), f)
+        })?,
+    )?;
+    let (esperar, quadro, ate): (Function, Function, Function) =
+        lua.load(ESPERAS).set_name("=esperar").eval()?;
+    g.set("wait", &esperar)?;
+    g.set("esperar", esperar)?;
+    g.set("esperar_quadro", quadro)?;
+    g.set("esperar_ate", ate)?;
+
+    fn ativo(lua: &Lua) -> mlua::Result<Ent> {
+        lua.app_data_ref::<Ativo>()
+            .and_then(|a| a.0.clone())
+            .ok_or_else(|| mlua::Error::runtime("só funciona dentro das funções do script"))
+    }
+    let magica = |ler: Function, escrever: Function| -> mlua::Result<Table> {
+        let (t, m) = (lua.create_table()?, lua.create_table()?);
+        m.set("__index", ler)?;
+        m.set("__newindex", escrever)?;
+        m.set("__metatable", false)?;
+        t.set_metatable(Some(m))?;
+        Ok(t)
+    };
+    // `jogo.pontos`: variável do jogo, já com o que este script acabou de escrever.
+    let jogo = magica(
+        lua.create_function(|lua, (_, Curto(k)): (Table, Curto)| {
+            let e = ativo(lua)?;
+            let d = e.0.borrow();
+            leitura(lua, d.novas.get(&k).or_else(|| d.vars.get(&k)))
+        })?,
+        lua.create_function(|lua, (_, Curto(k), v): (Table, Curto, L)| {
+            let j = simples(&v).ok_or_else(|| {
+                mlua::Error::runtime(format!(
+                    "jogo.{k}: só cabe número, texto ou true/false (veio {})",
+                    v.type_name()
+                ))
+            })?;
+            definir(&ativo(lua)?, k, j);
+            Ok(())
+        })?,
+    )?;
+    g.set("jogo", jogo)?;
+    // `e.vars.vida`: variável só deste objeto (a mesma memória de `e:salvar`/`e:obter`).
+    let vars = magica(
+        lua.create_function(|lua, (_, Curto(k)): (Table, Curto)| {
+            leitura(lua, ativo(lua)?.0.borrow().mem.get(&k))
+        })?,
+        lua.create_function(|lua, (_, Curto(k), v): (Table, Curto, L)| {
+            let e = ativo(lua)?;
+            let mut d = e.0.borrow_mut();
+            if v.is_nil() {
+                d.mem.remove(&k);
+                return Ok(());
+            }
+            let j = simples(&v).ok_or_else(|| {
+                mlua::Error::runtime(format!(
+                    "e.vars.{k}: só cabe número, texto ou true/false (veio {})",
+                    v.type_name()
+                ))
+            })?;
+            if d.mem.len() >= 64 && !d.mem.contains_key(&k) {
+                return Err(mlua::Error::runtime("e.vars: no máximo 64 por objeto"));
+            }
+            d.mem.insert(k, j);
+            Ok(())
+        })?,
+    )?;
+    lua.set_named_registry_value("vars_do_objeto", vars)
+}
+
+/// Pede a escrita na variável do jogo e deixa `jogo.x` já com o valor novo.
+fn definir(e: &Ent, nome: String, v: Value) {
+    e.0.borrow_mut().novas.insert(nome.clone(), v.clone());
+    pedir(e, Cmd::Definir(nome, v));
 }
 
 /// `estado.dados` como tabela somente leitura (listas começam em 1), refeita só quando muda.
@@ -480,6 +767,10 @@ fn ler_interpolar(
 
 fn pedir(e: &Ent, c: Cmd) {
     let mut d = e.0.borrow_mut();
+    // Objeto guardado de uma função que já acabou: ninguém vai ler o pedido.
+    if d.morto {
+        return;
+    }
     if d.cmds.len() > MAX_PEDIDOS || d.peso > MAX_PESO {
         return;
     }
@@ -506,7 +797,7 @@ fn peso(c: &Cmd) -> usize {
     let mapa = |m: &Map<String, Value>| m.iter().map(|(k, v)| k.len() + valor(v)).sum::<usize>();
     use crate::dados::Op;
     32 + match c {
-        Cmd::Definir(n, v) => n.len() + valor(v),
+        Cmd::Definir(n, v) | Cmd::Avisar(n, v) => n.len() + valor(v),
         Cmd::Somar(n, _) | Cmd::Emitir(n) | Cmd::Sprite(n) => n.len(),
         Cmd::Chamar {
             alvo,
@@ -543,20 +834,32 @@ fn atributo(comps: Option<&Value>, attr: &str) -> Option<Value> {
     comps.and_then(|c| c.get(attr)).cloned()
 }
 
-/// Pai ou filho: os pedidos entram na fila do script que o obteve.
+/// Pai ou filho: os pedidos entram na fila do script que o obteve. Lê sempre os valores do passo atual; se o objeto
+/// já saiu da cena, ficam o nome e a última posição vista.
 struct Objeto {
     dono: Ent,
-    arvore: super::Arvore,
     id: u64,
+    nome: String,
+    visto: Cell<(f64, f64)>,
+}
+
+impl Objeto {
+    fn pos(&self) -> (f64, f64) {
+        if let Some(n) = self.dono.0.borrow().arvore.get(&self.id) {
+            self.visto.set((n.x, n.y));
+        }
+        self.visto.get()
+    }
 }
 
 fn objeto(lua: &Lua, dono: &Ent, arvore: &super::Arvore, id: Option<u64>) -> mlua::Result<L> {
-    match id.filter(|i| arvore.contains_key(i)) {
-        Some(id) => {
+    match id.and_then(|i| arvore.get(&i).map(|n| (i, n))) {
+        Some((id, no)) => {
             let o = lua.create_userdata(Objeto {
                 dono: dono.clone(),
-                arvore: Rc::clone(arvore),
                 id,
+                nome: no.nome.clone(),
+                visto: Cell::new((no.x, no.y)),
             })?;
             if let Some(mut v) = lua.app_data_mut::<Vivos>() {
                 if v.0.len() >= MAX_NOS {
@@ -613,19 +916,27 @@ impl UserData for Objeto {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("id", |_, o| Ok(o.id as f64));
         for nome in ["nome", "name"] {
-            f.add_field_method_get(nome, |_, o| Ok(o.arvore[&o.id].nome.clone()));
+            f.add_field_method_get(nome, |_, o| Ok(o.nome.clone()));
         }
-        f.add_field_method_get("x", |_, o| Ok(o.arvore[&o.id].x));
-        f.add_field_method_get("y", |_, o| Ok(o.arvore[&o.id].y));
+        f.add_field_method_get("x", |_, o| Ok(o.pos().0));
+        f.add_field_method_get("y", |_, o| Ok(o.pos().1));
+        for nome in ["existe", "exists"] {
+            f.add_field_method_get(nome, |_, o| {
+                Ok(o.dono.0.borrow().arvore.contains_key(&o.id))
+            });
+        }
     }
 
     fn add_methods<M: UserDataMethods<Self>>(m: &mut M) {
-        parentes(m, |o: &Objeto| (o.dono.clone(), Rc::clone(&o.arvore), o.id));
+        parentes(m, |o: &Objeto| {
+            (o.dono.clone(), Rc::clone(&o.dono.0.borrow().arvore), o.id)
+        });
         for nome in ["atributo", "attr"] {
             m.add_method(
                 nome,
                 |lua, o, (Curto(comp), Curto(attr)): (Curto, Curto)| {
-                    let v = atributo(o.arvore[&o.id].comps.get(&comp), &attr);
+                    let d = o.dono.0.borrow();
+                    let v = atributo(d.arvore.get(&o.id).and_then(|n| n.comps.get(&comp)), &attr);
                     para_lua(lua, &v.unwrap_or(Value::Null), 0)
                 },
             );
@@ -687,6 +998,9 @@ impl UserData for Ent {
         for nome in ["acao", "action"] {
             f.add_field_method_get(nome, |_, e| Ok(e.0.borrow().acao));
         }
+        f.add_field_method_get("vars", |lua, _| {
+            lua.named_registry_value::<Table>("vars_do_objeto")
+        });
         macro_rules! campo {
             ($nome:ident, $mudou:ident) => {
                 f.add_field_method_get(stringify!($nome), |_, e| Ok(e.0.borrow().$nome));
@@ -717,11 +1031,18 @@ impl UserData for Ent {
         ));
         metodo!(m, ["set", "definir"], |_, e, (Curto(n), v): (Curto, L)| {
             if let Some(j) = simples(&v) {
-                pedir(e, Cmd::Definir(n, j));
+                definir(e, n, j);
             }
             Ok(())
         });
         metodo!(m, ["add", "somar"], |_, e, (Curto(n), v): (Curto, f64)| {
+            {
+                let mut d = e.0.borrow_mut();
+                let antes = d.novas.get(&n).or_else(|| d.vars.get(&n));
+                if let Some(x) = antes.and_then(Value::as_f64) {
+                    d.novas.insert(n.clone(), json!(x + v));
+                }
+            }
             pedir(e, Cmd::Somar(n, v));
             Ok(())
         });
@@ -768,6 +1089,19 @@ impl UserData for Ent {
                     args,
                 },
             );
+            Ok(())
+        });
+        // Vale no próximo passo, para todo `quando("aviso", nome, ...)` do jogo.
+        m.add_method("avisar", |_, e, (Curto(n), v): (Curto, L)| {
+            match completo(&v) {
+                Some(j) => pedir(e, Cmd::Avisar(n, j)),
+                None if v.is_nil() => pedir(e, Cmd::Avisar(n, Value::Null)),
+                None => {
+                    return Err(mlua::Error::runtime(
+                        "avisar(nome, valor): o valor precisa ser número, texto, true/false ou tabela simples",
+                    ))
+                }
+            }
             Ok(())
         });
         metodo!(m, ["emit", "emitir"], |_, e, Curto(n): Curto| {
@@ -1032,3 +1366,5 @@ impl UserData for Ent {
 
 #[cfg(test)]
 mod testes;
+#[cfg(test)]
+mod testes_eventos;

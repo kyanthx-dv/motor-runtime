@@ -114,13 +114,67 @@ Tudo o que está nas tabelas acima vale, com estas diferenças:
 | `#{ alvo: "porta" }` | `{ alvo = "porta" }` |
 | `outro.etiquetas.contains("chao")` | `table.find(outro.etiquetas, "chao")` |
 
+### Eventos e espera (só Lua)
+
+Além das três funções acima, o arquivo pode registrar quantos eventos quiser, **fora** das funções. Cada um pode parar no
+meio com `esperar` sem parar o jogo; variáveis `local` continuam com o valor.
+
+```lua
+quando("botao", "machado", function(e)          -- botão "machado" da interface
+    local antes = e.y
+    e:interpolar("Transform.y", antes - 30, 0.1)
+    esperar(0.1)
+    e.y = antes
+    jogo.madeira += 1                           -- variável do jogo, já com o valor novo
+end)
+```
+
+| Evento | Quando roda | 2º argumento da função |
+|---|---|---|
+| `quando("comecar", f)` | uma vez, quando o objeto começa | — |
+| `quando("passo", f)` | todo passo (não pode esperar) | `dt` |
+| `a_cada(2, f)` | a cada 2 segundos | — |
+| `quando("tocar", f)` / `quando("tocar", "moeda", f)` | começa a encostar em outro objeto (nome ou etiqueta) | `outro` |
+| `quando("botao", "id", f)` | botão tocado. Com um 3º texto: `"segurou"`, `"apertou"`, `"soltou"`, `"entrou"`, `"saiu"` | — |
+| `quando("acao", "pular", f)` | ação de `estado.acoes` ou botão de toque apertado (3º texto: `"soltou"`) | — |
+| `quando("tecla", "E", f)` | tecla apertada (3º texto: `"soltou"`); aceita `espaco`, `esquerda`, `direita`, `cima`, `baixo`, `enter` | — |
+| `quando("clicado", f)` | clique ou toque no objeto ou num filho dele | `{x, y}` |
+| `quando("aviso", "nome", f)` | alguém chamou `e:avisar("nome", valor)` (chega no passo seguinte, a todos os scripts) | `valor` |
+| `quando("evento", "vida.morreu", f)` | evento de componente deste objeto (ou do jogo: `transicao.x`, `interface.abriu.x`...) | id do objeto |
+
+| Espera | O que faz |
+|---|---|
+| `esperar(s)` (ou `wait(s)`) | para esta função por `s` segundos |
+| `esperar_quadro()` | até o próximo passo |
+| `esperar_ate(function() return jogo.vida <= 0 end)` | até a resposta ser verdadeira. 2º argumento opcional = segundos no máximo; devolve `false` se acabou o tempo |
+
+- Três tipos de variável: `local x` (só naquela função), `e.vars.x` (só daquele objeto; a mesma memória de
+  `e:salvar`/`e:obter`) e `jogo.x` (do jogo inteiro; precisa existir em `estado.vars`). `jogo.x` mostra na hora o que o
+  script escreveu; `e:ler("x")` continua com o valor de antes do passo.
+- Laço sem fim precisa de espera dentro: `while true do ... esperar(0.5) end`.
+- O mesmo evento pode disparar de novo enquanto a função anterior espera: as duas andam juntas. Para impedir, use uma
+  marca (`if e.vars.ocupado then return end`). No máximo 64 funções esperando por objeto.
+- Objeto destruído: as funções dele que esperavam não continuam. `objeto.existe` diz se um pai ou filho guardado ainda
+  está na cena.
+- Com o jogo congelado por uma interface (`congela`), só `botao`, `evento` e `aviso` rodam, e o `esperar` deles usa
+  tempo real.
+- As teclas que o player já usa (R, P, H, F3, F10, F11) continuam com a função delas.
+
+**Script da cena:** `"scripts": ["scripts/mapa.luau"]` em `estado` roda sem precisar de objeto (até 16). Nele, `e` serve
+para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (`destruir`, `colorir`...) vira aviso em
+`erros`. `clicado` nele vale para qualquer ponto do mapa, e `evento` para qualquer objeto.
+
+Exemplo completo: `examples/player_nativo/jogos/exemplo-lua-eventos`.
+
+### Diferenças e limites
+
 - `dados` e `data` são somente leitura; para escrever use `e:dados_empurrar(...)` e as outras.
 - `math` tem as funções do Lua mais `randomSeed`, `noise`, `noiseSeed`, `clamp`, `lerp` e `dist`. `math.random()` dá
   0 a 1; com inteiros, como no Lua, `math.random(n)` sorteia de 1 a n e `math.random(a, b)` de a até b (inteiros). Com a
   mesma semente, `random()` e `noise` dão os mesmos números dos scripts Rhai.
 - Variável global do arquivo é do **script**, não do objeto: objetos que usam o mesmo arquivo a compartilham. Para
   guardar algo por objeto use `e:salvar` / `e:obter`. `e` e os objetos de pai/filho só valem durante a função em que
-  foram recebidos.
+  foram recebidos (contando as esperas dela).
 - O código fora das funções roda uma vez, ao carregar o jogo; um erro nele impede o jogo de abrir.
 - Não existem `os`, `io`, `require`, `loadstring`, `getfenv`, `setfenv`, `collectgarbage`, `gcinfo`, `newproxy` e
   `buffer`. `print` sai no console. Não dependa da ordem de `pairs` nem do texto de `tostring(tabela)`.

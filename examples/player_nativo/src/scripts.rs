@@ -36,7 +36,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
+mod eventos;
 mod luau;
+
+use eventos::Gancho;
+pub use eventos::{scripts_da_cena, EntradaScripts};
 
 const NATIVO_PLATAFORMA: &str = "@nativo/plataforma.rhai";
 const NATIVO_RPG: &str = "@nativo/rpg.rhai";
@@ -83,6 +87,8 @@ enum Cmd {
     /// Erro pedido pelo script (valor que não cabe nos dados): vai para a lista de erros.
     Erro(String),
     Emitir(String),
+    /// `e:avisar(nome, valor)`: chega aos `quando("aviso", nome, ...)` no passo seguinte.
+    Avisar(String, Value),
     Destruir,
     Parar,
     /// `chamar(alvo, "componente.comando", args)`: alvo é "eu", "#etiqueta" ou o nome do objeto.
@@ -328,6 +334,10 @@ struct Dados {
     abertas: Rc<HashSet<String>>,
     /// Bytes já pedidos nesta chamada (só o Luau limita por aqui).
     peso: usize,
+    /// Variáveis do jogo escritas nesta chamada (`jogo.x` já as mostra; `e.ler` continua com o valor de antes).
+    novas: serde_json::Map<String, Value>,
+    /// A função do script já acabou: o que sobrou guardado não pede mais nada.
+    morto: bool,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -1064,6 +1074,8 @@ struct Compilado {
     tem_iniciar: bool,
     tem_passo: bool,
     tem_colidir: bool,
+    /// `quando`/`a_cada` do arquivo (só Lua).
+    ganchos: Vec<Gancho>,
     ativo: bool,
 }
 
@@ -1071,6 +1083,55 @@ struct Instancia {
     script: usize,
     iniciado: bool,
     mem: HashMap<String, Value>,
+    /// Quem encosta agora e quando foi visto (`quando("tocar")` só dispara no começo do contato).
+    contatos: HashMap<u64, f64>,
+    /// Segundos que faltam para cada `a_cada`, na ordem dos ganchos.
+    faltam: Vec<f64>,
+}
+
+impl Instancia {
+    fn nova(script: usize, comp: &Compilado) -> Instancia {
+        let falta = |g: &Gancho| match g {
+            Gancho::ACada(s) => *s,
+            _ => 0.0,
+        };
+        Instancia {
+            script,
+            iniciado: false,
+            mem: HashMap::new(),
+            contatos: HashMap::new(),
+            faltam: comp.ganchos.iter().map(falta).collect(),
+        }
+    }
+}
+
+/// Os scripts da cena (`estado.scripts`) usam ids que nenhum objeto tem.
+const ID_CENA: u64 = u64::MAX - eventos::MAX_DA_CENA as u64;
+
+fn existe(cena: &Cena, id: u64) -> bool {
+    id >= ID_CENA || cena.get(id).is_some()
+}
+
+/// Funções paradas em `esperar`, por objeto (um botão apertado sem parar não pode criá-las sem fim).
+const MAX_ESPERAS: usize = 64;
+
+/// Uma função do script parada em `esperar`.
+struct Tarefa {
+    dono: u64,
+    script: usize,
+    parada: luau::Parada,
+    falta: f64,
+    passou: f64,
+    /// Começou com o jogo congelado por uma interface: continua andando enquanto ele está parado.
+    de_interface: bool,
+}
+
+/// O que rodar numa chamada.
+enum Rodar {
+    /// Função com nome (`ao_iniciar`, `a_cada_passo`, `ao_colidir`).
+    Funcao(&'static str),
+    Gancho(usize),
+    Continuar(Box<Tarefa>),
 }
 
 /// O que os scripts pediram num passo; quem chama aplica som, fim de partida e a limpeza das entidades mortas.
@@ -1116,6 +1177,14 @@ pub struct Scripts {
     acao: bool,
     tempo: f64,
     abertas: Rc<HashSet<String>>,
+    tarefas: Vec<Tarefa>,
+    avisos: Vec<(String, Value)>,
+    entrada: EntradaScripts,
+    entrada_antes: EntradaScripts,
+    /// O passo atual é de uma interface que congela o jogo.
+    congelado: bool,
+    /// Enganos vistos na carga (botão que não existe); saem no primeiro passo.
+    enganos: Vec<String>,
 }
 
 /// Cópia de `estado.dados` para os scripts (`{}` quando o jogo não tem).
@@ -1153,6 +1222,7 @@ impl Scripts {
             .compile(APELIDOS_EM_INGLES)
             .map_err(|e| format!("apelidos em inglês: {e}"))?;
         for (caminho, texto) in &fontes {
+            let mut ganchos = Vec::new();
             let (codigo, tem_iniciar, tem_passo, tem_colidir) = if caminho.ends_with(".luau") {
                 let c = luau::Script::carregar(caminho, texto)
                     .map_err(|e| format!("script {caminho}: {e}"))?;
@@ -1161,6 +1231,7 @@ impl Scripts {
                     c.tem("a_cada_passo"),
                     c.tem("ao_colidir"),
                 );
+                ganchos = c.ganchos();
                 (Codigo::Luau(c), tem.0, tem.1, tem.2)
             } else {
                 let ast = engine
@@ -1181,6 +1252,7 @@ impl Scripts {
                 tem_iniciar,
                 tem_passo,
                 tem_colidir,
+                ganchos,
                 codigo,
                 ativo: true,
             });
@@ -1192,14 +1264,7 @@ impl Scripts {
                 if let Some((caminho, _)) = nativo {
                     if eh_jogador(ent) {
                         let script = indice[caminho];
-                        instancias.insert(
-                            id,
-                            Instancia {
-                                script,
-                                iniciado: false,
-                                mem: HashMap::new(),
-                            },
-                        );
+                        instancias.insert(id, Instancia::nova(script, &scripts[script]));
                     }
                 }
                 continue;
@@ -1211,14 +1276,30 @@ impl Scripts {
             let script = *indice.get(caminho).ok_or_else(|| {
                 format!("entidade {id}: o script {caminho} não foi carregado do pacote")
             })?;
+            instancias.insert(id, Instancia::nova(script, &scripts[script]));
+        }
+        for (i, caminho) in scripts_da_cena(&cena.estado)?.iter().enumerate() {
+            let script = *indice.get(caminho).ok_or_else(|| {
+                format!("estado.scripts: o script {caminho} não foi carregado do pacote")
+            })?;
             instancias.insert(
-                id,
-                Instancia {
-                    script,
-                    iniciado: false,
-                    mem: HashMap::new(),
-                },
+                ID_CENA + i as u64,
+                Instancia::nova(script, &scripts[script]),
             );
+        }
+        let mut enganos = Vec::new();
+        let ids = crate::regras::ids_da_interface(&cena.estado);
+        for c in &scripts {
+            for g in &c.ganchos {
+                if let Gancho::Botao(id, _) = g {
+                    if !ids.iter().any(|i| i == id) && !id.starts_with("dialogo_") {
+                        enganos.push(format!(
+                            "script {}: quando(\"botao\", \"{id}\"): não existe elemento \"{id}\" na interface",
+                            c.caminho
+                        ));
+                    }
+                }
+            }
         }
         let usa_outros = fontes
             .iter()
@@ -1245,6 +1326,12 @@ impl Scripts {
             acao: false,
             tempo: 0.0,
             abertas: Rc::new(HashSet::new()),
+            tarefas: Vec::new(),
+            avisos: Vec::new(),
+            entrada: EntradaScripts::default(),
+            entrada_antes: EntradaScripts::default(),
+            congelado: false,
+            enganos,
         })
     }
 
@@ -1257,19 +1344,68 @@ impl Scripts {
         self.abertas = Rc::new(abertas);
     }
 
-    /// Roda os scripts de um passo (depois da física e das regras). `eventos` são os `gatilho`/`colisao` do passo.
-    pub fn passo(
+    /// Algum script escuta teclas, ações ou cliques: só então vale montar a `EntradaScripts`.
+    pub fn quer_entrada(&self) -> bool {
+        self.scripts
+            .iter()
+            .flat_map(|c| &c.ganchos)
+            .any(|g| matches!(g, Gancho::Acao(..) | Gancho::Tecla(..) | Gancho::Clicado))
+    }
+
+    /// Teclas que os scripts escutam, com o arquivo (quem tem o SDL confere os nomes).
+    pub fn teclas(&self) -> Vec<(String, String)> {
+        let mut l = Vec::new();
+        for c in &self.scripts {
+            for g in &c.ganchos {
+                if let Gancho::Tecla(t, _) = g {
+                    l.push((c.caminho.clone(), t.clone()));
+                }
+            }
+        }
+        l
+    }
+
+    /// Teclas, botões e toque do próximo passo.
+    pub fn definir_entrada(&mut self, e: EntradaScripts) {
+        self.entrada = e;
+    }
+
+    /// Com o jogo congelado por uma interface: há função dela esperando, ou aviso para entregar?
+    pub fn de_interface(&self) -> bool {
+        self.tarefas.iter().any(|t| t.de_interface) || self.congelado && !self.avisos.is_empty()
+    }
+
+    /// Passo com o jogo congelado por uma interface: só os ganchos de botão, aviso e evento, e as esperas que eles
+    /// começaram (`real` = segundos de verdade).
+    pub fn passo_congelado(
         &mut self,
         cena: &mut Cena,
-        dt: f64,
+        real: f64,
         eventos: &[(String, Value)],
-        acao: bool,
     ) -> SaidaScripts {
         let mut saida = SaidaScripts::default();
-        self.tempo += dt;
-        self.acao = acao;
+        if self.scripts.iter().all(|c| c.ganchos.is_empty()) {
+            return saida;
+        }
+        self.congelado = true;
+        self.acao = false;
+        self.atualizar(cena);
+        let mut mortos = HashSet::new();
+        self.andar_tarefas(cena, real, &mut saida, &mut mortos);
+        let avisos = std::mem::take(&mut self.avisos);
+        let vazia = EntradaScripts::default();
+        let p = eventos::Passo::novo(eventos, avisos, &vazia, &vazia);
+        let ids: Vec<u64> = self.instancias.keys().copied().collect();
+        for id in ids {
+            self.disparar(cena, id, &p, &mut saida, &mut mortos);
+        }
+        saida
+    }
+
+    /// Fotos do começo do passo: componentes dos outros, hierarquia e `dados`.
+    fn atualizar(&mut self, cena: &Cena) {
         // Entidades que já saíram da cena não precisam mais de instância (a lista não cresce sem fim).
-        self.instancias.retain(|id, _| cena.get(*id).is_some());
+        self.instancias.retain(|id, _| existe(cena, *id));
         // Componentes de todos os objetos (só quando o jogo define componentes), para `atributo_de`.
         let mut outros: HashMap<String, serde_json::Map<String, Value>> = HashMap::new();
         if self.usa_outros && !self.nomes_comp.is_empty() {
@@ -1290,6 +1426,110 @@ impl Scripts {
             self.arvore = Rc::new(arvore_da_cena(cena));
         }
         *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(()));
+    }
+
+    /// Conta o tempo das funções paradas e continua as que chegaram ao fim da espera.
+    fn andar_tarefas(
+        &mut self,
+        cena: &mut Cena,
+        dt: f64,
+        saida: &mut SaidaScripts,
+        mortos: &mut HashSet<u64>,
+    ) {
+        for mut t in std::mem::take(&mut self.tarefas) {
+            if mortos.contains(&t.dono) || !existe(cena, t.dono) || !self.scripts[t.script].ativo {
+                continue;
+            }
+            if self.congelado && !t.de_interface {
+                self.tarefas.push(t);
+                continue;
+            }
+            t.falta -= dt;
+            t.passou += dt;
+            if t.falta > 1e-9 {
+                self.tarefas.push(t);
+            } else {
+                self.rodar(
+                    cena,
+                    t.dono,
+                    Rodar::Continuar(Box::new(t)),
+                    None,
+                    saida,
+                    mortos,
+                );
+            }
+        }
+    }
+
+    /// `ao_iniciar` e `quando("comecar")`, uma vez por objeto.
+    fn comecar(
+        &mut self,
+        cena: &mut Cena,
+        id: u64,
+        saida: &mut SaidaScripts,
+        mortos: &mut HashSet<u64>,
+    ) {
+        let Some(i) = self.instancias.get_mut(&id).filter(|i| !i.iniciado) else {
+            return;
+        };
+        i.iniciado = true;
+        let idx = i.script;
+        if self.scripts[idx].tem_iniciar {
+            self.rodar(cena, id, Rodar::Funcao("ao_iniciar"), None, saida, mortos);
+        }
+        for g in 0..self.scripts[idx].ganchos.len() {
+            if self.scripts[idx].ganchos[g] == Gancho::Comecar {
+                self.rodar(cena, id, Rodar::Gancho(g), None, saida, mortos);
+            }
+        }
+    }
+
+    /// Ganchos de botão, ação, tecla, clique, aviso e evento de um objeto.
+    fn disparar(
+        &mut self,
+        cena: &mut Cena,
+        id: u64,
+        p: &eventos::Passo,
+        saida: &mut SaidaScripts,
+        mortos: &mut HashSet<u64>,
+    ) {
+        let Some(idx) = self.instancias.get(&id).map(|i| i.script) else {
+            return;
+        };
+        let da_cena = id >= ID_CENA;
+        for g in 0..self.scripts[idx].ganchos.len() {
+            let gancho = &self.scripts[idx].ganchos[g];
+            let vezes = match (gancho, p.toque) {
+                (Gancho::Clicado, Some((x, y))) if da_cena || clicado(cena, id, x, y) => {
+                    vec![serde_json::json!({"x": x, "y": y})]
+                }
+                (Gancho::Clicado, _) => continue,
+                _ => p.disparos(gancho, if da_cena { 0 } else { id }),
+            };
+            if !vezes.is_empty() {
+                self.comecar(cena, id, saida, mortos);
+            }
+            for v in vezes {
+                let arg = (!v.is_null()).then_some(luau::Arg::Outro(v));
+                self.rodar(cena, id, Rodar::Gancho(g), arg, saida, mortos);
+            }
+        }
+    }
+
+    /// Roda os scripts de um passo (depois da física e das regras). `eventos` são os `gatilho`/`colisao` do passo.
+    pub fn passo(
+        &mut self,
+        cena: &mut Cena,
+        dt: f64,
+        eventos: &[(String, Value)],
+        acao: bool,
+    ) -> SaidaScripts {
+        let mut saida = SaidaScripts::default();
+        saida.erros.append(&mut self.enganos);
+        self.tempo += dt;
+        self.acao = acao;
+        self.congelado = false;
+        self.atualizar(cena);
         let mut por_entidade: HashMap<u64, Vec<u64>> = HashMap::new();
         for (nome, dados) in eventos {
             if nome != "gatilho" && nome != "colisao" {
@@ -1304,53 +1544,106 @@ impl Scripts {
         }
         let ids: Vec<u64> = self.instancias.keys().copied().collect();
         let mut mortos: HashSet<u64> = HashSet::new();
+        let agora = std::mem::take(&mut self.entrada);
+        let acontecidos = eventos::Passo::novo(
+            eventos,
+            std::mem::take(&mut self.avisos),
+            &self.entrada_antes,
+            &agora,
+        );
+        self.entrada_antes = agora;
+        self.andar_tarefas(cena, dt, &mut saida, &mut mortos);
         for id in ids {
-            if mortos.contains(&id) || cena.get(id).is_none() {
+            if mortos.contains(&id) || !existe(cena, id) {
                 continue;
             }
-            let (idx, iniciado) = {
-                let i = &self.instancias[&id];
-                (i.script, i.iniciado)
-            };
+            let idx = self.instancias[&id].script;
             if !self.scripts[idx].ativo {
                 continue;
             }
-            if !iniciado {
-                if let Some(i) = self.instancias.get_mut(&id) {
-                    i.iniciado = true;
-                }
-                if self.scripts[idx].tem_iniciar {
-                    self.chamar(cena, id, "ao_iniciar", None, &mut saida, &mut mortos);
-                }
-            }
-            if mortos.contains(&id) || !self.scripts[idx].ativo {
-                continue;
-            }
+            self.comecar(cena, id, &mut saida, &mut mortos);
             if self.scripts[idx].tem_passo {
-                self.chamar(
-                    cena,
-                    id,
-                    "a_cada_passo",
-                    Some(luau::Arg::Dt(dt)),
-                    &mut saida,
-                    &mut mortos,
-                );
+                let arg = Some(luau::Arg::Dt(dt));
+                let f = Rodar::Funcao("a_cada_passo");
+                self.rodar(cena, id, f, arg, &mut saida, &mut mortos);
             }
-            if !self.scripts[idx].tem_colidir {
+            let encostam = por_entidade.get(&id).map(Vec::as_slice).unwrap_or_default();
+            if self.scripts[idx].tem_colidir {
+                for outro in encostam {
+                    let Some(info) = info_do_outro(cena, *outro) else {
+                        continue;
+                    };
+                    let arg = Some(luau::Arg::Outro(info));
+                    let f = Rodar::Funcao("ao_colidir");
+                    self.rodar(cena, id, f, arg, &mut saida, &mut mortos);
+                }
+            }
+            if self.scripts[idx].ganchos.is_empty() {
                 continue;
             }
-            for outro in por_entidade.get(&id).into_iter().flatten() {
-                if mortos.contains(&id) || !self.scripts[idx].ativo {
-                    break;
-                }
-                let Some(info) = info_do_outro(cena, *outro) else {
-                    continue;
-                };
-                let info = Some(luau::Arg::Outro(info));
-                self.chamar(cena, id, "ao_colidir", info, &mut saida, &mut mortos);
-            }
+            self.ganchos_do_passo(cena, id, dt, encostam, &mut saida, &mut mortos);
+            self.disparar(cena, id, &acontecidos, &mut saida, &mut mortos);
         }
         saida
+    }
+
+    /// Ganchos `passo`, `tocar` e `a_cada` de um objeto.
+    fn ganchos_do_passo(
+        &mut self,
+        cena: &mut Cena,
+        id: u64,
+        dt: f64,
+        encostam: &[u64],
+        saida: &mut SaidaScripts,
+        mortos: &mut HashSet<u64>,
+    ) {
+        let tempo = self.tempo;
+        let Some(i) = self.instancias.get_mut(&id) else {
+            return;
+        };
+        let idx = i.script;
+        let novos = eventos::contatos_novos(&mut i.contatos, encostam, tempo);
+        for g in 0..self.scripts[idx].ganchos.len() {
+            match &self.scripts[idx].ganchos[g] {
+                Gancho::Passo => {
+                    let arg = Some(luau::Arg::Dt(dt));
+                    self.rodar(cena, id, Rodar::Gancho(g), arg, saida, mortos);
+                }
+                Gancho::Tocar(quem) => {
+                    let quem = quem.clone();
+                    for outro in &novos {
+                        let Some(info) = info_do_outro(cena, *outro).filter(|o| {
+                            quem.is_empty()
+                                || o["nome"] == quem.as_str()
+                                || o["etiquetas"]
+                                    .as_array()
+                                    .is_some_and(|l| l.iter().any(|e| e == quem.as_str()))
+                        }) else {
+                            continue;
+                        };
+                        let arg = Some(luau::Arg::Outro(info));
+                        self.rodar(cena, id, Rodar::Gancho(g), arg, saida, mortos);
+                    }
+                }
+                Gancho::ACada(s) => {
+                    let s = *s;
+                    let Some(f) = self
+                        .instancias
+                        .get_mut(&id)
+                        .and_then(|i| i.faltam.get_mut(g))
+                    else {
+                        continue;
+                    };
+                    *f -= dt;
+                    if *f <= 1e-9 {
+                        // Guarda a sobra (o ritmo não atrasa), mas nunca acumula disparos.
+                        *f = (*f + s).max(0.0);
+                        self.rodar(cena, id, Rodar::Gancho(g), None, saida, mortos);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Entidade nova (clonada) que tem `Script`: ganha a própria instância.
@@ -1365,32 +1658,33 @@ impl Scripts {
         else {
             return;
         };
-        self.instancias.insert(
-            id,
-            Instancia {
-                script: *idx,
-                iniciado: false,
-                mem: HashMap::new(),
-            },
-        );
+        self.instancias
+            .insert(id, Instancia::nova(*idx, &self.scripts[*idx]));
     }
 
     /// Uma chamada de função do script, com a entidade como primeiro argumento; depois aplica os comandos.
-    fn chamar(
+    fn rodar(
         &mut self,
         cena: &mut Cena,
         id: u64,
-        funcao: &str,
+        o_que: Rodar,
         extra: Option<luau::Arg>,
         saida: &mut SaidaScripts,
         mortos: &mut HashSet<u64>,
     ) {
+        if mortos.contains(&id) {
+            return;
+        }
         let Some(inst) = self.instancias.get(&id) else {
             return;
         };
         let idx = inst.script;
+        if !self.scripts[idx].ativo {
+            return;
+        }
+        let da_cena = id >= ID_CENA;
         let dados = Dados {
-            id,
+            id: if da_cena { 0 } else { id },
             nome: cena.get(id).map(|e| e.nome.clone()).unwrap_or_default(),
             x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
             y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
@@ -1421,10 +1715,25 @@ impl Scripts {
             cmds: Vec::new(),
             abertas: Rc::clone(&self.abertas),
             peso: 0,
+            novas: serde_json::Map::new(),
+            morto: false,
         };
-        let ent = Ent(Rc::new(RefCell::new(dados)));
+        let ent = match &o_que {
+            Rodar::Continuar(t) => {
+                let ent = t.parada.ent().clone();
+                *ent.0.borrow_mut() = dados;
+                ent
+            }
+            _ => Ent(Rc::new(RefCell::new(dados))),
+        };
+        let (funcao, de_interface, sobra) = match &o_que {
+            Rodar::Funcao(f) => (*f, self.congelado, 0.0),
+            Rodar::Gancho(_) => ("quando", self.congelado, 0.0),
+            // O que passou do fim da espera desconta da próxima: `esperar(0.5)` num laço não atrasa.
+            Rodar::Continuar(t) => ("quando", t.de_interface, t.falta.min(0.0)),
+        };
         let comp = &self.scripts[idx];
-        let r: Result<(), String> = match &comp.codigo {
+        let r: Result<Option<(luau::Parada, f64)>, String> = match &comp.codigo {
             Codigo::Rhai(ast) => {
                 let mut args: Vec<Dynamic> = vec![Dynamic::from(ent.clone())];
                 match &extra {
@@ -1436,30 +1745,69 @@ impl Scripts {
                 let mut escopo = Scope::new();
                 self.engine
                     .call_fn_with_options::<Dynamic>(opcoes, &mut escopo, ast, funcao, args)
-                    .map(|_| ())
+                    .map(|_| None)
                     .map_err(|e| e.to_string())
             }
-            Codigo::Luau(c) => c
-                .chamar(funcao, ent.clone(), extra.as_ref(), &self.foto)
-                .map_err(|e| e.to_string()),
+            Codigo::Luau(c) => {
+                let (ent, arg, foto) = (ent.clone(), extra.as_ref(), &self.foto);
+                match o_que {
+                    // Todo passo: não pode esperar (as esperas se empilhariam).
+                    Rodar::Funcao("a_cada_passo") => {
+                        c.chamar("a_cada_passo", ent, arg, foto).map(|()| None)
+                    }
+                    Rodar::Gancho(g) if comp.ganchos[g] == Gancho::Passo => {
+                        c.chamar_gancho(g, ent, arg, foto).map(|()| None)
+                    }
+                    Rodar::Funcao(f) => c.iniciar(Err(f), ent, arg, foto),
+                    Rodar::Gancho(g) => c.iniciar(Ok(g), ent, arg, foto),
+                    Rodar::Continuar(t) => c.continuar(t.parada, t.passou, foto),
+                }
+                .map_err(|e| e.to_string())
+            }
             Codigo::Desligado => return,
         };
-        if let Err(e) = r {
-            let msg = format!("script {} ({funcao}, entidade {id}): {e}", comp.caminho);
-            saida.erros.push(msg);
-            // Um script quebrado é desligado: o jogo continua, sem repetir o mesmo erro a cada passo.
-            self.scripts[idx].ativo = false;
-            if matches!(self.scripts[idx].codigo, Codigo::Luau(_)) {
-                self.scripts[idx].codigo = Codigo::Desligado;
+        let parada = match r {
+            Ok(p) => p,
+            Err(e) => {
+                let onde = if da_cena {
+                    "cena".to_string()
+                } else {
+                    format!("entidade {id}")
+                };
+                let msg = format!("script {} ({funcao}, {onde}): {e}", comp.caminho);
+                saida.erros.push(msg);
+                // Um script quebrado é desligado: o jogo continua, sem repetir o mesmo erro a cada passo.
+                self.scripts[idx].ativo = false;
+                if matches!(self.scripts[idx].codigo, Codigo::Luau(_)) {
+                    self.scripts[idx].codigo = Codigo::Desligado;
+                }
+                return;
             }
-            return;
+        };
+        if let Some((parada, s)) = parada {
+            if self.tarefas.iter().filter(|t| t.dono == id).count() >= MAX_ESPERAS {
+                saida.erros.push(format!(
+                    "script {}: mais de {MAX_ESPERAS} funções esperando ao mesmo tempo; a mais nova foi cancelada",
+                    self.scripts[idx].caminho
+                ));
+            } else {
+                let falta = if s > 0.0 { s + sobra } else { 0.0 };
+                self.tarefas.push(Tarefa {
+                    dono: id,
+                    script: idx,
+                    parada,
+                    falta,
+                    passou: 0.0,
+                    de_interface,
+                });
+            }
         }
         let mut d = ent.0.borrow_mut();
-        if d.mudou_pos {
+        if d.mudou_pos && !da_cena {
             cena.definir_numero(id, "Transform", "x", d.x);
             cena.definir_numero(id, "Transform", "y", d.y);
         }
-        if d.mudou_vel {
+        if d.mudou_vel && !da_cena {
             cena.definir_numero(id, "Velocity", "vx", d.vx);
             cena.definir_numero(id, "Velocity", "vy", d.vy);
         }
@@ -1468,6 +1816,21 @@ impl Scripts {
             i.mem = std::mem::take(&mut d.mem);
         }
         for c in std::mem::take(&mut d.cmds) {
+            let sem_objeto = match &c {
+                Cmd::Destruir => Some("destruir"),
+                Cmd::Sprite(_) => Some("trocar_sprite"),
+                Cmd::Tinta(_) => Some("tingir/piscar"),
+                Cmd::Prop(None, p) if p.caminho.precisa_alvo() => Some("mudar o próprio objeto"),
+                Cmd::Chamar { alvo, .. } if alvo == "eu" => Some("chamar \"eu\""),
+                _ => None,
+            };
+            if let Some(o) = sem_objeto.filter(|_| da_cena) {
+                saida.erros.push(format!(
+                    "script {}: {o} não existe no script da cena (ele não é um objeto; diga qual é o alvo)",
+                    self.scripts[idx].caminho
+                ));
+                continue;
+            }
             match c {
                 Cmd::Definir(nome, v) => {
                     if let Err(e) = cena.var_definir(&nome, &v) {
@@ -1482,6 +1845,15 @@ impl Scripts {
                     }
                 }
                 Cmd::Emitir(nome) => saida.emitidos.push(nome),
+                Cmd::Avisar(nome, v) => {
+                    if self.avisos.len() < MAX_AVISOS {
+                        self.avisos.push((nome, v));
+                    } else {
+                        saida
+                            .erros
+                            .push("script: avisos demais num só passo".into());
+                    }
+                }
                 Cmd::Tempo(p) => saida.tempo.push(p),
                 Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
                 Cmd::Tinta(p) => saida.tintas.push((id, p)),
@@ -1585,6 +1957,42 @@ impl Scripts {
             }
         }
     }
+}
+
+/// Avisos que cabem num passo.
+const MAX_AVISOS: usize = 1024;
+
+/// O ponto está sobre o objeto ou sobre um filho dele (a copa também é a árvore)?
+fn clicado(cena: &Cena, id: u64, x: f64, y: f64) -> bool {
+    dentro(cena, id, x, y)
+        || cena.ids().into_iter().any(|f| {
+            let mut acima = crate::parentes::pai(cena, f);
+            for _ in 0..8 {
+                match acima {
+                    Some(p) if p == id => return dentro(cena, f, x, y),
+                    Some(p) => acima = crate::parentes::pai(cena, p),
+                    None => break,
+                }
+            }
+            false
+        })
+}
+
+/// O ponto do mundo está sobre o objeto? Vale a hitbox ou, sem ela, o desenho; objetos pequenos ganham folga para o dedo.
+fn dentro(cena: &Cena, id: u64, x: f64, y: f64) -> bool {
+    let n = |c: &str, k: &str| cena.numero(id, c, k);
+    let (Some(ox), Some(oy)) = (n("Transform", "x"), n("Transform", "y")) else {
+        return false;
+    };
+    let (w, h) = if let Some(r) = n("Body", "raio") {
+        (2.0 * r, 2.0 * r)
+    } else {
+        ["Body", "Sprite", "Retangulo"]
+            .iter()
+            .find_map(|c| n(c, "w").zip(n(c, "h")))
+            .unwrap_or((0.0, 0.0))
+    };
+    (x - ox).abs() <= (w / 2.0).max(16.0) && (y - oy).abs() <= (h / 2.0).max(16.0)
 }
 
 /// `{id, nome, etiquetas, x, y, largura, altura}` da outra entidade de uma colisão, ou `None` se ela já não existe.
