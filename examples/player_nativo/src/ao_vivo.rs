@@ -9,7 +9,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 /// Partes de `estado` que podem mudar com o jogo rodando.
-const DO_ESTADO: &[&str] = &["armas", "gravidade", "camadas"];
+const DO_ESTADO: &[&str] = &["armas", "gravidade", "camadas", "luz"];
 /// Componentes que mudam o desenho pronto do objeto.
 const DO_DESENHO: &[&str] = &["Retangulo", "Sprite", "Aparencia", "Contorno"];
 /// De quanto em quanto tempo olha o arquivo, em segundos.
@@ -93,10 +93,25 @@ fn aplicar(cena: &mut Cena, antes: &Value, depois: &Value) -> Mudou {
                 r.total += 1;
             }
         }
+        // Luz e brilho: valem inteiros, mesmo postos ou tirados agora.
+        for (c, chave) in [("Luz", "ligada"), ("Brilho", "ligado")] {
+            if velho.get(c) == novo.get(c) {
+                continue;
+            }
+            let v = novo.get(c).cloned();
+            if cena.anexar(
+                id,
+                c,
+                v.unwrap_or_else(|| serde_json::json!({ chave: false })),
+            ) {
+                r.total += 1;
+            }
+        }
         for (c, v) in comps {
-            if c == "Camada"
-                || matches!(c.as_str(), "id" | "nome" | "Pai")
-                || velho.get(c) == Some(v)
+            if matches!(
+                c.as_str(),
+                "Camada" | "Luz" | "Brilho" | "id" | "nome" | "Pai"
+            ) || velho.get(c) == Some(v)
             {
                 continue;
             }

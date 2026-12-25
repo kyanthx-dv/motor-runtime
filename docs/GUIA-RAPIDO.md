@@ -430,6 +430,20 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - Cursor (só no computador): sobre um clicável vira a mãozinha do sistema; troque com `"cursor": {"botao": {"tipo": "sistema", "forma": "mao"}}` (ou sprite).
 - Teste sem mão humana: `--cliques "1.5:700:82"` (segundos:x:y em pixels da janela).
 
+## Luz e brilho (neon)
+
+```json
+"estado": {"luz": {"escuro": 0.85, "cor": [18, 24, 60]}}
+"Luz": {"raio": 150, "cor": [255, 200, 120], "forca": 1, "tremor": 0.2}
+"Brilho": {"cor": [255, 60, 200], "tamanho": 18, "forca": 1, "pulsar": 1.5}
+```
+
+- `estado.luz.escuro`: 0 (dia) a 1 (só se vê o iluminado), número ou nome de variável (ciclo dia e noite). `cor` é a do escuro.
+- `Luz` num objeto: `raio`, `cor`, `forca` (0 a 2), `tremor` (0 a 1, fogo), `dx`/`dy`, `ligada`. Com `abertura` (5 a 180 graus) vira lanterna: `angulo` (0 = direita, 90 = baixo) ou `aponta` `"anda"`/`"mouse"`.
+- `Brilho` num objeto: halo que segue a forma; `tamanho` 1 a 64, `forca` 0 a 1, `pulsar` em segundos. No escuro também ilumina à volta. Num `Texto` do mapa: `"brilho": {...}`; na interface: `estilo.brilho` (sem `pulsar`; num texto segue as letras, só com `fonte`).
+- A interface e os textos do mapa não escurecem. Não há sombras das paredes. É um mapa pequeno, sem shader: leve no celular.
+- Por script: `objeto:mudar_luz{raio = 200}`, `objeto:mudar_brilho{forca = 0.5}`, `e:escurecer(0.9, 2)` e `objeto:interpolar("Luz.raio", 300, 1)`.
+
 ## Camadas com paralaxe (`estado.camadas`)
 
 - **Objetos numa camada:** `"Camada": {"nome": "montes"}` no objeto põe-no (com os filhos) na camada de `id` `montes`: mesma paralaxe, opacidade e ordem dela, e some quando ela está com `ativa: false`. Sem o componente, fica no mundo. A paralaxe só muda o **desenho**: a física continua na posição verdadeira, por isso use `fator` 1 em camadas com objetos que colidem. Uma camada só de objetos dispensa `itens`.
@@ -1039,6 +1053,7 @@ vários toques ao mesmo tempo só se testam no aparelho.
 
 - **`Texto`** (componente): `{"texto": "Loja de {dono}", "tamanho": 14, "cor": [255,255,255], "contorno": {"grossura": 2, "cor": [0,0,0]}, "dy": -30}`. Fica centrado no objeto, cresce com o zoom e desenha por cima do mundo e por baixo da interface. `fonte` e `dx` opcionais. Sem `Retangulo` nem `Sprite`, aparece só o texto.
 - Mudar por script: `e:escrever("Pontos: " .. n)` (o próprio objeto) ou `e:achar("placa"):escrever(n)`. Se o objeto não tem `Texto`, ganha um; corta em 200 letras.
+- `"so": true` no `Texto`: o objeto é só o texto, sem a caixa colorida (mantém o tamanho para o clique e a física).
 - `"abreviar": true` (no `Texto` e no elemento `texto` da interface): 1000 aparece como 1K, 1540 como 1.5K; a variável não muda. O texto do mapa acompanha a opacidade do objeto (`Sprite.alfa`).
 - **`estado.modelos`**: `{"arvore": [{...raiz}, {...filho com "Pai": {"id": id da raiz}}]}`. Não aparecem no mapa; nascem com `e:clonar("arvore", x, y)`. Até 64 objetos por modelo.
 - **`estado.tela.renderer`** (ou `player --renderer NOME`): `auto` (padrão), `opengl`, `opengles2`, `direct3d`, `direct3d11`, `direct3d12` ou `software`. O que não existir no aparelho cai no automático, com aviso no console.

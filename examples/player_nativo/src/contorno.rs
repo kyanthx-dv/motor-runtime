@@ -20,13 +20,15 @@ pub enum Lado {
     Externo,
     Centro,
     Interno,
+    /// Não é um traço: o halo desfocado do `brilho`.
+    Brilho,
 }
 
 impl Lado {
     /// Quanto o contorno passa para fora do desenho.
     pub fn fora(self, grossura: f32) -> f32 {
         match self {
-            Self::Externo => grossura,
+            Self::Externo | Self::Brilho => grossura,
             Self::Centro => grossura / 2.0,
             Self::Interno => 0.0,
         }
@@ -173,6 +175,10 @@ pub fn mascara(
     for y in 0..h {
         let de = (y + borda) * lw + borda;
         a[de..de + w].copy_from_slice(&alfa[y * w..(y + 1) * w]);
+    }
+    if lado == Lado::Brilho {
+        let m = crate::brilho::halo(&a, lw, lh, grossura);
+        return (lw, lh, borda, m);
     }
     // Desenho translúcido por inteiro também tem dentro e fora: conta a metade da maior opacidade dele.
     let maior = a.iter().copied().max().unwrap_or(0);

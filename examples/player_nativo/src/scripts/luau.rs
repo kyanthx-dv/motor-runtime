@@ -1082,6 +1082,21 @@ fn parentes<T: 'static, M: UserDataMethods<T>>(m: &mut M, de: fn(&T) -> (Ent, su
     }
 }
 
+const LUZES: [(&str, &str); 2] = [
+    ("mudar_luz", crate::luz::COMPONENTE),
+    ("mudar_brilho", crate::brilho::COMPONENTE),
+];
+
+/// A tabela `{raio = 100, cor = {255, 0, 0}}` como campos de um componente.
+fn campos(nome: &str, t: &L) -> mlua::Result<serde_json::Map<String, Value>> {
+    match completo(t) {
+        Some(Value::Object(m)) => Ok(m),
+        _ => Err(mlua::Error::runtime(format!(
+            "{nome} precisa de uma tabela, como {nome}{{forca = 1}}"
+        ))),
+    }
+}
+
 /// Opacidade (0 a 1), tamanho (1 = normal) e giro (radianos) como estavam no começo do passo.
 const VISUAIS: [&str; 3] = ["opacidade", "tamanho", "giro"];
 
@@ -1154,6 +1169,12 @@ impl UserData for Objeto {
         for nome in ["escrever", "write"] {
             m.add_method(nome, |lua, o, v: L| {
                 em(o, Cmd::Escrever(escrito_como(lua, v)?));
+                Ok(())
+            });
+        }
+        for (nome, comp) in LUZES {
+            m.add_method(nome, move |_, o, t: L| {
+                em(o, Cmd::Campos(comp, campos(nome, &t)?));
                 Ok(())
             });
         }
@@ -1404,6 +1425,24 @@ impl UserData for Ent {
         for nome in ["escrever", "write"] {
             m.add_method(nome, |lua, e, v: L| {
                 pedir(e, Cmd::Escrever(escrito_como(lua, v)?));
+                Ok(())
+            });
+        }
+        for (nome, comp) in LUZES {
+            m.add_method(nome, move |_, e, t: L| {
+                pedir(e, Cmd::Campos(comp, campos(nome, &t)?));
+                Ok(())
+            });
+        }
+        for nome in ["darken", "escurecer"] {
+            m.add_method(nome, |_, e, (quanto, dur): (f64, Option<f64>)| {
+                let dur = dur.unwrap_or(0.0);
+                if quanto.is_finite() && dur.is_finite() {
+                    pedir(
+                        e,
+                        Cmd::Escurecer(quanto.clamp(0.0, 1.0), dur.clamp(0.0, 3600.0)),
+                    );
+                }
                 Ok(())
             });
         }

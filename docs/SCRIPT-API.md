@@ -211,6 +211,8 @@ Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("
 | `e:criar{forma = "circulo", x = 10, y = 20, w = 16, h = 16, cor = {255, 0, 0}}` | objeto novo, sem original. Opções: `nome`, `x`, `y`, `w`, `h`, `cor`, `forma` (`retangulo`, `circulo`, `arredondado`) ou `imagem = "sprites/a.png"`, `vx`, `vy`, `etiqueta`, `corpo` (`true`/`"solido"`, `"parado"`, `"sensor"`), `script`, `vida`, `texto` |
 | `e:escrever("Pontos: " .. n)` ou `objeto:escrever(n)` | muda o texto do objeto no mapa (componente `Texto`; se ele não tem, ganha um). Na interface: `e:mudar_ui("id", "texto", n)` |
 | `e:mudar_camada("frente")` ou `objeto:mudar_camada("frente")` | passa o objeto (e os filhos) para outra camada de `estado.camadas`; sem nome, volta ao mundo |
+| `e:escurecer(0.9, 2)` | a cena escurece até 90% em 2 segundos (0 = dia) |
+| `objeto:mudar_luz{raio = 200, cor = {255, 200, 120}}`, `objeto:mudar_brilho{tamanho = 20}` | muda só os campos escritos; se o objeto não tem, passa a ter. Apagar: `{ligada = false}` / `{ligado = false}` |
 | `e.opacidade`, `e.tamanho`, `e.giro` (e em qualquer objeto) | como o objeto está desenhado: 0 a 1, 1 = normal, radianos. Para mudar: `e:interpolar("Sprite.alfa", 0.5, 0.3)`, `"Sprite.escala"`, `"Sprite.rot"` |
 | `e:ler_ui("id", "opacidade")` | um campo de um elemento da interface; `nil` se o elemento não existe |
 | `e:abreviar(1540)` | texto curto: `1.5K`, `2M`, `3B`, `5T` |

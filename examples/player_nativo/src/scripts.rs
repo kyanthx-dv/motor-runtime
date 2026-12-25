@@ -113,6 +113,10 @@ enum Cmd {
     Tinta(crate::tintas::Pedido),
     /// Texto escrito em cima do objeto (componente `Texto`, criado se faltar).
     Escrever(String),
+    /// `mudar_luz{...}`/`mudar_brilho{...}`: (componente, campos); cria o componente se faltar.
+    Campos(&'static str, serde_json::Map<String, Value>),
+    /// `escurecer(quanto, segundos)`: muda `estado.luz.escuro` aos poucos.
+    Escurecer(f64, f64),
     /// Passa para outra camada de `estado.camadas` (vazio = o mundo).
     MudarCamada(String),
     /// `interpolar`: (nome do alvo, ou o próprio objeto) e o pedido.
@@ -2120,6 +2124,7 @@ impl Scripts {
                 Cmd::Tinta(_) => Some("tingir/piscar"),
                 Cmd::Escrever(_) => Some("escrever"),
                 Cmd::MudarCamada(_) => Some("mudar_camada"),
+                Cmd::Campos(..) => Some("mudar_luz/mudar_brilho"),
                 Cmd::Prop(None, p) if p.caminho.precisa_alvo() => Some("mudar o próprio objeto"),
                 Cmd::Chamar { alvo, .. } if alvo == "eu" => Some("chamar \"eu\""),
                 _ => None,
@@ -2157,6 +2162,45 @@ impl Scripts {
                 Cmd::Tempo(p) => saida.tempo.push(p),
                 Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
                 Cmd::Tinta(p) => saida.tintas.push((id, p)),
+                Cmd::Campos(comp, novos) => {
+                    let mut m = match cena.get(id).and_then(|e| e.componente(comp)) {
+                        Some(Value::Object(m)) => m,
+                        _ => serde_json::Map::new(),
+                    };
+                    m.extend(novos);
+                    let v = Value::Object(m);
+                    let vale = if comp == crate::luz::COMPONENTE {
+                        crate::luz::ler(&v, "mudar_luz").map(|_| ())
+                    } else {
+                        crate::brilho::ler(&v, "mudar_brilho", true).map(|_| ())
+                    };
+                    match vale {
+                        Ok(()) => {
+                            cena.anexar(id, comp, v);
+                        }
+                        Err(e) => saida.erros.push(format!("script: {e}")),
+                    }
+                }
+                Cmd::Escurecer(quanto, dur) => {
+                    if let Some(e) = cena.estado.as_object_mut() {
+                        let l = e.entry("luz").or_insert_with(|| serde_json::json!({}));
+                        if let Some(l) = l.as_object_mut() {
+                            // Vindo de uma variável ou sem nada escrito, começa no valor de agora.
+                            if !l.get("escuro").is_some_and(Value::is_number) {
+                                l.insert("escuro".into(), serde_json::json!(0.0));
+                            }
+                            l.remove("ligada");
+                        }
+                    }
+                    let p = serde_json::json!({"prop": "estado.luz.escuro", "para": quanto, "duracao": dur});
+                    match crate::transicoes::ler(
+                        p.as_object().unwrap_or(&serde_json::Map::new()),
+                        "escurecer",
+                    ) {
+                        Ok(p) => saida.props.push((None, p)),
+                        Err(e) => saida.erros.push(format!("script: {e}")),
+                    }
+                }
                 Cmd::MudarCamada(n) => {
                     if !cena.definir_livre(id, "Camada", "nome", serde_json::json!(n)) {
                         cena.anexar(id, "Camada", serde_json::json!({ "nome": n }));

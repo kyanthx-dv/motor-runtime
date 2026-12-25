@@ -1131,6 +1131,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let mut lanternas = crate::luz::Lanternas::default();
+    if modo_pacote {
+        crate::luz::conferir(&cena)?;
+    }
     let mut camadas_fundo = if modo_pacote {
         let c = crate::camadas::ler(&cena.estado)?;
         let l = crate::camadas::imagens(&c);
@@ -1231,6 +1235,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             crate::interfaces::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
+            crate::luz::conferir(&pk.cena).map_err(|e| format!("cena \"{n}\": {e}"))?;
             crate::camadas::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
             for d in regras::destinos(&r) {
                 if !destinos.contains(&d) {
@@ -2069,6 +2074,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 carregar_aparencias(&mut render, &bases, &pk.assets, &mut texturas_troca)?;
                 trans.definir_bases(bases);
                 trans.definir_imagens(pk.assets.png.keys().cloned().collect());
+                lanternas.limpar();
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 let l = crate::camadas::imagens(&camadas_fundo);
                 carregar_texturas(&mut render, &l, &pk.assets, &mut texturas_troca)?;
@@ -3341,9 +3347,29 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             };
             let mut mundo: Vec<(f64, ItemDesenho)> = Vec::with_capacity(desenhados.len());
             let mut nas: Vec<Vec<(f64, ItemDesenho)>> = vec![Vec::new(); prontas.len()];
+            // `Brilho` de cada objeto, o halo dele e a luz que ele dá no escuro.
+            let brilhos: HashMap<u64, crate::brilho::Brilho> = cena
+                .query(&[crate::brilho::COMPONENTE])
+                .into_iter()
+                .filter_map(|id| {
+                    let v = cena.get(id)?.componente(crate::brilho::COMPONENTE)?;
+                    let b = crate::brilho::ler(&v, "", true).ok()?;
+                    b.aparece().then_some((id, b))
+                })
+                .collect();
+            let (mut halos, mut focos) = (Vec::new(), Vec::new());
             for (id, y, item) in desenhados {
                 let na = nas_camadas.get(&id).copied();
                 let zoom = na.map_or(cam.zoom(), |c| prontas[c].vista.zoom());
+                if let Some(b) = brilhos.get(&id) {
+                    let forca = b.forca_agora(tempo_jogo);
+                    if let Some((h, foco)) =
+                        halo_do_item(&mut render, &item, b, forca, zoom as f32)?
+                    {
+                        halos.push(h);
+                        focos.push(foco);
+                    }
+                }
                 let mundo = match na {
                     Some(c) => &mut nas[c],
                     None => &mut mundo,
@@ -3381,6 +3407,26 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 alvo.append(&mut p.itens);
                 alvo.extend(objetos.into_iter().map(|(_, i)| i));
             }
+            let area = (tela_viva.0 as f32, tela_viva.1 as f32);
+            let escurecer = match crate::luz::ambiente(&cena.estado) {
+                Ok(Some(ambiente)) => {
+                    focos.extend(lanternas.focos(
+                        &cena,
+                        tempo_jogo,
+                        ponteiro_tela,
+                        |id| match nas_camadas.get(&id) {
+                            Some(c) => vistas[*c],
+                            None => Some(cam),
+                        },
+                        |id| trans.aparencia(id).map_or(0.0, |a| a.rot),
+                    ));
+                    let m = crate::luz::mapa(ambiente, &focos, area);
+                    render
+                        .mapa_de_luz(m.w, m.h, &m.rgba)?
+                        .map(|h| ItemDesenho::Escurecer(h, m.destino))
+                }
+                _ => None,
+            };
             let itens = camadas_atras
                 .into_iter()
                 .chain(tiles_atras)
@@ -3389,6 +3435,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 .chain(nuvem)
                 .chain(hitboxes)
                 .chain(camadas_frente)
+                .chain(escurecer)
+                .chain(halos)
                 .chain(filtros.desenhar(&cena.estado, (tela_viva.0 as f32, tela_viva.1 as f32)))
                 .chain(vinhetas_de_efeito);
             let mut textos = hud_jogo::montar(&hud_elementos, &cena.estado);
@@ -3457,7 +3505,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Some(c) => vistas.get(*c).copied().flatten(),
                     None => Some(vista),
                 };
-                for (t, a) in crate::texto_mapa::montar(&cena, vista_de, &fontes, area, opaco) {
+                let tempo = total_passos as f64 * DT_FIXO;
+                for (t, a) in
+                    crate::texto_mapa::montar(&cena, vista_de, &fontes, area, opaco, tempo)
+                {
                     let traco = t.traco.map(|_| t.cor);
                     for (h, r) in cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)? {
                         cmds_ui.push(match traco {
@@ -3805,6 +3856,7 @@ fn contorno_do_item(
             flip_x,
             flip_y,
         } => (Some(handle), recorte, destino, rotacao, flip_x, flip_y, 255),
+        ItemDesenho::Escurecer(..) | ItemDesenho::Somar { .. } => return Ok(None),
     };
     let pedido = crate::render::PedidoContorno {
         imagem,
@@ -3828,6 +3880,49 @@ fn contorno_do_item(
             flip_y,
             capa: None,
         }))
+}
+
+/// O halo de `Brilho` do objeto já desenhado e a luz que ele dá.
+fn halo_do_item(
+    render: &mut RendererSdl,
+    item: &ItemDesenho,
+    b: &crate::brilho::Brilho,
+    forca: f64,
+    zoom: f32,
+) -> Result<Option<(ItemDesenho, crate::luz::Foco)>, String> {
+    let Some(ItemDesenho::SpriteCor {
+        cor,
+        alfa,
+        handle,
+        destino,
+        rotacao,
+        flip_x,
+        flip_y,
+        ..
+    }) = contorno_do_item(render, item, &b.traco(), zoom)?
+    else {
+        return Ok(None);
+    };
+    let forca = forca * f64::from(alfa) / 255.0;
+    // A luz é meio branca: o próprio desenho aparece com as cores dele.
+    let foco = crate::luz::Foco {
+        x: destino.x + destino.w / 2.0,
+        y: destino.y + destino.h / 2.0,
+        raio: destino.w.max(destino.h) * 0.8,
+        cor: b.cor.map(|c| ((c + 255.0) / 2.0) as f32),
+        forca: (forca * 1.2) as f32,
+        cone: None,
+    };
+    let halo = ItemDesenho::Somar {
+        cor,
+        alfa: (forca * 255.0).round().clamp(0.0, 255.0) as u8,
+        handle,
+        destino,
+        rotacao,
+        flip_x,
+        flip_y,
+    };
+    Ok(Some((halo, foco)))
 }
 
 /// Cresce ou encolhe em volta do centro.

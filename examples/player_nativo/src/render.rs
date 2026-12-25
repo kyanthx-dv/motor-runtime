@@ -64,6 +64,18 @@ pub struct Recorte {
 
 #[derive(Debug, Clone, Copy)]
 pub enum ItemDesenho {
+    /// O mapa de luz: escurece o que já foi desenhado (multiplica).
+    Escurecer(SpriteHandle, RetF),
+    /// Soma a cor ao que já foi desenhado: halos de neon.
+    Somar {
+        cor: Cor,
+        alfa: u8,
+        handle: SpriteHandle,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    },
     Cor(Cor, RetF),
     /// Retângulo com opacidade (0 a 255): partículas.
     CorAlfa(Cor, u8, RetF),
@@ -169,6 +181,29 @@ pub trait Renderer {
     fn contorno(&mut self, p: PedidoContorno) -> Result<Option<(SpriteHandle, f32)>, String> {
         let _ = p;
         Ok(None)
+    }
+    /// O mapa de luz do quadro (RGBA): uma textura só, trocada a cada vez. `None` = este renderer não tem.
+    fn mapa_de_luz(&mut self, w: u32, h: u32, rgba: &[u8]) -> Result<Option<SpriteHandle>, String> {
+        let _ = (w, h, rgba);
+        Ok(None)
+    }
+    /// Como `desenhar_sprite_cor`, multiplicando (`true`) ou somando ao que está por baixo. Sem suporte, não desenha.
+    #[allow(clippy::too_many_arguments)]
+    fn desenhar_misturado(
+        &mut self,
+        handle: SpriteHandle,
+        multiplica: bool,
+        cor: Cor,
+        alfa: u8,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        let _ = (
+            handle, multiplica, cor, alfa, destino, rotacao, flip_x, flip_y,
+        );
+        Ok(())
     }
     /// Máscara de opacidade (sem cor) que já vem pronta: letras.
     fn carregar_mascara(&mut self, w: u32, h: u32, alfa: &[u8]) -> Result<SpriteHandle, String> {
@@ -435,6 +470,20 @@ impl Desenhista {
         self.fundo(r, tela)?;
         for item in itens {
             match item {
+                ItemDesenho::Escurecer(h, r_) => {
+                    r.desenhar_misturado(h, true, Cor(255, 255, 255), 255, r_, 0.0, false, false)?
+                }
+                ItemDesenho::Somar {
+                    cor,
+                    alfa,
+                    handle,
+                    destino,
+                    rotacao,
+                    flip_x,
+                    flip_y,
+                } => r.desenhar_misturado(
+                    handle, false, cor, alfa, destino, rotacao, flip_x, flip_y,
+                )?,
                 ItemDesenho::Cor(cor, rect) => r.desenhar_f(cor, &[rect])?,
                 ItemDesenho::CorAlfa(cor, alfa, rect) => r.desenhar_f_alfa(cor, alfa, &[rect])?,
                 ItemDesenho::SpriteAlfa {

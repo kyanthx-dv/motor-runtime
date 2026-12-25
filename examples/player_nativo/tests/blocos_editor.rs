@@ -75,6 +75,18 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         json!({"mochila": ["chave", 30], "gastos": []})
     );
     assert_eq!(cena.estado["camera"]["modo"], "fixo");
+    let comp = |id: u64, n: &str| cena.get(id).unwrap().componente(n).unwrap();
+    assert_eq!(
+        comp(2, "Luz"),
+        json!({"ligada": true, "raio": 200, "cor": [255, 200, 120], "forca": 1.5, "tremor": 0.2})
+    );
+    assert_eq!(comp(7, "Luz")["ligada"], false);
+    let neon = comp(7, "Brilho");
+    assert_eq!(
+        (&neon["ligado"], &neon["tamanho"]),
+        (&json!(false), &json!(10))
+    );
+    assert_eq!(cena.estado["luz"]["escuro"].as_f64(), Some(0.8));
     assert_eq!(pedidos.len(), 16, "{pedidos:?}");
     assert_eq!(cena.numero(2, "Transform", "x"), Some(300.0));
     assert_eq!(cena.numero(2, "Transform", "y"), Some(120.0));

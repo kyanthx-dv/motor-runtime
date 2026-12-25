@@ -43,6 +43,8 @@ pub fn ler(v: &Value, onde: &str) -> Result<Base, String> {
     for (k, v) in m {
         match k.as_str() {
             "alfa" | "rot" | "escala" | "forca" | "arco_iris" => {}
+            // O editor já escreveu isto nos objetos de texto: hoje é `Texto.so` (ver `texto_mapa::so_texto`).
+            "opacidade" => {}
             // Desligada, fica guardada na cena sem fazer nada (`e.ligar("aparencia")` liga em jogo).
             "ligado" => {
                 b.visual.desligada = !v

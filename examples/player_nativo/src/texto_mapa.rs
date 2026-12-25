@@ -5,7 +5,7 @@
 //!           "contorno": {"grossura": 2, "cor": [0,0,0]}, "dy": -20}
 //! ```
 //! Fica centrado no objeto (`dx`/`dy` afastam), cresce com o zoom da câmera e desenha por cima do mundo e por baixo da
-//! interface. `{variavel}` vira o valor de `estado.vars`.
+//! interface. `so: true` mostra só o texto, sem a caixa do objeto. `{variavel}` vira o valor de `estado.vars`.
 use crate::camera_vista::VistaCamera;
 use crate::render::{Cor, RetF};
 use crate::texto_ttf::{Fonte, TextoTtf};
@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// Tamanho máximo de um texto do mapa.
 pub const MAX_LETRAS: usize = 200;
 const CHAVES: &[&str] = &[
-    "texto", "tamanho", "cor", "fonte", "contorno", "dx", "dy", "abreviar",
+    "texto", "tamanho", "cor", "fonte", "contorno", "dx", "dy", "abreviar", "brilho", "so",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +30,7 @@ pub struct TextoMapa {
     pub desvio: (f64, f64),
     /// 1000 aparece como 1K.
     pub abreviar: bool,
+    pub brilho: Option<crate::brilho::Brilho>,
 }
 
 pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
@@ -38,6 +39,9 @@ pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
         .ok_or_else(|| format!("{onde}: Texto precisa ser um objeto com `texto`"))?;
     if let Some(k) = m.keys().find(|k| !CHAVES.contains(&k.as_str())) {
         return Err(format!("{onde}: Texto não tem a chave \"{k}\""));
+    }
+    if m.get("so").is_some_and(|v| !v.is_boolean()) {
+        return Err(format!("{onde}: Texto.so é true ou false"));
     }
     let texto = match m.get("texto") {
         Some(Value::String(s)) if s.chars().count() <= MAX_LETRAS => s.clone(),
@@ -82,6 +86,10 @@ pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
             numero("dx", 0.0, -2000.0, 2000.0)?,
             numero("dy", 0.0, -2000.0, 2000.0)?,
         ),
+        brilho: m
+            .get("brilho")
+            .map(|b| crate::brilho::ler(b, &format!("{onde}.Texto.brilho"), true))
+            .transpose()?,
         abreviar: match m.get("abreviar") {
             None => false,
             Some(v) => v
@@ -89,6 +97,17 @@ pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
                 .ok_or_else(|| format!("{onde}: Texto.abreviar é true ou false"))?,
         },
     })
+}
+
+/// O objeto é só o texto (`"so": true`): a caixa dele não se desenha. Cenas antigas do editor diziam isto com
+/// `Aparencia.opacidade: 0`.
+pub fn so_texto(e: &runtime_core::Entidade) -> bool {
+    let Some(t) = e.componente("Texto") else {
+        return false;
+    };
+    t["so"] == true
+        || e.componente("Aparencia")
+            .is_some_and(|a| a["opacidade"] == 0)
 }
 
 /// Fontes usadas pelos textos da cena e dos modelos. Erro de escrita aparece aqui, na carga.
@@ -117,6 +136,7 @@ pub fn montar(
     fontes: &HashMap<String, Arc<Fonte>>,
     tela: (f32, f32),
     opacidade: impl Fn(u64) -> f64,
+    tempo: f64,
 ) -> Vec<(TextoTtf, u8)> {
     let mut saida = Vec::new();
     for id in cena.query(&["Transform", "Texto"]) {
@@ -163,6 +183,16 @@ pub fn montar(
             cor: t.cor,
             traco: None,
         };
+        if let Some(b) = t.brilho.filter(crate::brilho::Brilho::aparece) {
+            let n = |i: usize| b.cor[i].round().clamp(0.0, 255.0) as u8;
+            let halo = TextoTtf {
+                cor: Cor(n(0), n(1), n(2)),
+                traco: Some((b.tamanho as f32 * p.w, crate::contorno::Lado::Brilho)),
+                ..letra.clone()
+            };
+            let forca = f64::from(a) * b.forca_agora(tempo);
+            saida.push((halo, forca.round() as u8));
+        }
         if let Some(c) = t.contorno {
             let n = |i: usize| c.cor[i].round().clamp(0.0, 255.0) as u8;
             let traco = TextoTtf {
