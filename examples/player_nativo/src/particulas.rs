@@ -231,6 +231,32 @@ fn emissor(v: &Value, onde: &str) -> Result<Emissor, String> {
 }
 
 /// Lê `estado.particulas`. Ausente = nenhum emissor.
+impl Emissor {
+    /// Muda quantidade, cor, tamanho ou velocidade para um disparo só.
+    pub fn ajustado(&self, m: &Map<String, Value>) -> Result<Emissor, String> {
+        let onde = "script: particulas";
+        if let Some(k) = m
+            .keys()
+            .find(|k| !["quantidade", "cor", "tamanho", "velocidade"].contains(&k.as_str()))
+        {
+            return Err(format!(
+                "{onde}: não existe a opção \"{k}\" (use quantidade, cor, tamanho, velocidade)"
+            ));
+        }
+        let mut e = self.clone();
+        let max = f64::from(MAX_POR_DISPARO);
+        e.quantidade =
+            numero(m, "quantidade", onde, 1.0, max, f64::from(e.quantidade))?.round() as u32;
+        if let Some(c) = cor(m, "cor", onde)? {
+            e.cor = c;
+            e.cor_fim = c;
+        }
+        e.tamanho = faixa(m, "tamanho", onde, 1.0, 64.0, e.tamanho)?;
+        e.velocidade = faixa(m, "velocidade", onde, 0.0, 4000.0, e.velocidade)?;
+        Ok(e)
+    }
+}
+
 /// Emissores que já vêm no player, para o `particulas` dos scripts. Um de mesmo nome em `estado.particulas` vence.
 pub fn prontos() -> &'static BTreeMap<String, Emissor> {
     static P: std::sync::OnceLock<BTreeMap<String, Emissor>> = std::sync::OnceLock::new();

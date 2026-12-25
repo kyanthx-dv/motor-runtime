@@ -184,6 +184,25 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | `e:camera_zoom(2, 0.5)` | zoom de 0.1 a 10, com tempo opcional |
 | `e:animar("andar")` | toca uma animação do objeto (`"auto"` devolve ao automático) |
 
+| `e:tocar("moeda", 0.5)` / `e:musica("tema", 0.6)` / `e:parar_musica()` | som com volume (0 a 1); música em laço, que troca a anterior |
+
+`e:particulas("faisca", x, y, {quantidade = 30, cor = {255, 0, 0}, tamanho = {4, 9}, velocidade = {50, 90}})` muda só aquele disparo.
+
+### Procurar e guardar objetos (só em Luau)
+
+`quem` é o nome ou a etiqueta; `""` vale todos. Os objetos vêm como o de `e:objeto(...)`, ou `nil`.
+
+| Chamada | O que devolve |
+|---|---|
+| `e:perto(quem, max, x, y)` | o mais perto, nunca o próprio; distância máxima e ponto de partida opcionais |
+| `e:sorteado(quem)` | um qualquer |
+| `e:todos(quem)` / `e:contar(quem)` | lista / quantos |
+| `e:guardar("alvo", objeto)` e `e:guardado("alvo")` | variável de objeto do jogo inteiro; `nil` esvazia; some ao trocar de cena |
+| `e:ultima_copia()` | a cópia feita pelo último `e:clonar`, a partir do passo seguinte (`esperar_quadro()`) |
+
+Para guardar numa variável comum, guarde o `id` e use `e:objeto(id)`: volta `nil` se o objeto sumiu. Nos objetos dos
+outros valem também `animar`, `trocar_sprite`, `piscar`, `ligar` e `desligar`.
+
 `falar` e `perguntar` esperam: só funcionam dentro de `quando`, `a_cada` ou `ao_iniciar`. Se o jogo não tem
 `estado.dialogos`, a caixa padrão entra sozinha. Apelidos em inglês: `say`, `ask`, `go_to_scene`, `restart_scene`,
 `pause`, `save_game`, `dialogue`, `shake`, `effect`, `particles`, `camera_follow`, `animate`.

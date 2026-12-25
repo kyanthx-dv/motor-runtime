@@ -23,8 +23,11 @@ pub enum Pedido {
     Pausar,
     Salvar,
     Efeito(Efeito),
-    /// (emissor, x, y) no mundo.
-    Particulas(String, f64, f64),
+    /// (emissor, x, y) no mundo, com mudanças opcionais só para esta vez.
+    Particulas(String, f64, f64, Option<Map<String, Value>>),
+    /// (som, volume de 0 a 1, repetir). Repetir = música: troca a que estiver tocando.
+    Som(String, f32, bool),
+    PararMusica,
 }
 
 pub fn ir_para(cena: &str, tipo: Option<&str>, duracao: Option<f64>) -> Result<Pedido, String> {

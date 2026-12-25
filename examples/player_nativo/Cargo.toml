@@ -28,6 +28,7 @@ runtime-core = { path = "../../crates/runtime-core" }
 serde_json = "1"
 png = "0.17"
 fontdue = "0.9"
+lewton = "0.10"
 rhai = "1"
 mlua = { version = "0.11", features = ["luau"] }
 sdl2 = { version = "0.37", default-features = false, optional = true }

@@ -454,7 +454,7 @@ where
     }
     for (nome, arquivo) in crate::audio::ler_sons(&pacote.cena.estado)? {
         let bytes = ler(&arquivo).map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
-        let som = crate::audio::decodificar_wav(&bytes)
+        let som = crate::audio::decodificar(&bytes)
             .map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
         pacote.sons.push((nome, Arc::new(som)));
     }

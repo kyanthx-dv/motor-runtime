@@ -8,10 +8,11 @@ local function tem_na_lista(n, v)
     return false
 end
 local function distancia(e, o) return o and math.dist(e.x, e.y, o.x, o.y) or 0 end
-local function andar_ate(e, o, v)
+local function ler_vel(o, k) return o and o:atributo("Velocity", k) or 0 end
+local function andar_ate(e, o, v, perto)
     local d = o and math.dist(e.x, e.y, o.x, o.y) or 0
-    e.vx = d > 2 and (o.x - e.x) / d * v or 0
-    e.vy = d > 2 and (o.y - e.y) / d * v or 0
+    e.vx = d > perto and (o.x - e.x) / d * v or 0
+    e.vy = d > perto and (o.y - e.y) / d * v or 0
 end
 local meus = {}
 
@@ -22,6 +23,8 @@ end
 
 quando("comecar", function(e)
     local forca_total = 0
+    local obj_alvo_dele = 0
+    local obj_novo = 0
     -- fecha ]==] e "aspas"
     -- duas linhas
     forca_total = 2 + (3 * 4)
@@ -87,7 +90,7 @@ quando("comecar", function(e)
     e.vy = 0
     e.vx = e.entrada_x * 150
     e.vy = e.entrada_y * 150
-    andar_ate(e, e:objeto("alvo"), 80)
+    andar_ate(e, e:objeto("alvo"), 80, 2)
     e.vx = 0
     e.vy = 0
     e:clonar("alvo", math.random(1, 9), 100)
@@ -98,6 +101,70 @@ quando("comecar", function(e)
     e:fechar_interface("loja")
     jogo.nota = math.round(distancia(e, e:objeto("alvo")))
     e:avisar("pronto")
+    do
+        local alvo = e:perto("bicho", 900)
+        obj_alvo_dele = alvo and alvo.id
+    end
+    e:guardar("alvo", e:objeto(obj_alvo_dele))
+    do
+        local alvo = e:sorteado("bicho")
+        e.vars.obj_v_alvo = alvo and alvo.id
+    end
+    esperar(0.05)
+    if e:guardado("alvo") ~= nil then
+        do
+            local alvo = e:guardado("alvo")
+            if alvo then
+                alvo:interpolar("Velocity.vx", 12, 0)
+            end
+        end
+        do
+            local alvo = e:objeto(e.vars.obj_v_alvo)
+            if alvo then
+                alvo:interpolar("Velocity.vx", ler_vel(alvo, "vx") + 3, 0)
+            end
+        end
+        do
+            local alvo = e:objeto(obj_alvo_dele)
+            if alvo then
+                alvo:piscar(0.5)
+            end
+        end
+    end
+    for _, cada in e:todos("bicho") do
+        jogo.bichos = jogo.bichos + e:contar("bicho")
+        do
+            local alvo = e:objeto(cada.id)
+            if alvo then
+                alvo:desligar("contorno")
+            end
+        end
+    end
+    e:clonar("bicho", 70, 80, 5, 6)
+    esperar_quadro()
+    do
+        local alvo = e:ultima_copia()
+        obj_novo = alvo and alvo.id
+    end
+    do
+        local alvo = e:objeto(obj_novo)
+        if alvo then
+            alvo:interpolar("Transform.x", 77, 0)
+        end
+    end
+    e:interpolar("Sprite.escala", 1.5, 0.05, {repetir = 2, vai_e_volta = true})
+    esperar(0.05 * 2 * 2)
+    andar_ate(e, e:objeto(obj_novo), 80, 40)
+    e.vx = 0
+    e.vy = 0
+    e:tocar("moeda", 40 / 100)
+    e:musica("moeda", 60 / 100)
+    e:parar_musica()
+    e:particulas("faisca", e.x, e.y, {quantidade = 12, cor = {255, 0, 0}, tamanho = 5})
+    e:ir_para("fase2", "fade", 0.3)
+    jogo.resposta = perguntar("Ana", "Vamos?", "Sim", "Não", "Talvez", "Depois")
+    if jogo.resposta == 1 then
+    end
     e:dados_empurrar("mochila", "pedra")
     e:dados_empurrar("mochila", "chave")
     e:dados_empurrar("mochila", 7)
@@ -184,4 +251,4 @@ quando("tocar", "alvo", function(e, outro)
     end
 end)
 
---[==[VEYRA_BLOCOS {"versao":1,"blocos":[{"t":"comecar","corpo":[{"t":"nota","texto":"fecha \u005d==] e \"aspas\"\nduas linhas"},{"t":"var_mudar","n":{"v":"var","onde":"local","n":"força total"},"v":{"v":"conta","op":"+","a":2,"b":{"v":"conta","op":"*","a":3,"b":4}}},{"t":"var_mudar","n":{"v":"var","onde":"objeto","n":"n"},"v":{"v":"var","onde":"local","n":"força total"}},{"t":"var_somar","v":-4,"n":{"v":"var","onde":"objeto","n":"n"}},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"pontos"},"v":{"v":"var","onde":"objeto","n":"n"}},{"t":"repetir","n":3,"corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"pontos"}},{"t":"esperar","s":0.05}]},{"t":"repetir","n":9,"corpo":[{"t":"sair"}]},{"t":"repetir_ate","c":{"v":"cmp","op":">=","a":{"v":"var","onde":"jogo","n":"pontos"},"b":15},"corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"pontos"}}]},{"t":"se","c":{"v":"e_ou","op":"and","a":{"v":"cmp","op":"==","a":{"v":"var","onde":"jogo","n":"pontos"},"b":15},"b":{"v":"nao","a":false}},"corpo":[{"t":"usar","n":"dar dano","v":5}],"senao":[{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"pontos"},"v":-1}]},{"t":"chance","p":100,"corpo":[{"t":"var_somar","v":100,"n":{"v":"var","onde":"jogo","n":"pontos"}}],"senao":[{"t":"fim"}]},{"t":"mudar","a":"x","o":{"o":"eu"},"v":{"v":"attr","a":"x","o":{"o":"nome","n":"alvo"}}},{"t":"somar","v":10,"a":"y","o":{"o":"eu"}},{"t":"somar","v":-10,"a":"vida","o":{"o":"eu"}},{"t":"somar","v":-10,"a":"vida","o":{"o":"eu"}},{"t":"mudar","a":"y","o":{"o":"nome","n":"alvo"},"v":33},{"t":"somar","v":7,"a":"x","o":{"o":"nome","n":"alvo"}},{"t":"mudar","a":"x","o":{"o":"nome","n":"não existe"},"v":1},{"t":"mudar","a":"angulo","o":{"o":"eu"},"v":90},{"t":"mudar","a":"opacidade","o":{"o":"eu"},"v":0.5},{"t":"aos_poucos","a":"tamanho","o":{"o":"eu"},"v":2,"s":0.05,"c":"elastico","e":true},{"t":"aos_poucos","a":"tamanho","o":{"o":"eu"},"v":1,"s":0.05,"c":"suave","e":false},{"t":"cor","o":{"o":"eu"},"c":"#EB5A5A","s":0.1},{"t":"ligar","l":"desligar","p":"contorno"},{"t":"ir","o":{"o":"eu"},"x":300,"y":120,"s":0.05,"e":true},{"t":"angulo","g":90,"v":100},{"t":"parado"},{"t":"controle","v":150},{"t":"seguir","o":{"o":"nome","n":"alvo"},"v":80},{"t":"parado"},{"t":"copia","n":"alvo","x":{"v":"sorteio","a":1,"b":9},"y":100},{"t":"lenta","p":50,"s":0.01},{"t":"texto_ui","id":"total","v":{"v":"juntar","a":"Total: ","b":{"v":"var","onde":"jogo","n":"pontos"}}},{"t":"som","n":"moeda"},{"t":"interface","f":"abrir","n":"loja"},{"t":"interface","f":"fechar","n":"loja"},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"nota"},"v":{"v":"fun","f":"round","a":{"v":"distancia","o":{"o":"nome","n":"alvo"}}}},{"t":"avisar","n":"pronto"},{"t":"lista_por","v":"pedra","n":"mochila"},{"t":"lista_por","v":"chave","n":"mochila"},{"t":"lista_por","v":7,"n":"mochila"},{"t":"lista_tirar","i":1,"n":"mochila"},{"t":"lista_mudar","i":2,"n":"mochila","v":30},{"t":"se","c":{"v":"lista_tem","n":"mochila","a":"chave"},"corpo":[{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"itens"},"v":{"v":"conta","op":"+","a":{"v":"lista_tam","n":"mochila"},"b":{"v":"lista_item","n":"mochila","i":2}}}]},{"t":"para_cada","n":"mochila","corpo":[{"t":"se","c":{"v":"cmp","op":"==","a":{"v":"item"},"b":"chave"},"corpo":[{"t":"var_somar","v":100,"n":{"v":"var","onde":"jogo","n":"itens"}}]}]},{"t":"lista_limpar","n":"gastos"},{"t":"falar","q":"Ana","v":{"v":"juntar","a":"Itens: ","b":{"v":"var","onde":"jogo","n":"itens"}}},{"t":"perguntar","q":"Ana","v":"Vamos?","a":"Sim","b":"Não","corpo":[{"t":"fim"}],"senao":[{"t":"var_somar","v":1000,"n":{"v":"var","onde":"jogo","n":"itens"}}]},{"t":"dialogo","n":"velho"},{"t":"cam_seguir","o":{"o":"eu"}},{"t":"cam_zoom","z":150,"s":0.05,"e":true},{"t":"cam_parar"},{"t":"tremer","f":8,"s":0.4},{"t":"clarao","c":"#FFFFFF","s":0.25},{"t":"particulas","n":"faisca","o":{"o":"nome","n":"alvo"}},{"t":"particulas_em","n":"confete","x":100,"y":100},{"t":"animar","n":"auto"},{"t":"pausar"},{"t":"cena","n":"fase2","f":"circulo"},{"t":"recomecar"},{"t":"esperar_ate","c":{"v":"cmp","op":"==","a":{"v":"var","onde":"jogo","n":"recebi"},"b":1}},{"t":"destruir","o":{"o":"nome","n":"alvo"}},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"fim"},"v":1},{"t":"parar"},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"fim"},"v":2}]},{"t":"definir","n":"dar dano","corpo":[{"t":"var_somar","v":{"v":"param"},"n":{"v":"var","onde":"jogo","n":"pontos"}},{"t":"esperar","s":0.05}]},{"t":"aviso","n":"pronto","corpo":[{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"recebi"},"v":1}]},{"t":"quadro","corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"passos"}}]},{"t":"cada","s":0.5,"corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"meios"}}]},{"t":"botao","id":"total","como":"tocado","corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"pontos"}}]},{"t":"tecla","k":"espaco","como":"apertou","corpo":[{"t":"sempre","corpo":[{"t":"sair"}]}]},{"t":"clicado","corpo":[{"t":"destruir","o":{"o":"eu"}}]},{"t":"tocar","quem":"alvo","corpo":[{"t":"destruir","o":{"o":"outro"}}]}]}]==]
+--[==[VEYRA_BLOCOS {"versao":1,"blocos":[{"t":"comecar","corpo":[{"t":"nota","texto":"fecha \u005d==] e \"aspas\"\nduas linhas"},{"t":"var_mudar","n":{"v":"var","onde":"local","n":"força total"},"v":{"v":"conta","op":"+","a":2,"b":{"v":"conta","op":"*","a":3,"b":4}}},{"t":"var_mudar","n":{"v":"var","onde":"objeto","n":"n"},"v":{"v":"var","onde":"local","n":"força total"}},{"t":"var_somar","v":-4,"n":{"v":"var","onde":"objeto","n":"n"}},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"pontos"},"v":{"v":"var","onde":"objeto","n":"n"}},{"t":"repetir","n":3,"corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"pontos"}},{"t":"esperar","s":0.05}]},{"t":"repetir","n":9,"corpo":[{"t":"sair"}]},{"t":"repetir_ate","c":{"v":"cmp","op":">=","a":{"v":"var","onde":"jogo","n":"pontos"},"b":15},"corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"pontos"}}]},{"t":"se","c":{"v":"e_ou","op":"and","a":{"v":"cmp","op":"==","a":{"v":"var","onde":"jogo","n":"pontos"},"b":15},"b":{"v":"nao","a":false}},"corpo":[{"t":"usar","n":"dar dano","v":5}],"senao":[{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"pontos"},"v":-1}]},{"t":"chance","p":100,"corpo":[{"t":"var_somar","v":100,"n":{"v":"var","onde":"jogo","n":"pontos"}}],"senao":[{"t":"fim"}]},{"t":"mudar","a":"x","o":{"o":"eu"},"v":{"v":"attr","a":"x","o":{"o":"nome","n":"alvo"}}},{"t":"somar","v":10,"a":"y","o":{"o":"eu"}},{"t":"somar","v":-10,"a":"vida","o":{"o":"eu"}},{"t":"somar","v":-10,"a":"vida","o":{"o":"eu"}},{"t":"mudar","a":"y","o":{"o":"nome","n":"alvo"},"v":33},{"t":"somar","v":7,"a":"x","o":{"o":"nome","n":"alvo"}},{"t":"mudar","a":"x","o":{"o":"nome","n":"não existe"},"v":1},{"t":"mudar","a":"angulo","o":{"o":"eu"},"v":90},{"t":"mudar","a":"opacidade","o":{"o":"eu"},"v":0.5},{"t":"aos_poucos","a":"tamanho","o":{"o":"eu"},"v":2,"s":0.05,"c":"elastico","e":true},{"t":"aos_poucos","a":"tamanho","o":{"o":"eu"},"v":1,"s":0.05,"c":"suave","e":false},{"t":"cor","o":{"o":"eu"},"c":"#EB5A5A","s":0.1},{"t":"ligar","l":"desligar","p":"contorno","o":{"o":"eu"}},{"t":"ir","o":{"o":"eu"},"x":300,"y":120,"s":0.05,"e":true},{"t":"angulo","g":90,"v":100},{"t":"parado"},{"t":"controle","v":150},{"t":"seguir","o":{"o":"nome","n":"alvo"},"v":80},{"t":"parado"},{"t":"copia","n":"alvo","x":{"v":"sorteio","a":1,"b":9},"y":100},{"t":"lenta","p":50,"s":0.01},{"t":"texto_ui","id":"total","v":{"v":"juntar","a":"Total: ","b":{"v":"var","onde":"jogo","n":"pontos"}}},{"t":"som","n":"moeda"},{"t":"interface","f":"abrir","n":"loja"},{"t":"interface","f":"fechar","n":"loja"},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"nota"},"v":{"v":"fun","f":"round","a":{"v":"distancia","o":{"o":"nome","n":"alvo"}}}},{"t":"avisar","n":"pronto"},{"t":"guardar","o":{"o":"perto","f":"bicho","d":900},"g":{"onde":"local","n":"alvo dele"}},{"t":"guardar","o":{"o":"var","onde":"local","n":"alvo dele"},"g":{"onde":"jogo","n":"alvo"}},{"t":"guardar","o":{"o":"sorteado","f":"bicho"},"g":{"onde":"objeto","n":"alvo"}},{"t":"esperar","s":0.05},{"t":"se","c":{"v":"existe","o":{"o":"var","onde":"jogo","n":"alvo"}},"corpo":[{"t":"mudar","a":"vx","o":{"o":"var","onde":"jogo","n":"alvo"},"v":12},{"t":"somar","v":3,"a":"vx","o":{"o":"var","onde":"objeto","n":"alvo"}},{"t":"piscar","o":{"o":"var","onde":"local","n":"alvo dele"},"s":0.5}]},{"t":"para_objeto","f":"bicho","corpo":[{"t":"var_somar","v":{"v":"contar","f":"bicho"},"n":{"v":"var","onde":"jogo","n":"bichos"}},{"t":"ligar","l":"desligar","p":"contorno","o":{"o":"cada"}}]},{"t":"copia","n":"bicho","x":70,"y":80,"vx":5,"vy":6,"g":{"onde":"local","n":"novo"}},{"t":"mudar","a":"x","o":{"o":"var","onde":"local","n":"novo"},"v":77},{"t":"aos_poucos","a":"tamanho","o":{"o":"eu"},"v":1.5,"s":0.05,"c":"suave","e":true,"r":2,"vv":true},{"t":"seguir","o":{"o":"var","onde":"local","n":"novo"},"v":80,"d":40},{"t":"parado"},{"t":"som","n":"moeda","v":40},{"t":"musica","n":"moeda","v":60},{"t":"sem_musica"},{"t":"particulas","n":"faisca","o":{"o":"eu"},"q":12,"c":"#FF0000","tam":5},{"t":"cena","n":"fase2","f":"fade","s":0.3},{"t":"perguntar","q":"Ana","v":"Vamos?","a":"Sim","b":"Não","corpo":[],"c":"Talvez","d":"Depois","r":{"v":"var","onde":"jogo","n":"resposta"}},{"t":"lista_por","v":"pedra","n":"mochila"},{"t":"lista_por","v":"chave","n":"mochila"},{"t":"lista_por","v":7,"n":"mochila"},{"t":"lista_tirar","i":1,"n":"mochila"},{"t":"lista_mudar","i":2,"n":"mochila","v":30},{"t":"se","c":{"v":"lista_tem","n":"mochila","a":"chave"},"corpo":[{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"itens"},"v":{"v":"conta","op":"+","a":{"v":"lista_tam","n":"mochila"},"b":{"v":"lista_item","n":"mochila","i":2}}}]},{"t":"para_cada","n":"mochila","corpo":[{"t":"se","c":{"v":"cmp","op":"==","a":{"v":"item"},"b":"chave"},"corpo":[{"t":"var_somar","v":100,"n":{"v":"var","onde":"jogo","n":"itens"}}]}]},{"t":"lista_limpar","n":"gastos"},{"t":"falar","q":"Ana","v":{"v":"juntar","a":"Itens: ","b":{"v":"var","onde":"jogo","n":"itens"}}},{"t":"perguntar","q":"Ana","v":"Vamos?","a":"Sim","b":"Não","corpo":[{"t":"fim"}],"senao":[{"t":"var_somar","v":1000,"n":{"v":"var","onde":"jogo","n":"itens"}}]},{"t":"dialogo","n":"velho"},{"t":"cam_seguir","o":{"o":"eu"}},{"t":"cam_zoom","z":150,"s":0.05,"e":true},{"t":"cam_parar"},{"t":"tremer","f":8,"s":0.4},{"t":"clarao","c":"#FFFFFF","s":0.25},{"t":"particulas","n":"faisca","o":{"o":"nome","n":"alvo"}},{"t":"particulas_em","n":"confete","x":100,"y":100},{"t":"animar","n":"auto","o":{"o":"eu"}},{"t":"pausar"},{"t":"cena","n":"fase2","f":"circulo"},{"t":"recomecar"},{"t":"esperar_ate","c":{"v":"cmp","op":"==","a":{"v":"var","onde":"jogo","n":"recebi"},"b":1}},{"t":"destruir","o":{"o":"nome","n":"alvo"}},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"fim"},"v":1},{"t":"parar"},{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"fim"},"v":2}]},{"t":"definir","n":"dar dano","corpo":[{"t":"var_somar","v":{"v":"param"},"n":{"v":"var","onde":"jogo","n":"pontos"}},{"t":"esperar","s":0.05}]},{"t":"aviso","n":"pronto","corpo":[{"t":"var_mudar","n":{"v":"var","onde":"jogo","n":"recebi"},"v":1}]},{"t":"quadro","corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"passos"}}]},{"t":"cada","s":0.5,"corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"meios"}}]},{"t":"botao","id":"total","como":"tocado","corpo":[{"t":"var_somar","v":1,"n":{"v":"var","onde":"jogo","n":"pontos"}}]},{"t":"tecla","k":"espaco","como":"apertou","corpo":[{"t":"sempre","corpo":[{"t":"sair"}]}]},{"t":"clicado","corpo":[{"t":"destruir","o":{"o":"eu"}}]},{"t":"tocar","quem":"alvo","corpo":[{"t":"destruir","o":{"o":"outro"}}]}]}]==]

@@ -888,7 +888,10 @@ fn peso(c: &Cmd) -> usize {
             texto,
             opcoes,
         }) => quem.len() + texto.len() + opcoes.iter().map(String::len).sum::<usize>(),
-        Cmd::Particulas(n, _) | Cmd::Animar(n) => n.len(),
+        Cmd::Jogo(pedidos::Pedido::Som(n, ..)) => n.len(),
+        Cmd::Particulas(n, _, m) => n.len() + m.as_ref().map_or(0, mapa),
+        Cmd::Animar(n) => n.len(),
+        Cmd::Em(_, c) => peso(c),
         Cmd::Dados(n, op) => {
             n.len()
                 + match op {
@@ -906,6 +909,48 @@ fn pedir_interface(e: &Ent, a: Acao, nome: &str, efeito: Option<Curto>, duracao:
     let efeito = efeito.map(|c| c.0);
     let r = Pedido::de_script(a, nome, efeito.as_deref(), duracao);
     pedir(e, r.map_or_else(Cmd::Erro, Cmd::Interface));
+}
+
+/// Tabela de opções (`{cor = ..., quantidade = ...}`).
+fn tabela(t: Table, onde: &str) -> mlua::Result<Map<String, Value>> {
+    let mut o = Map::new();
+    for par in t.pairs::<Curto, L>().take(8) {
+        let (Curto(k), v) = par?;
+        let v =
+            completo(&v).ok_or_else(|| mlua::Error::runtime(format!("{onde}: `{k}` inválido")))?;
+        o.insert(k, v);
+    }
+    Ok(o)
+}
+
+/// Ids dos objetos com este nome ou etiqueta (vazio = todos), em ordem.
+fn achados(e: &Ent, quem: &str) -> Vec<u64> {
+    let a = Rc::clone(&e.0.borrow().arvore);
+    let mut v: Vec<u64> = a
+        .iter()
+        .filter(|(_, n)| quem.is_empty() || n.nome == quem || n.etiquetas.iter().any(|t| t == quem))
+        .map(|(id, _)| *id)
+        .collect();
+    v.sort_unstable();
+    v
+}
+
+/// O id de um objeto, de `e` ou de um número.
+fn id_de(v: &L) -> Option<u64> {
+    match v {
+        L::UserData(u) => u
+            .borrow::<Objeto>()
+            .map(|o| o.id)
+            .or_else(|_| u.borrow::<Ent>().map(|e| e.0.borrow().id))
+            .ok(),
+        v => numero(v).filter(|n| *n >= 0.0).map(|n| n as u64),
+    }
+}
+
+fn pedir_som(e: &Ent, nome: String, volume: Option<f64>, repetir: bool) {
+    let v = volume.filter(|v| v.is_finite()).unwrap_or(1.0);
+    let p = pedidos::Pedido::Som(nome, v.clamp(0.0, 1.0) as f32, repetir);
+    pedir(e, Cmd::Jogo(p));
 }
 
 fn pedir_jogo(e: &Ent, r: Result<pedidos::Pedido, String>) {
@@ -1035,6 +1080,39 @@ impl UserData for Objeto {
         for nome in ["destruir", "destroy"] {
             m.add_method(nome, |_, o, ()| {
                 pedir(&o.dono, Cmd::DestruirEm(o.id));
+                Ok(())
+            });
+        }
+        fn em(o: &Objeto, c: Cmd) {
+            pedir(&o.dono, Cmd::Em(o.id, Box::new(c)));
+        }
+        m.add_method("animar", |_, o, Curto(n): Curto| {
+            em(o, Cmd::Animar(n));
+            Ok(())
+        });
+        m.add_method("trocar_sprite", |_, o, Curto(a): Curto| {
+            em(o, Cmd::Sprite(a));
+            Ok(())
+        });
+        m.add_method("piscar", |_, o, dur: f64| {
+            if dur.is_finite() {
+                em(
+                    o,
+                    Cmd::Tinta(crate::tintas::Pedido::Piscar {
+                        duracao: dur.clamp(crate::tintas::DUR_MIN, crate::tintas::DUR_MAX),
+                        intervalo: 0.08,
+                    }),
+                );
+            }
+            Ok(())
+        });
+        for nome in ["ligar", "desligar"] {
+            m.add_method(nome, move |_, o, Curto(parte): Curto| {
+                let mut c = Map::new();
+                c.insert("o_que".into(), json!(parte));
+                let p =
+                    crate::transicoes::atalho(nome, &c, "script").map_err(mlua::Error::runtime)?;
+                pedir(&o.dono, Cmd::PropEm(o.id, Box::new(p)));
                 Ok(())
             });
         }
@@ -1201,6 +1279,99 @@ impl UserData for Ent {
                 v => numero(v).filter(|i| *i >= 0.0).map(|i| i as u64),
             };
             objeto(lua, e, &a, achado)
+        });
+        // Procurar pelo nome ou pela etiqueta. `perto` nunca devolve o próprio objeto.
+        m.add_method(
+            "perto",
+            |lua, e, (Curto(quem), max, x, y): (Curto, Option<f64>, Option<f64>, Option<f64>)| {
+                let (eu, a, x, y) = {
+                    let d = e.0.borrow();
+                    (
+                        d.id,
+                        Rc::clone(&d.arvore),
+                        x.unwrap_or(d.x),
+                        y.unwrap_or(d.y),
+                    )
+                };
+                let dist = |id: &u64| a.get(id).map_or(f64::MAX, |n| (n.x - x).hypot(n.y - y));
+                let achado = achados(e, &quem)
+                    .into_iter()
+                    .filter(|id| *id != eu)
+                    .map(|id| (dist(&id), id))
+                    .filter(|(d, _)| max.is_none_or(|m| *d <= m))
+                    .min_by(|p, q| p.0.total_cmp(&q.0))
+                    .map(|(_, id)| id);
+                objeto(lua, e, &a, achado)
+            },
+        );
+        m.add_method("sorteado", |lua, e, Curto(quem): Curto| {
+            let l = achados(e, &quem);
+            let n = lua
+                .globals()
+                .get::<Table>("math")?
+                .get::<Function>("random")?
+                .call::<f64>(())?;
+            let i = (n * l.len() as f64) as usize;
+            let a = Rc::clone(&e.0.borrow().arvore);
+            objeto(lua, e, &a, l.get(i.min(l.len().saturating_sub(1))).copied())
+        });
+        m.add_method("todos", |lua, e, Curto(quem): Curto| {
+            let a = Rc::clone(&e.0.borrow().arvore);
+            let t = lua.create_table()?;
+            for id in achados(e, &quem) {
+                t.push(objeto(lua, e, &a, Some(id))?)?;
+            }
+            Ok(t)
+        });
+        m.add_method("contar", |_, e, Curto(quem): Curto| {
+            Ok(achados(e, &quem).len() as f64)
+        });
+        // Variável do jogo que guarda um objeto; `nil` esvazia.
+        m.add_method("guardar", |_, e, (Curto(nome), v): (Curto, L)| {
+            let g = Rc::clone(&e.0.borrow().guardados);
+            let mut g = g.borrow_mut();
+            match id_de(&v) {
+                Some(id) if g.len() < MAX_NOS || g.contains_key(&nome) => {
+                    g.insert(nome, id);
+                }
+                _ => {
+                    g.remove(&nome);
+                }
+            }
+            Ok(())
+        });
+        m.add_method("guardado", |lua, e, Curto(nome): Curto| {
+            let (a, id) = {
+                let d = e.0.borrow();
+                let id = d.guardados.borrow().get(&nome).copied();
+                (Rc::clone(&d.arvore), id)
+            };
+            objeto(lua, e, &a, id)
+        });
+        // Vale a partir do passo seguinte ao `clonar`.
+        m.add_method("ultima_copia", |lua, e, ()| {
+            let (a, id) = {
+                let d = e.0.borrow();
+                let id = d
+                    .guardados
+                    .borrow()
+                    .get(&super::chave_da_copia(d.id))
+                    .copied();
+                (Rc::clone(&d.arvore), id)
+            };
+            objeto(lua, e, &a, id)
+        });
+        m.add_method("tocar", |_, e, (Curto(n), v): (Curto, Option<f64>)| {
+            pedir_som(e, n, v, false);
+            Ok(())
+        });
+        m.add_method("musica", |_, e, (Curto(n), v): (Curto, Option<f64>)| {
+            pedir_som(e, n, v, true);
+            Ok(())
+        });
+        m.add_method("parar_musica", |_, e, ()| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::PararMusica));
+            Ok(())
         });
         // Vale no próximo passo, para todo `quando("aviso", nome, ...)` do jogo.
         m.add_method("avisar", |_, e, (Curto(n), v): (Curto, L)| {
@@ -1408,27 +1579,24 @@ impl UserData for Ent {
             Curto,
             Option<Table>
         )| {
-            let mut o = Map::new();
-            if let Some(t) = t {
-                for par in t.pairs::<Curto, L>().take(8) {
-                    let (Curto(k), v) = par?;
-                    let v = completo(&v)
-                        .ok_or_else(|| mlua::Error::runtime(format!("efeito: `{k}` inválido")))?;
-                    o.insert(k, v);
-                }
-            }
+            let o = t
+                .map(|t| tabela(t, "efeito"))
+                .transpose()?
+                .unwrap_or_default();
             pedir_jogo(e, pedidos::efeito(&tipo, o));
             Ok(())
         });
         metodo!(m, ["particles", "particulas"], |_,
                                                  e,
-                                                 (Curto(n), x, y): (
+                                                 (Curto(n), x, y, op): (
             Curto,
             Option<f64>,
-            Option<f64>
+            Option<f64>,
+            Option<Table>
         )| {
             let onde = x.zip(y).filter(|(x, y)| x.is_finite() && y.is_finite());
-            pedir(e, Cmd::Particulas(n, onde));
+            let op = op.map(|t| tabela(t, "particulas")).transpose()?;
+            pedir(e, Cmd::Particulas(n, onde, op));
             Ok(())
         });
         metodo!(

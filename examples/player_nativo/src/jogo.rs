@@ -2638,12 +2638,35 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             fx.iniciar(*e);
                             Ok(())
                         }
-                        Pedido::Particulas(n, x, y) => {
-                            match emissores.get(n).or_else(|| particulas::prontos().get(n)) {
-                                Some(e) => {
-                                    particulas.emitir(e, *x, *y);
-                                    Ok(())
+                        Pedido::Som(n, volume, repetir) => match sons.get(n) {
+                            Some(som) => {
+                                if let Some(d) = &mut audio {
+                                    let mut m = d.lock();
+                                    if *repetir {
+                                        m.0.musica(som.clone(), *volume);
+                                    } else {
+                                        m.0.tocar_com(som.clone(), *volume);
+                                    }
                                 }
+                                Ok(())
+                            }
+                            None => Err(format!("script: não existe o som \"{n}\" em estado.sons")),
+                        },
+                        Pedido::PararMusica => {
+                            if let Some(d) = &mut audio {
+                                d.lock().0.parar_musica();
+                            }
+                            Ok(())
+                        }
+                        Pedido::Particulas(n, x, y, ajuste) => {
+                            match emissores.get(n).or_else(|| particulas::prontos().get(n)) {
+                                Some(e) => match ajuste {
+                                    None => {
+                                        particulas.emitir(e, *x, *y);
+                                        Ok(())
+                                    }
+                                    Some(m) => e.ajustado(m).map(|e| particulas.emitir(&e, *x, *y)),
+                                },
                                 None => Err(format!("script: particulas: não existe \"{n}\"")),
                             }
                         }

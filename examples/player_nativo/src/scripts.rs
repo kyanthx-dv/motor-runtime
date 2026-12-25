@@ -119,16 +119,23 @@ enum Cmd {
     /// Trocar de cena, falar, pausar, efeitos, salvar (ver `pedidos`).
     Jogo(crate::pedidos::Pedido),
     /// Partículas; sem posição, nascem no próprio objeto.
-    Particulas(String, Option<(f64, f64)>),
+    Particulas(
+        String,
+        Option<(f64, f64)>,
+        Option<serde_json::Map<String, Value>>,
+    ),
     Camera(crate::pedidos::Camera),
     /// Toca uma animação do próprio objeto.
     Animar(String),
+    /// O mesmo pedido, feito em nome de outro objeto (`e:objeto("x"):animar(...)`).
+    Em(u64, Box<Cmd>),
     ChamarEm(u64, String, serde_json::Map<String, Value>),
 }
 
 /// Um objeto da hierarquia como o script o vê (valores do começo do passo).
 struct No {
     nome: String,
+    etiquetas: Vec<String>,
     x: f64,
     y: f64,
     comps: Value,
@@ -137,6 +144,14 @@ struct No {
 }
 
 type Arvore = Rc<HashMap<u64, No>>;
+
+/// Variáveis de objeto do jogo inteiro (`e:guardar`): nome → id. Vivem enquanto a cena durar, porque o id é dela.
+type Guardados = Rc<RefCell<HashMap<String, u64>>>;
+
+/// Nome (que o jogo não pode usar) onde fica a última cópia criada por um objeto.
+fn chave_da_copia(id: u64) -> String {
+    format!("\u{0}copia {id}")
+}
 
 /// Referência a um pai ou filho; os pedidos entram na fila do script que a obteve.
 #[derive(Clone)]
@@ -219,6 +234,18 @@ fn componentes_lidos(fontes: &[(String, String)]) -> Vec<String> {
     nomes
 }
 
+/// Métodos que olham objetos sem parentesco com o do script.
+const PROCURAM: &[&str] = &[
+    ":objeto(",
+    ":object(",
+    ":perto(",
+    ":sorteado(",
+    ":todos(",
+    ":contar(",
+    ":guardado(",
+    ":ultima_copia(",
+];
+
 /// `todos` = componentes a copiar dos objetos sem pai nem filhos; `None` deixa esses objetos de fora.
 fn arvore_da_cena(cena: &Cena, todos: Option<&[String]>) -> HashMap<u64, No> {
     let mut filhos: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
@@ -241,6 +268,13 @@ fn arvore_da_cena(cena: &Cena, todos: Option<&[String]>) -> HashMap<u64, No> {
             f.sort_unstable();
             let no = No {
                 nome: e.nome.clone(),
+                etiquetas: todos
+                    .and_then(|_| e.componente("Etiquetas"))
+                    .and_then(|v| v.as_array().cloned())
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|t| t.as_str().map(str::to_string))
+                    .collect(),
                 x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
                 y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
                 comps: if envolvidos.contains(&id) {
@@ -384,6 +418,7 @@ struct Dados {
     /// A função do script já acabou: o que sobrou guardado não pede mais nada.
     morto: bool,
     escritas: Escritas,
+    guardados: Guardados,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -1217,6 +1252,7 @@ pub struct Scripts {
     /// Algum script usa `e:objeto(...)`: a árvore leva todos os objetos (dos sem parentes, só estes componentes).
     usa_todos: Option<Vec<String>>,
     escritas: Escritas,
+    guardados: Guardados,
     arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -1362,12 +1398,13 @@ impl Scripts {
         });
         let usa_todos = fontes
             .iter()
-            .any(|(_, t)| t.contains(":objeto(") || t.contains(":object("))
+            .any(|(_, t)| PROCURAM.iter().any(|p| t.contains(p)))
             .then(|| componentes_lidos(&fontes));
         Ok(Scripts {
             usa_arvore: usa_arvore || usa_todos.is_some(),
             usa_todos,
             escritas: Escritas::default(),
+            guardados: Guardados::default(),
             arvore: Rc::new(HashMap::new()),
             usa_outros,
             outros: Rc::new(HashMap::new()),
@@ -1776,6 +1813,7 @@ impl Scripts {
             novas: serde_json::Map::new(),
             morto: false,
             escritas: Rc::clone(&self.escritas),
+            guardados: Rc::clone(&self.guardados),
         };
         let ent = match &o_que {
             Rodar::Continuar(t) => {
@@ -1875,6 +1913,11 @@ impl Scripts {
             i.mem = std::mem::take(&mut d.mem);
         }
         for c in std::mem::take(&mut d.cmds) {
+            let (id, c, da_cena) = match c {
+                Cmd::Em(outro, _) if cena.get(outro).is_none() => continue,
+                Cmd::Em(outro, c) => (outro, *c, false),
+                c => (id, c, da_cena),
+            };
             let sem_objeto = match &c {
                 Cmd::Destruir => Some("destruir"),
                 Cmd::Sprite(_) => Some("trocar_sprite"),
@@ -1953,14 +1996,15 @@ impl Scripts {
                 Cmd::Parar => saida.parar = true,
                 Cmd::Interface(p) => saida.interfaces.push(p),
                 Cmd::Jogo(p) => saida.jogo.push(p),
-                Cmd::Particulas(nome, onde) => {
+                Cmd::Em(..) => {}
+                Cmd::Particulas(nome, onde, ajuste) => {
                     let (x, y) = onde.unwrap_or_else(|| {
                         let n = |c| cena.numero(id, "Transform", c).unwrap_or(0.0);
                         (n("x"), n("y"))
                     });
                     saida
                         .jogo
-                        .push(crate::pedidos::Pedido::Particulas(nome, x, y));
+                        .push(crate::pedidos::Pedido::Particulas(nome, x, y, ajuste));
                 }
                 Cmd::Animar(n) => {
                     if !crate::animacao_auto::forcar(cena, id, &n) && n != "auto" {
@@ -2029,6 +2073,7 @@ impl Scripts {
                             }
                             self.registrar_script(cena, novo);
                             saida.criados.push((novo, origem));
+                            self.guardados.borrow_mut().insert(chave_da_copia(id), novo);
                         }
                         Err(e) => saida
                             .erros
