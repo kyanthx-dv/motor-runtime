@@ -113,6 +113,10 @@ pub enum Campo {
     Forca,
     ArcoIris,
     Ligado,
+    /// `Contorno.grossura`, `Contorno.cor` e `Contorno.ligado`.
+    TracoGrossura,
+    TracoCor,
+    TracoLigado,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,7 +141,10 @@ impl Caminho {
     /// O valor é uma cor `[r, g, b]`?
     fn e_cor(&self) -> bool {
         match self {
-            Self::Visual(c) => matches!(c, Campo::Cor | Campo::Propria | Campo::Cobrir),
+            Self::Visual(c) => matches!(
+                c,
+                Campo::Cor | Campo::Propria | Campo::Cobrir | Campo::TracoCor
+            ),
             Self::Ui(_, p) => p.last().is_some_and(|c| c.starts_with("cor")),
             _ => false,
         }
@@ -164,6 +171,16 @@ impl Caminho {
                     "{onde}: Transform.escala o núcleo não deixa mudar ao vivo; use Sprite.escala"
                 ))
             }
+            ["Contorno", campo] => Self::Visual(match *campo {
+                "grossura" => Campo::TracoGrossura,
+                "cor" => Campo::TracoCor,
+                "ligado" => Campo::TracoLigado,
+                outro => {
+                    return Err(format!(
+                        "{onde}: Contorno.{outro} não muda em jogo (grossura, cor ou ligado)"
+                    ))
+                }
+            }),
             ["Aparencia", campo] => Self::Visual(match *campo {
                 "cor" => Campo::Propria,
                 "cobrir" => Campo::Cobrir,
@@ -306,7 +323,7 @@ pub fn ler(m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
     let para = match &caminho {
         Caminho::Ui(..) if !cor && !v.is_number() => Valor::Outro(v.clone()),
         // Uma cor `#RRGGBB` cai no caso de baixo; `ligado` vira 0 ou 1.
-        Caminho::Visual(Campo::Ligado) => Valor::Num(f64::from(u8::from(
+        Caminho::Visual(Campo::Ligado | Campo::TracoLigado) => Valor::Num(f64::from(u8::from(
             v.as_bool()
                 .ok_or_else(|| format!("{onde}: `ligado` é true ou false"))?,
         ))),
@@ -324,7 +341,10 @@ pub fn ler(m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
             .ok_or_else(|| format!("{onde}: `duracao` vai de 0 a {DUR_MAX} segundos"))?,
     };
     if duracao > 0.0
-        && (matches!(para, Valor::Outro(_)) || caminho == Caminho::Visual(Campo::Ligado))
+        && matches!(
+            (&para, &caminho),
+            (Valor::Outro(_), _) | (_, Caminho::Visual(Campo::Ligado | Campo::TracoLigado))
+        )
     {
         return Err(format!(
             "{onde}: só números e cores mudam aos poucos; tire a `duracao`"
@@ -392,6 +412,8 @@ pub struct Aparencia {
     pub arco_iris: f64,
     /// Desligada: guarda tudo, mas o objeto é desenhado como se não tivesse nada disto.
     pub desligada: bool,
+    /// Contorno do desenho (`Contorno`); vale mesmo com a aparência desligada.
+    pub traco: Option<crate::contorno::Contorno>,
 }
 
 impl Default for Aparencia {
@@ -406,6 +428,7 @@ impl Default for Aparencia {
             forca: 1.0,
             arco_iris: 0.0,
             desligada: false,
+            traco: None,
         }
     }
 }
@@ -550,17 +573,19 @@ pub fn atalho(nome: &str, m: &Map<String, Value>, onde: &str) -> Result<Pedido, 
         let parte = texto("o_que")?.to_ascii_lowercase();
         let prop = match (m.get("id").and_then(Value::as_str), parte.as_str()) {
             (None, "aparencia" | "appearance") => "Aparencia.ligado".to_string(),
+            (None, "contorno" | "stroke") => "Contorno.ligado".to_string(),
+            (Some(id), "contorno" | "stroke") => format!("ui.{id}.estilo.contorno.ligado"),
             (Some(id), "sombra" | "shadow") => format!("ui.{id}.estilo.sombra.ligado"),
             (Some(id), "borda" | "border") => format!("ui.{id}.estilo.borda.ligado"),
             (Some(id), "imagem" | "image") => format!("ui.{id}.estilo.imagem.ligado"),
             (None, _) => {
                 return Err(format!(
-                    "{onde}: {nome} \"{parte}\" não existe num objeto (por enquanto só aparencia)"
+                    "{onde}: {nome} \"{parte}\" não existe num objeto (aparencia ou contorno)"
                 ))
             }
             _ => {
                 return Err(format!(
-                    "{onde}: {nome} \"{parte}\" não existe na interface (sombra, borda ou imagem)"
+                    "{onde}: {nome} \"{parte}\" não existe na interface (sombra, borda, imagem ou contorno)"
                 ))
             }
         };
@@ -693,6 +718,15 @@ impl Transicoes {
             .filter(|a| !a.desligada)
     }
 
+    /// Contorno do objeto, se tem um ligado.
+    pub fn contorno(&self, id: u64) -> Option<crate::contorno::Contorno> {
+        self.visual
+            .get(&id)
+            .or_else(|| self.bases.get(&id).map(|b| &b.visual))?
+            .traco
+            .filter(|t| t.ligado && t.grossura >= 0.25)
+    }
+
     /// Valor de agora de uma propriedade (para o `de` automático e para testes).
     pub fn ler(&self, cena: &mut Cena, id: Option<u64>, c: &Caminho) -> Option<Valor> {
         match c {
@@ -712,6 +746,11 @@ impl Transicoes {
                     Campo::Forca => Valor::Num(a.forca),
                     Campo::ArcoIris => Valor::Num(a.arco_iris),
                     Campo::Ligado => Valor::Num(f64::from(u8::from(!a.desligada))),
+                    Campo::TracoGrossura => Valor::Num(a.traco.map_or(0.0, |t| t.grossura)),
+                    Campo::TracoCor => Valor::Cor(a.traco.unwrap_or_default().cor),
+                    Campo::TracoLigado => {
+                        Valor::Num(f64::from(u8::from(a.traco.is_some_and(|t| t.ligado))))
+                    }
                     Campo::Cor => Valor::Cor(a.cor),
                     Campo::Alfa => Valor::Num(a.alfa),
                     Campo::Rot => Valor::Num(a.rot),
@@ -765,6 +804,15 @@ impl Transicoes {
                     (Campo::Forca, Valor::Num(n)) => a.forca = n.clamp(0.0, 1.0),
                     (Campo::ArcoIris, Valor::Num(n)) => a.arco_iris = n.clamp(0.0, 600.0),
                     (Campo::Ligado, Valor::Num(n)) => a.desligada = n < 0.5,
+                    // Mudar o contorno de quem não tem um cria-o com o resto padrão.
+                    (Campo::TracoGrossura, Valor::Num(n)) => {
+                        a.traco.get_or_insert_default().grossura =
+                            n.clamp(0.0, crate::contorno::GROSSURA_MAX);
+                    }
+                    (Campo::TracoCor, Valor::Cor(c)) => a.traco.get_or_insert_default().cor = c,
+                    (Campo::TracoLigado, Valor::Num(n)) => {
+                        a.traco.get_or_insert_default().ligado = n >= 0.5;
+                    }
                     _ => return Err("tipo de valor errado para a propriedade".into()),
                 }
                 if *a == inicial {

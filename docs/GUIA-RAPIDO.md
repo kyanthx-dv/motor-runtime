@@ -888,6 +888,30 @@ e:colorir({160, 60, 220}, 0.5)   e:cobrir({255, 255, 255}, 0.1)   e:arco_iris(3)
 - Para voltar ao normal: `colorir` com branco (`Sprite`) ou com a cor de antes. `tingir` continua valendo para o pisca rápido que volta sozinho. Com `interpolar` há mais opções (curva, repetir): `Aparencia.cor`, `Aparencia.cobrir`, `Aparencia.forca`, `Aparencia.arco_iris`, `Aparencia.alfa`, `Aparencia.rot`, `Aparencia.escala`.
 - `trocar_sprite` num objeto sem `Sprite` troca a imagem do `Retangulo`.
 
+### Contorno (stroke)
+
+Segue a forma do desenho, já com o tamanho, o giro e o quadro da animação. Nos objetos é o componente `Contorno`; na interface é `estilo.contorno` (num `texto`, segue **as letras**).
+
+```json
+"Contorno": {"grossura": 3, "cor": "#000000", "lado": "externo"}
+```
+
+- `grossura` de 0 a 16 pixels, `lado` `externo` (padrão), `centro` ou `interno`, `ligado: false` guarda sem desenhar. Em letras pequenas use `externo`: os outros dois comem a letra. A fonte de pixels só tem `externo`.
+- Em jogo: `interpolar` em `Contorno.grossura` e `Contorno.cor`; `e:ligar("contorno")` e `e:desligar("contorno")` (na interface, com o id: `e:ligar("contorno", "botao")`); `e:mudar_ui("botao", "estilo.contorno.cor", {255, 0, 0}, 0.3)`.
+- É só visual: a hitbox não cresce. Mapas de tiles ainda não têm contorno.
+
+### Tempos de um botão
+
+```json
+{"id": "carregar", "tipo": "botao", "w": 120, "h": 44, "segurar": 3, "progresso": "carga"}
+```
+
+- `segurar`: apertado este tempo sai o evento `segurou` (uma vez; ao soltar não há `clicou`). Soltar antes é um `clicou` normal.
+- `repetir`: `clicou` ao apertar e de novo a cada intervalo enquanto estiver apertado.
+- `espera`: depois de valer, fica este tempo sem responder (e meio apagado). `atraso`: o evento sai este tempo depois.
+- `progresso`: variável numérica que vai de 0 a 1 enquanto segura ou, com `espera`, até poder outra vez. Serve para uma `barra`.
+- Regras: `{"quando": {"evento": "ui", "nome": "carregar", "tipo": "segurou"}}`; há também `apertou` e `soltou`. Os tempos são em segundos reais e não valem em elementos com `entrada`.
+
 ### Mudar a interface em jogo
 
 ```json

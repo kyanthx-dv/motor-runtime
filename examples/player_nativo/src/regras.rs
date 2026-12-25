@@ -897,9 +897,12 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                 None | Some(Some("clicou")) => "clicou",
                 Some(Some("entrou")) => "entrou",
                 Some(Some("saiu")) => "saiu",
+                Some(Some("apertou")) => "apertou",
+                Some(Some("soltou")) => "soltou",
+                Some(Some("segurou")) => "segurou",
                 _ => {
                     return Err(format!(
-                        "{onde}.quando: `tipo` é \"clicou\", \"entrou\" ou \"saiu\""
+                        "{onde}.quando: `tipo` é clicou, segurou, apertou, soltou, entrou ou saiu"
                     ))
                 }
             };

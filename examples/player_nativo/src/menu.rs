@@ -1141,6 +1141,7 @@ impl Controlador {
                 let (_, _, h_topo, h_base) =
                     caixa_ttf(f, "H", tamanho).unwrap_or((0.0, 0.0, 0.0, tamanho));
                 saida.ttf.push(TextoTtf {
+                    traco: None,
                     fonte: nome.clone(),
                     texto: texto.to_string(),
                     x: centro.0 - (cx.0 + cx.1) / 2.0,

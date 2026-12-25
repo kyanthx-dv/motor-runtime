@@ -273,6 +273,7 @@ pub fn montar_ttf(elementos: &[ElementoHud], estado: &Value) -> Vec<TextoTtf> {
         .filter(|e| e.visivel && avaliar(&e.se, estado))
         .filter_map(|e| {
             Some(TextoTtf {
+                traco: None,
                 fonte: e.fonte.clone()?,
                 texto: e.texto(estado),
                 x: e.x,

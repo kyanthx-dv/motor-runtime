@@ -95,10 +95,25 @@ pub fn ler(v: &Value, onde: &str) -> Result<Base, String> {
 pub fn bases(cena: &Cena) -> Result<HashMap<u64, Base>, String> {
     let mut r = HashMap::new();
     for id in cena.ids() {
-        let Some(v) = cena.get(id).and_then(|e| e.componente(COMPONENTE)) else {
+        let Some(e) = cena.get(id) else { continue };
+        let (ap, traco) = (
+            e.componente(COMPONENTE),
+            e.componente(crate::contorno::COMPONENTE),
+        );
+        if ap.is_none() && traco.is_none() {
             continue;
+        }
+        let mut b = match ap {
+            Some(v) => ler(&v, &format!("entidade {id}"))?,
+            None => Base::default(),
         };
-        r.insert(id, ler(&v, &format!("entidade {id}"))?);
+        if let Some(t) = traco {
+            b.visual.traco = Some(crate::contorno::ler(
+                &t,
+                &format!("entidade {id}: Contorno"),
+            )?);
+        }
+        r.insert(id, b);
     }
     Ok(r)
 }

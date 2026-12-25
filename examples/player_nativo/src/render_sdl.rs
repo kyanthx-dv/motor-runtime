@@ -21,6 +21,10 @@ pub struct RendererSdl {
     pngs: HashMap<u32, Vec<u8>>,
     /// Textura -> a mesma toda branca.
     silhuetas: HashMap<u32, SpriteHandle>,
+    /// Imagens (largura, altura, opacidade) de quem tem contorno.
+    opacidades: HashMap<u32, std::rc::Rc<(u32, u32, Vec<u8>)>>,
+    contornos: HashMap<ChaveContorno, Option<(SpriteHandle, f32)>>,
+    lisas: std::collections::HashSet<u32>,
     proximo_sprite: u32,
     modo: crate::tela::ModoTela,
     /// `esticar` e `preencher`: escala e deslocamento aplicados por nós ao desenhar. Sem `set_scale`/`set_viewport`
@@ -59,6 +63,18 @@ fn some_na_grade(r: &FRect, e: (f32, f32)) -> bool {
     e != (1.0, 1.0) && (r.width() * e.0 < 0.5 || r.height() * e.1 < 0.5)
 }
 
+/// Imagem, pedaço, fatias, tamanho, grossura e lado, em décimos de pixel.
+type ChaveContorno = (
+    Option<u32>,
+    Option<crate::render::Recorte>,
+    [i32; 5],
+    [i32; 3],
+    crate::contorno::Lado,
+);
+
+/// Contornos guardados: acima disto (algo a mudar de tamanho sem parar) recomeça do zero.
+const MAX_CONTORNOS: usize = 256;
+
 /// PNG RGB ou RGBA -> (largura, altura, pixels RGBA).
 fn decodificar(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let decoder = png::Decoder::new(Cursor::new(bytes));
@@ -78,6 +94,44 @@ fn decodificar(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
         _ => return Err("Sprite precisa ser PNG RGB ou RGBA".into()),
     };
     Ok((info.width, info.height, rgba))
+}
+
+/// Copia um pedaço da opacidade de uma imagem para dentro de `d`, esticado (`lisa` = suave; senão, pixel a pixel).
+fn esticar(
+    im: &(u32, u32, Vec<u8>),
+    (x, y, w, h): (i32, i32, u32, u32),
+    d: RetF,
+    lisa: bool,
+    saida: &mut [u8],
+    (pw, ph): (usize, usize),
+) {
+    let ler = |cx: i32, cy: i32| -> f32 {
+        let cx = cx.clamp(x, x + w as i32 - 1).clamp(0, im.0 as i32 - 1);
+        let cy = cy.clamp(y, y + h as i32 - 1).clamp(0, im.1 as i32 - 1);
+        f32::from(im.2[cy as usize * im.0 as usize + cx as usize])
+    };
+    let (x0, y0) = (d.x.round().max(0.0) as usize, d.y.round().max(0.0) as usize);
+    let (x1, y1) = (
+        ((d.x + d.w).round() as usize).min(pw),
+        ((d.y + d.h).round() as usize).min(ph),
+    );
+    for py in y0..y1 {
+        for px in x0..x1 {
+            let u = x as f32 + (px as f32 + 0.5 - d.x) / d.w * w as f32;
+            let v = y as f32 + (py as f32 + 0.5 - d.y) / d.h * h as f32;
+            saida[py * pw + px] = if lisa {
+                let (u, v) = (u - 0.5, v - 0.5);
+                let (i, j) = (u.floor(), v.floor());
+                let (a, b) = (u - i, v - j);
+                let (i, j) = (i as i32, j as i32);
+                let cima = ler(i, j) * (1.0 - a) + ler(i + 1, j) * a;
+                let baixo = ler(i, j + 1) * (1.0 - a) + ler(i + 1, j + 1) * a;
+                (cima * (1.0 - b) + baixo * b).round() as u8
+            } else {
+                ler(u.floor() as i32, v.floor() as i32) as u8
+            };
+        }
+    }
 }
 
 impl RendererSdl {
@@ -178,6 +232,9 @@ impl RendererSdl {
             textures: HashMap::new(),
             pngs: HashMap::new(),
             silhuetas: HashMap::new(),
+            opacidades: HashMap::new(),
+            contornos: HashMap::new(),
+            lisas: std::collections::HashSet::new(),
             proximo_sprite: 0,
             modo: crate::tela::ModoTela::default(),
             transf: None,
@@ -315,7 +372,101 @@ impl Renderer for RendererSdl {
         sdl2::hint::set(HINT, "1");
         let r = self.carregar_sprite(bytes);
         sdl2::hint::set(HINT, antes.as_deref().unwrap_or("0"));
+        if let Ok(h) = &r {
+            self.lisas.insert(h.0);
+        }
         r
+    }
+
+    fn carregar_mascara(&mut self, w: u32, h: u32, alfa: &[u8]) -> Result<SpriteHandle, String> {
+        const HINT: &str = "SDL_RENDER_SCALE_QUALITY";
+        let rgba: Vec<u8> = alfa.iter().flat_map(|a| [255, 255, 255, *a]).collect();
+        let antes = sdl2::hint::get(HINT);
+        sdl2::hint::set(HINT, "1");
+        let r = self.criar_textura(w, h, &rgba);
+        sdl2::hint::set(HINT, antes.as_deref().unwrap_or("0"));
+        r
+    }
+
+    fn contorno(
+        &mut self,
+        p: crate::render::PedidoContorno,
+    ) -> Result<Option<(SpriteHandle, f32)>, String> {
+        let dez = |v: f32| (v * 10.0).round() as i32;
+        let (f, k) = p.fatias.unwrap_or(([0.0; 4], 0.0));
+        // Tamanho e grossura em degraus de meio pixel: um objeto a crescer aos poucos não cria um contorno por quadro.
+        let meio = |v: f32| (v * 2.0).round() / 2.0;
+        let (w, h, g) = (
+            meio(p.w).max(1.0),
+            meio(p.h).max(1.0),
+            meio(p.grossura).max(0.5),
+        );
+        let chave = (
+            p.imagem.map(|h| h.0),
+            p.recorte,
+            [dez(f[0]), dez(f[1]), dez(f[2]), dez(f[3]), dez(k * 100.0)],
+            [dez(w), dez(h), dez(g)],
+            p.lado,
+        );
+        if let Some(c) = self.contornos.get(&chave) {
+            return Ok(*c);
+        }
+        if self.contornos.len() >= MAX_CONTORNOS {
+            for (h, _) in std::mem::take(&mut self.contornos).into_values().flatten() {
+                self.textures.remove(&h.0);
+            }
+        }
+        // Desenha a forma maior do que aparece (até 2x) para a borda sair lisa.
+        let nitidez = (900.0 / w.max(h)).clamp(0.25, 2.0);
+        let (pw, ph) = (
+            (w * nitidez).round().max(1.0) as usize,
+            (h * nitidez).round().max(1.0) as usize,
+        );
+        let alfa = match p.imagem {
+            None => vec![255; pw * ph],
+            Some(handle) => {
+                if !self.opacidades.contains_key(&handle.0) {
+                    let Some(png) = self.pngs.get(&handle.0) else {
+                        return Ok(None);
+                    };
+                    let (iw, ih, rgba) = decodificar(png)?;
+                    let a = rgba.chunks(4).map(|p| p[3]).collect();
+                    self.opacidades
+                        .insert(handle.0, std::rc::Rc::new((iw, ih, a)));
+                }
+                let im = self.opacidades[&handle.0].clone();
+                let lisa = self.lisas.contains(&handle.0) || p.fatias.is_some();
+                let cheio = crate::render::RetF {
+                    x: 0.0,
+                    y: 0.0,
+                    w: pw as f32,
+                    h: ph as f32,
+                };
+                let pedacos = match p.fatias {
+                    Some((f, k)) => crate::ui::fatiar_em(cheio, (im.0, im.1), f, k * nitidez),
+                    None => {
+                        let r = p
+                            .recorte
+                            .map_or((0, 0, im.0, im.1), |r| (r.x, r.y, r.w, r.h));
+                        vec![(r, cheio)]
+                    }
+                };
+                let mut a = vec![0u8; pw * ph];
+                for ((x, y, sw, sh), d) in pedacos {
+                    esticar(&im, (x, y, sw, sh), d, lisa, &mut a, (pw, ph));
+                }
+                a
+            }
+        };
+        let (mw, mh, borda, m) = crate::contorno::mascara(&alfa, pw, ph, g * nitidez, p.lado);
+        let feito = if m.iter().all(|a| *a == 0) {
+            None
+        } else {
+            let t = self.carregar_mascara(mw as u32, mh as u32, &m)?;
+            Some((t, borda as f32 / nitidez))
+        };
+        self.contornos.insert(chave, feito);
+        Ok(feito)
     }
 
     fn silhueta(&mut self, handle: SpriteHandle) -> Result<SpriteHandle, String> {
