@@ -655,6 +655,10 @@ impl Transicoes {
         (!agora.desligada).then_some(b)
     }
 
+    pub fn definir_base(&mut self, id: u64, b: crate::aparencia::Base) {
+        self.bases.insert(id, b);
+    }
+
     /// `trocar_sprite` num objeto sem `Sprite`: o `Retangulo` passa a mostrar esta imagem.
     pub fn definir_imagem(&mut self, id: u64, arquivo: &str) {
         self.bases.entry(id).or_default().imagem = Some(arquivo.to_string());

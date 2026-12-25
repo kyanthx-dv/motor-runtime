@@ -125,6 +125,8 @@ pub struct ConfigJanela {
     pub altura: u32,
     /// Forçar desenho por software (também usado sem tela, p. ex. no CI).
     pub software: bool,
+    /// Nome do desenhista do SDL (`opengl`, `direct3d11`...); `None` = o SDL escolhe.
+    pub renderer: Option<String>,
 }
 
 pub trait Renderer {

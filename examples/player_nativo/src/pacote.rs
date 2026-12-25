@@ -131,6 +131,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     crate::falar::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::inventario::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::quests::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
+    preparar_modelos(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     garantir_velocity_do_jogador(&mut json);
     garantir_velocity_da_ia(&mut json);
     let mut cena = Cena::nova();
@@ -173,6 +174,30 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         scripts: Vec::new(),
         cursores: Vec::new(),
     })
+}
+
+/// Os modelos passam pelos mesmos preparos dos objetos do mapa (valores padrão dos componentes).
+fn preparar_modelos(json: &mut Value) -> Result<(), String> {
+    let Some(estado) = json.get("estado") else {
+        return Ok(());
+    };
+    crate::nascer::ler_modelos(estado)?;
+    let Some(modelos) = estado.get("modelos").and_then(Value::as_object).cloned() else {
+        return Ok(());
+    };
+    let mut base = estado.clone();
+    if let Some(m) = base.as_object_mut() {
+        m.remove("modelos");
+    }
+    for (nome, lista) in modelos {
+        let mut um = serde_json::json!({"estado": base.clone(), "entidades": lista});
+        crate::componentes::preparar(&mut um)
+            .and_then(|()| crate::props::preparar(&mut um))
+            .map_err(|e| format!("modelo \"{nome}\": {e}"))?;
+        garantir_velocity_da_ia(&mut um);
+        json["estado"]["modelos"][nome] = um["entidades"].take();
+    }
+    Ok(())
 }
 
 /// `estado.tipo`: "plataforma" ou "rpg". Define a gravidade padrão quando a cena não traz a sua
@@ -253,7 +278,10 @@ fn aplicar_fisica_grade(cena: &mut Cena) -> Result<(), String> {
     Ok(())
 }
 
-fn sprite_visual_de(id: u64, ent: &runtime_core::Entidade) -> Result<Option<SpriteVisual>, String> {
+pub(crate) fn sprite_visual_de(
+    id: u64,
+    ent: &runtime_core::Entidade,
+) -> Result<Option<SpriteVisual>, String> {
     let Some(comp) = ent.componente("Sprite") else {
         return Ok(None);
     };
@@ -434,7 +462,16 @@ where
             caminhos.push(arq);
         }
     }
-    for arq in caminhos {
+    for arq in
+        crate::nascer::partes(&pacote.cena.estado).filter_map(|e| e["Script"]["arquivo"].as_str())
+    {
+        if !caminhos.iter().any(|c| c == arq) {
+            caminhos.push(arq.to_string());
+        }
+    }
+    let mut i = 0;
+    while let Some(arq) = caminhos.get(i).cloned() {
+        i += 1;
         let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
         if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {
             return Err(format!(
@@ -443,8 +480,15 @@ where
             ));
         }
         let texto = String::from_utf8(bytes).map_err(|_| format!("script {arq}: não é UTF-8"))?;
+        // Scripts que este dá a objetos criados por ele (`e:criar{script = "..."}`).
+        for outro in crate::nascer::citados(&texto, ".luau") {
+            if !caminhos.contains(&outro) && ler(&outro).is_ok() {
+                caminhos.push(outro);
+            }
+        }
         pacote.scripts.push((arq, texto));
     }
+    imagens_que_nascem(&mut pacote, &mut ler)?;
     if pacote
         .scripts
         .iter()
@@ -467,6 +511,15 @@ where
         let bytes = ler(&arq).map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
+        pacote.fontes.push((arq, Arc::new(fonte)));
+    }
+    for arq in crate::texto_mapa::fontes(&pacote.cena)? {
+        if !vistas.insert(arq.clone()) {
+            continue;
+        }
+        let bytes = ler(&arq).map_err(|m| format!("Texto ({arq}): {m}"))?;
+        let fonte =
+            crate::texto_ttf::Fonte::de_bytes(&bytes).map_err(|m| format!("Texto ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
     }
     // Fontes da interface (`estado.interface` e `estado.interfaces`).
@@ -635,6 +688,46 @@ where
     Ok(cache)
 }
 
+/// Imagens de objetos que ainda não existem: as dos modelos e as que os scripts citam pelo nome.
+fn imagens_que_nascem<F>(pacote: &mut Pacote, ler: &mut F) -> Result<(), String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+{
+    // (imagem, é obrigatória?)
+    let mut lista: Vec<(String, bool)> = crate::nascer::partes(&pacote.cena.estado)
+        .flat_map(|e| [&e["Sprite"]["arquivo"], &e["Aparencia"]["imagem"]])
+        .filter_map(|v| v.as_str().map(|s| (s.to_string(), true)))
+        .collect();
+    for (_, texto) in &pacote.scripts {
+        lista.extend(
+            crate::nascer::citados(texto, ".png")
+                .into_iter()
+                .map(|a| (a, false)),
+        );
+        if texto.contains(":criar") {
+            lista.extend(["circulo", "arredondado"].map(|f| (format!("motor/{f}.png"), true)));
+        }
+    }
+    for (arq, obrigatoria) in lista {
+        if pacote.assets.png.contains_key(&arq) {
+            continue;
+        }
+        let r = ler(&arq).and_then(|b| {
+            let info =
+                runtime_core::sprite::inspecionar_png_bytes(&b).map_err(|e| e.to_string())?;
+            Ok((info, Arc::new(b)))
+        });
+        match r {
+            Ok(x) => {
+                pacote.assets.png.insert(arq, x);
+            }
+            Err(e) if obrigatoria => return Err(format!("modelo: imagem {arq}: {e}")),
+            Err(_) => {}
+        }
+    }
+    Ok(())
+}
+
 fn resolver_exato(raiz: &Path, caminho: &str) -> Result<PathBuf, String> {
     let mut atual = raiz.to_path_buf();
     for parte in caminho.split('/') {
@@ -663,9 +756,14 @@ fn resolver_exato(raiz: &Path, caminho: &str) -> Result<PathBuf, String> {
 }
 
 /// Entidade com `Tiles` e sem `Retangulo` é só um mapa (desenhado por `tilemap`): o visual dela é vazio (0 x 0).
-fn visual_da_entidade(id: u64, ent: &runtime_core::Entidade) -> Result<Visual, String> {
+pub(crate) fn visual_da_entidade(id: u64, ent: &runtime_core::Entidade) -> Result<Visual, String> {
     let ret = ent.componente("Retangulo");
-    if ret.is_none() && ent.componente("Tiles").is_some() {
+    // Mapa de tiles e texto solto não têm o quadrado padrão.
+    if ret.is_none()
+        && ["Tiles", "Texto"]
+            .iter()
+            .any(|c| ent.componente(c).is_some())
+    {
         return Ok(Visual {
             w: 0,
             h: 0,

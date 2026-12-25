@@ -1029,3 +1029,9 @@ Script: `e.atributo_de("inimigo", "vida", "atual")` lê o atributo de **outro** 
 aparelho: controles de toque sempre visíveis, o mouse faz o papel do dedo, o teclado continua valendo e o direcional da
 tela (e o joystick da interface que anda) acompanha as teclas. É uma simulação: desempenho, tamanho real dos dedos e
 vários toques ao mesmo tempo só se testam no aparelho.
+
+## Texto no mapa, modelos e renderer
+
+- **`Texto`** (componente): `{"texto": "Loja de {dono}", "tamanho": 14, "cor": [255,255,255], "contorno": {"grossura": 2, "cor": [0,0,0]}, "dy": -30}`. Fica centrado no objeto, cresce com o zoom e desenha por cima do mundo e por baixo da interface. `fonte` e `dx` opcionais. Sem `Retangulo` nem `Sprite`, aparece só o texto.
+- **`estado.modelos`**: `{"arvore": [{...raiz}, {...filho com "Pai": {"id": id da raiz}}]}`. Não aparecem no mapa; nascem com `e:clonar("arvore", x, y)`. Até 64 objetos por modelo.
+- **`estado.tela.renderer`** (ou `player --renderer NOME`): `auto` (padrão), `opengl`, `opengles2`, `direct3d`, `direct3d11`, `direct3d12` ou `software`. O que não existir no aparelho cai no automático, com aviso no console.

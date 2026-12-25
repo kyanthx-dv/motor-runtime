@@ -30,6 +30,18 @@ fn main() {
             "--carga" => o.carga = a.next().and_then(|v| v.parse().ok()).unwrap_or(o.carga),
             "--auto-sair" => o.auto_sair = a.next().and_then(|v| v.parse().ok()),
             "--software" => o.software = true,
+            "--renderer" => match a.next() {
+                Some(n) if player_nativo::tela::RENDERERS.contains(&n.as_str()) => {
+                    o.renderer = Some(n)
+                }
+                _ => {
+                    eprintln!(
+                        "--renderer: use {}",
+                        player_nativo::tela::RENDERERS.join(", ")
+                    );
+                    std::process::exit(2);
+                }
+            },
             "--console" => console = true,
             // Ferramentas de teste sem mão humana: salva o último quadro em BMP e injeta teclas em horários certos.
             "--captura" => o.captura = a.next(),

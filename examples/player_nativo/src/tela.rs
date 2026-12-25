@@ -114,6 +114,8 @@ pub struct ConfigTela {
     pub orientacao: Orientacao,
     /// Tamanhos de janela (largura, altura) que o jogador pode alternar. Vazio = só o tamanho atual.
     pub resolucoes: Vec<(u32, u32)>,
+    /// Quem desenha (`None` = automático). O que não existir no aparelho cai no automático.
+    pub renderer: Option<String>,
     pub tela_cheia: bool,
 }
 
@@ -122,13 +124,24 @@ const LADO_MIN: u64 = 160;
 const LADO_MAX: u64 = 7680;
 
 /// Lê `estado.tela`. Ausente = tudo padrão. Erro de formato = mensagem legível (o jogo não abre).
+/// Desenhistas que se pode pedir em `estado.tela.renderer` e em `--renderer`.
+pub const RENDERERS: &[&str] = &[
+    "auto",
+    "opengl",
+    "opengles2",
+    "direct3d",
+    "direct3d11",
+    "direct3d12",
+    "software",
+];
+
 pub fn ler(estado: &Value) -> Result<ConfigTela, String> {
     let Some(t) = estado.get("tela") else {
         return Ok(ConfigTela::default());
     };
     let o = t.as_object().ok_or("estado.tela precisa ser um objeto")?;
     for k in o.keys() {
-        if !["modo", "orientacao", "resolucoes", "tela_cheia"].contains(&k.as_str()) {
+        if !["modo", "orientacao", "resolucoes", "tela_cheia", "renderer"].contains(&k.as_str()) {
             return Err(format!("estado.tela.{k}: campo desconhecido"));
         }
     }
@@ -149,6 +162,16 @@ pub fn ler(estado: &Value) -> Result<ConfigTela, String> {
         None | Some(Some("horizontal")) => Orientacao::Horizontal,
         Some(Some("vertical")) => Orientacao::Vertical,
         Some(_) => return Err("estado.tela.orientacao: use horizontal ou vertical".into()),
+    };
+    let renderer = match o.get("renderer").map(Value::as_str) {
+        None | Some(Some("auto")) => None,
+        Some(Some(n)) if RENDERERS.contains(&n) => Some(n.to_string()),
+        Some(_) => {
+            return Err(format!(
+                "estado.tela.renderer: use {}",
+                RENDERERS.join(", ")
+            ))
+        }
     };
     let mut resolucoes = Vec::new();
     if let Some(r) = o.get("resolucoes") {
@@ -193,6 +216,7 @@ pub fn ler(estado: &Value) -> Result<ConfigTela, String> {
         modo,
         orientacao,
         resolucoes,
+        renderer,
         tela_cheia,
     })
 }

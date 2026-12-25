@@ -74,7 +74,7 @@ fn eh_jogador(ent: &runtime_core::Entidade) -> bool {
 const MAX_OPERACOES: u64 = 20_000;
 const MAX_CHAMADAS: usize = 32;
 /// Cópias criadas por scripts num único passo, e total de entidades da cena: trava contra criação sem fim.
-const MAX_CRIADOS_PASSO: usize = 16;
+const MAX_CRIADOS_PASSO: usize = 64;
 const MAX_ENTIDADES: usize = 3000;
 const SEMENTE_SORTEIO: u64 = 0x2545_F491_4F6C_DD1D;
 /// Tamanho máximo do arquivo de script (texto), em bytes.
@@ -129,7 +129,49 @@ enum Cmd {
     Animar(String),
     /// O mesmo pedido, feito em nome de outro objeto (`e:objeto("x"):animar(...)`).
     Em(u64, Box<Cmd>),
+    /// Cópia de um objeto pelo id, vivo ou não (vale o último estado dele).
+    ClonarDe {
+        id: u64,
+        x: f64,
+        y: f64,
+        vel: Option<(f64, f64)>,
+    },
+    /// Objeto novo descrito no script (já conferido por `nascer`).
+    Criar(Box<Value>),
+    /// Guarda os dados do objeto enquanto ele vive, para depois.
+    Lembrar(u64),
+    /// Muda tiles de um mapa: `(x, y, tile)` no mundo ou, com `celula`, `(coluna, linha, tile)` a partir de 1.
+    Pintar {
+        mapa: String,
+        celula: bool,
+        itens: Vec<(f64, f64, f64)>,
+    },
     ChamarEm(u64, String, serde_json::Map<String, Value>),
+}
+
+/// Um mapa de tiles como o script o vê; `tiles` só com `tile_em` no jogo.
+#[derive(Default)]
+struct MapaVisto {
+    colunas: f64,
+    linhas: f64,
+    tamanho: f64,
+    x: f64,
+    y: f64,
+    tiles: Vec<u16>,
+}
+
+impl MapaVisto {
+    fn tile_em(&self, x: f64, y: f64) -> u16 {
+        let (c, l) = (
+            ((x - self.x) / self.tamanho).floor(),
+            ((y - self.y) / self.tamanho).floor(),
+        );
+        if !(c >= 0.0 && l >= 0.0 && c < self.colunas && l < self.linhas) {
+            return 0;
+        }
+        let i = (l * self.colunas + c) as usize;
+        self.tiles.get(i).copied().unwrap_or(0)
+    }
 }
 
 /// Um objeto da hierarquia como o script o vê (valores do começo do passo).
@@ -147,6 +189,11 @@ type Arvore = Rc<HashMap<u64, No>>;
 
 /// Variáveis de objeto do jogo inteiro (`e:guardar`): nome → id. Vivem enquanto a cena durar, porque o id é dela.
 type Guardados = Rc<RefCell<HashMap<String, u64>>>;
+
+/// Objetos lembrados: id → JSON do último passo em que existiam.
+type Lembrados = Rc<RefCell<HashMap<u64, Value>>>;
+/// Quantos objetos o jogo lembra ao mesmo tempo.
+const MAX_LEMBRADOS: usize = 256;
 
 /// Nome (que o jogo não pode usar) onde fica a última cópia criada por um objeto.
 fn chave_da_copia(id: u64) -> String {
@@ -244,6 +291,7 @@ const PROCURAM: &[&str] = &[
     ":contar(",
     ":guardado(",
     ":ultima_copia(",
+    ":lembrado(",
 ];
 
 /// `todos` = componentes a copiar dos objetos sem pai nem filhos; `None` deixa esses objetos de fora.
@@ -419,6 +467,9 @@ struct Dados {
     morto: bool,
     escritas: Escritas,
     guardados: Guardados,
+    lembrados: Lembrados,
+    /// `(colunas, linhas)` de cada mapa de tiles, pelo nome.
+    mapas: Rc<HashMap<String, MapaVisto>>,
     entrada_toda: Rc<EntradaScripts>,
 }
 
@@ -1225,6 +1276,8 @@ pub struct SaidaScripts {
     pub destruiu: bool,
     /// `(nova, modelo)`: entidades criadas por `clonar`; o chamador copia o visual do modelo.
     pub criados: Vec<(u64, u64)>,
+    /// Objetos novos sem original no mapa: o chamador monta o desenho a partir do próprio objeto.
+    pub nascidos: Vec<u64>,
     pub erros: Vec<String>,
     /// Comandos de componentes chamados pelos scripts (valem no começo do próximo passo).
     pub chamadas: Vec<crate::componentes::Chamada>,
@@ -1254,6 +1307,10 @@ pub struct Scripts {
     usa_todos: Option<Vec<String>>,
     escritas: Escritas,
     guardados: Guardados,
+    lembrados: Lembrados,
+    usa_mapas: bool,
+    usa_tiles: bool,
+    mapas: Rc<HashMap<String, MapaVisto>>,
     arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -1409,6 +1466,12 @@ impl Scripts {
             usa_todos,
             escritas: Escritas::default(),
             guardados: Guardados::default(),
+            lembrados: Lembrados::default(),
+            usa_mapas: fontes
+                .iter()
+                .any(|(_, t)| t.contains(":tamanho_do_mapa(") || t.contains(":tile_em(")),
+            usa_tiles: fontes.iter().any(|(_, t)| t.contains(":tile_em(")),
+            mapas: Rc::default(),
             arvore: Rc::new(HashMap::new()),
             usa_outros,
             outros: Rc::new(HashMap::new()),
@@ -1528,6 +1591,39 @@ impl Scripts {
             }
         }
         self.escritas.borrow_mut().clear();
+        for (id, v) in self.lembrados.borrow_mut().iter_mut() {
+            if let Some(e) = cena.get(*id) {
+                *v = e.para_json();
+            }
+        }
+        if self.usa_mapas {
+            let lado = |id, k| cena.numero(id, "Tiles", k).unwrap_or(0.0);
+            self.mapas = Rc::new(
+                cena.query(&["Tiles"])
+                    .into_iter()
+                    .filter_map(|id| {
+                        let nome = cena.get(id)?.nome.clone();
+                        let tiles = match cena.get(id)?.componente("Tiles") {
+                            Some(t) if self.usa_tiles => t["dados"]
+                                .as_array()?
+                                .iter()
+                                .map(|n| n.as_f64().unwrap_or(0.0) as u16)
+                                .collect(),
+                            _ => Vec::new(),
+                        };
+                        let m = MapaVisto {
+                            colunas: lado(id, "colunas"),
+                            linhas: lado(id, "linhas"),
+                            tamanho: lado(id, "tamanho"),
+                            x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
+                            y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
+                            tiles,
+                        };
+                        Some((nome, m))
+                    })
+                    .collect(),
+            );
+        }
         self.outros = Rc::new(outros);
         if self.usa_arvore {
             self.arvore = Rc::new(arvore_da_cena(cena, self.usa_todos.as_deref()));
@@ -1826,6 +1922,8 @@ impl Scripts {
             morto: false,
             escritas: Rc::clone(&self.escritas),
             guardados: Rc::clone(&self.guardados),
+            lembrados: Rc::clone(&self.lembrados),
+            mapas: Rc::clone(&self.mapas),
             entrada_toda: Rc::clone(&self.entrada_antes),
         };
         let ent = match &o_que {
@@ -2010,6 +2108,53 @@ impl Scripts {
                 Cmd::Interface(p) => saida.interfaces.push(p),
                 Cmd::Jogo(p) => saida.jogo.push(p),
                 Cmd::Em(..) => {}
+                Cmd::Lembrar(alvo) => {
+                    let mut l = self.lembrados.borrow_mut();
+                    if l.len() >= MAX_LEMBRADOS && !l.contains_key(&alvo) {
+                        // Abre lugar tirando um que já não existe.
+                        let morto = l.keys().copied().find(|i| cena.get(*i).is_none());
+                        match morto {
+                            Some(m) => {
+                                l.remove(&m);
+                            }
+                            None => continue,
+                        }
+                    }
+                    if let Some(e) = cena.get(alvo) {
+                        l.insert(alvo, e.para_json());
+                    }
+                }
+                Cmd::Pintar {
+                    mapa,
+                    celula,
+                    itens,
+                } => {
+                    if let Err(e) = pintar(cena, &mapa, celula, &itens) {
+                        saida.erros.push(e);
+                    }
+                }
+                Cmd::Criar(novo) => {
+                    self.nascer(cena, id, "criar", vec![*novo], None, None, saida);
+                }
+                Cmd::ClonarDe {
+                    id: origem,
+                    x,
+                    y,
+                    vel,
+                } => {
+                    if cena.get(origem).is_some() {
+                        self.copiar(cena, id, origem, (x, y), vel, saida);
+                    } else if let Some(v) = {
+                        let l = self.lembrados.borrow();
+                        l.get(&origem).cloned()
+                    } {
+                        self.nascer(cena, id, "clonar", vec![v], Some((x, y)), vel, saida);
+                    } else {
+                        saida.erros.push(
+                            "script: clonar: o objeto já não existe e não foi guardado".into(),
+                        );
+                    }
+                }
                 Cmd::Particulas(nome, onde, ajuste) => {
                     let (x, y) = onde.unwrap_or_else(|| {
                         let n = |c| cena.numero(id, "Transform", c).unwrap_or(0.0);
@@ -2066,36 +2211,134 @@ impl Scripts {
                     Err(e) => saida.erros.push(format!("script: {e}")),
                 },
                 Cmd::Clonar { modelo, x, y, vel } => {
-                    if saida.criados.len() >= MAX_CRIADOS_PASSO || cena.len() >= MAX_ENTIDADES {
-                        saida.erros.push(format!(
-                            "script: clonar \"{modelo}\" ignorado (limite de {MAX_CRIADOS_PASSO} por passo ou {MAX_ENTIDADES} entidades)"
-                        ));
-                        continue;
-                    }
-                    let Some(origem) = cena.find(&modelo).map(|e| e.id) else {
+                    // O modelo vem antes: a segunda cópia não pode sair da primeira (já mexida e sem os filhos).
+                    if let Some(l) = crate::nascer::modelo(&cena.estado, &modelo).cloned() {
+                        self.nascer(cena, id, &modelo, l, Some((x, y)), vel, saida);
+                    } else if let Some(origem) = cena.find(&modelo).map(|e| e.id) {
+                        self.copiar(cena, id, origem, (x, y), vel, saida);
+                    } else {
                         saida
                             .erros
                             .push(format!("script: clonar: não existe entidade \"{modelo}\""));
-                        continue;
-                    };
-                    match cena.clonar(origem, &serde_json::json!({"x": x, "y": y})) {
-                        Ok(novo) => {
-                            if let Some((vx, vy)) = vel {
-                                cena.definir_numero(novo, "Velocity", "vx", vx);
-                                cena.definir_numero(novo, "Velocity", "vy", vy);
-                            }
-                            self.registrar_script(cena, novo);
-                            saida.criados.push((novo, origem));
-                            self.guardados.borrow_mut().insert(chave_da_copia(id), novo);
-                        }
-                        Err(e) => saida
-                            .erros
-                            .push(format!("script: clonar \"{modelo}\": {e:?}")),
                     }
                 }
             }
         }
     }
+
+    /// Cabe mais um objeto? Senão, avisa.
+    fn cabe(&self, cena: &Cena, o_que: &str, saida: &mut SaidaScripts) -> bool {
+        let n = saida.criados.len() + saida.nascidos.len();
+        let cabe = n < MAX_CRIADOS_PASSO && cena.len() < MAX_ENTIDADES;
+        if !cabe {
+            saida.erros.push(format!(
+                "script: clonar \"{o_que}\" ignorado (limite de {MAX_CRIADOS_PASSO} por passo ou {MAX_ENTIDADES} entidades)"
+            ));
+        }
+        cabe
+    }
+
+    fn copiar(
+        &mut self,
+        cena: &mut Cena,
+        dono: u64,
+        origem: u64,
+        (x, y): (f64, f64),
+        vel: Option<(f64, f64)>,
+        saida: &mut SaidaScripts,
+    ) {
+        let nome = cena.get(origem).map(|e| e.nome.clone()).unwrap_or_default();
+        if !self.cabe(cena, &nome, saida) {
+            return;
+        }
+        match cena.clonar(origem, &serde_json::json!({"x": x, "y": y})) {
+            Ok(novo) => {
+                self.nasceu(cena, dono, novo, vel);
+                saida.criados.push((novo, origem));
+            }
+            Err(e) => saida
+                .erros
+                .push(format!("script: clonar \"{nome}\": {e:?}")),
+        }
+    }
+
+    /// Objetos sem original no mapa: modelo, descrição do script ou últimos dados.
+    #[allow(clippy::too_many_arguments)]
+    fn nascer(
+        &mut self,
+        cena: &mut Cena,
+        dono: u64,
+        nome: &str,
+        lista: Vec<Value>,
+        onde: Option<(f64, f64)>,
+        vel: Option<(f64, f64)>,
+        saida: &mut SaidaScripts,
+    ) {
+        if !self.cabe(cena, nome, saida) {
+            return;
+        }
+        let (x, y) = onde.unwrap_or_else(|| {
+            let t = &lista[0]["Transform"];
+            (
+                t["x"].as_f64().unwrap_or(0.0),
+                t["y"].as_f64().unwrap_or(0.0),
+            )
+        });
+        match crate::nascer::criar(cena, &lista, x, y) {
+            Ok(ids) => {
+                for id in ids.iter().skip(1) {
+                    self.registrar_script(cena, *id);
+                }
+                self.nasceu(cena, dono, ids[0], vel);
+                saida.nascidos.extend(ids);
+            }
+            Err(e) => saida.erros.push(format!("script: {nome}: {e}")),
+        }
+    }
+
+    fn nasceu(&mut self, cena: &mut Cena, dono: u64, novo: u64, vel: Option<(f64, f64)>) {
+        if let Some((vx, vy)) = vel {
+            cena.definir_numero(novo, "Velocity", "vx", vx);
+            cena.definir_numero(novo, "Velocity", "vy", vy);
+        }
+        self.registrar_script(cena, novo);
+        self.guardados
+            .borrow_mut()
+            .insert(chave_da_copia(dono), novo);
+    }
+}
+
+/// Muda tiles de um mapa. Os colisores são refeitos uma vez só, no começo do próximo passo.
+fn pintar(
+    cena: &mut Cena,
+    mapa: &str,
+    celula: bool,
+    itens: &[(f64, f64, f64)],
+) -> Result<(), String> {
+    let id = cena
+        .find(mapa)
+        .map(|e| e.id)
+        .filter(|id| cena.numero(*id, "Tiles", "tamanho").is_some())
+        .ok_or_else(|| format!("script: pintar: não existe o mapa de tiles \"{mapa}\""))?;
+    let n = |cena: &Cena, c, k| cena.numero(id, c, k).unwrap_or(0.0);
+    let (ox, oy, lado) = (
+        n(cena, "Transform", "x"),
+        n(cena, "Transform", "y"),
+        n(cena, "Tiles", "tamanho"),
+    );
+    cena.definir_livre(id, "Tiles", "gerado", Value::Bool(false));
+    let mut erro = None;
+    for (x, y, k) in itens {
+        let (x, y) = if celula {
+            (ox + (x.floor() - 0.5) * lado, oy + (y.floor() - 0.5) * lado)
+        } else {
+            (*x, *y)
+        };
+        if let Err(e) = cena.tile_definir(id, x, y, *k) {
+            erro.get_or_insert(e.detalhe);
+        }
+    }
+    erro.map_or(Ok(()), |e| Err(format!("script: pintar: {e}")))
 }
 
 /// Avisos que cabem num passo.

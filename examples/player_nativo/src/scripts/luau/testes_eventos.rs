@@ -626,3 +626,83 @@ fn tecla_e_tela_apertadas() {
     // Toque tão curto que começou e acabou no mesmo passo.
     assert_eq!(passo(Some((7.0, 8.0)), false, ""), 1216.0);
 }
+
+#[test]
+fn objeto_apagado_deixa_os_ultimos_dados_e_ainda_da_copias() {
+    let mut c = com_inimigos();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            e:guardar('alvo', e:objeto('lobo'))
+            esperar(0.1)
+            e:objeto('lobo'):destruir()
+            esperar(0.2)
+            assert(e:guardado('alvo') == nil)
+            local antes = e:lembrado('alvo')
+            assert(antes and not antes.existe and antes.x == 90 and antes.nome == 'lobo')
+            assert(antes:atributo('vida', 'atual') == 7)
+            antes:destruir() -- não faz nada, nem erro
+            e:clonar(antes, 33, 44)
+            esperar_quadro()
+            local n = e:ultima_copia()
+            jogo.pontos = n.x + n:atributo('vida', 'atual')
+         end)",
+        &c,
+    );
+    let (mut erros, mut nascidos) = (Vec::new(), Vec::new());
+    for _ in 0..10 {
+        let r = s.passo(&mut c, 0.1, &[], false);
+        erros.extend(r.erros);
+        nascidos.extend(r.nascidos);
+        c.flush();
+    }
+    assert!(erros.is_empty(), "{erros:?}");
+    assert_eq!(nascidos.len(), 1);
+    assert_eq!(pontos(&mut c), 40.0);
+    let n = c.get(nascidos[0]).unwrap();
+    assert_eq!(n.componente("Etiquetas").unwrap(), json!(["inimigo"]));
+}
+
+#[test]
+fn cria_do_zero_por_modelo_e_pinta_tiles() {
+    let mut c = com_inimigos();
+    c.estado["modelos"] = json!({"arvore": [
+        {"id": 1, "nome": "tronco", "Transform": {"x": 0, "y": 0}},
+        {"id": 2, "nome": "copa", "Transform": {"x": 0, "y": -20}, "Pai": {"id": 1, "dx": 0, "dy": -20}}]});
+    c.create(&json!({"nome": "chao", "Transform": {"x": 0, "y": 0}, "Tiles": {
+        "tamanho": 10, "colunas": 60, "linhas": 50, "paleta": [{"cor": [1, 2, 3]}, {"cor": [4, 5, 6], "solido": true}],
+        "dados": vec![0; 3000]}}))
+        .unwrap();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            e:criar{nome = 'bola', forma = 'circulo', x = 7, y = 8, cor = {255, 0, 0}, corpo = 'sensor'}
+            e:clonar('arvore', 200, 100)
+            local colunas, linhas = e:tamanho_do_mapa('chao')
+            for c = 1, colunas do
+                for l = 1, linhas do e:pintar_celula('chao', c, l, 1) end
+            end
+            e:pintar('chao', 15, 5, 2)
+            e:criar{forma = 'estrela'}
+            esperar_quadro()
+            local _, _, lado, x, y = e:tamanho_do_mapa('chao')
+            assert(lado == 10 and x == 0 and y == 0)
+            assert(e:tile_em('chao', 15, 5) == 2 and e:tile_em('chao', 5, 5) == 1 and e:tile_em('chao', -1, 0) == 0)
+            e:pintar('chao', 5, 5, 9)
+            e:pintar('nada', 5, 5, 1)
+         end)",
+        &c,
+    );
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(r.erros.len(), 1, "{:?}", r.erros);
+    assert!(r.erros[0].contains("forma"));
+    assert_eq!(r.nascidos.len(), 3);
+    let copa = c.find("copa").unwrap().id;
+    assert_eq!(c.numero(copa, "Transform", "y"), Some(80.0));
+    let mapa = c.find("chao").unwrap().id;
+    assert_eq!(c.tile_em(mapa, 595.0, 495.0), 1.0);
+    assert_eq!(c.tile_em(mapa, 15.0, 5.0), 2.0);
+    c.tiles();
+    c.flush();
+    assert_eq!(c.find_all("_tile").len(), 1, "o colisor do tile sólido");
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(r.erros.len(), 2, "{:?}", r.erros);
+}
