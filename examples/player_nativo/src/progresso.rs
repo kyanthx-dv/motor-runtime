@@ -89,11 +89,26 @@ fn lista_de_nomes(estado: &Value, chave: &str, max: usize) -> Result<Vec<String>
     Ok(saida)
 }
 
+/// Como as outras cenas chamam o `cena.json` no `ir_para`: `"principal"`, ou `estado.nome_da_cena`.
+pub fn nome_da_principal(estado: &Value) -> Result<String, String> {
+    match estado.get("nome_da_cena") {
+        None => Ok("principal".into()),
+        Some(v) => v
+            .as_str()
+            .filter(|n| nome_valido(n, false))
+            .map(str::to_string)
+            .ok_or_else(|| {
+                format!("estado.nome_da_cena: use a-z, 0-9, _ e - (até {MAX_NOME} letras)")
+            }),
+    }
+}
+
 /// `estado.cenas` da cena principal. Ausente = só uma cena.
 pub fn ler_cenas(estado: &Value) -> Result<Vec<String>, String> {
     let l = lista_de_nomes(estado, "cenas", MAX_CENAS)?;
+    let principal = nome_da_principal(estado)?;
     for (i, n) in l.iter().enumerate() {
-        if n == "principal" || !nome_valido(n, false) {
+        if *n == principal || !nome_valido(n, false) {
             return Err(format!(
                 "estado.cenas[{i}]: \"{n}\" não é um nome válido (a-z, 0-9, _ e -, até {MAX_NOME})"
             ));
@@ -357,6 +372,11 @@ mod testes {
         assert!(ler_cenas(&json!({"cenas":["Fase 2"]})).is_err());
         assert!(ler_cenas(&json!({"cenas":["a","a"]})).is_err());
         assert!(ler_cenas(&json!({"cenas":["principal"]})).is_err());
+        // O `cena.json` com outro nome libera "principal" para uma cena comum.
+        let e = json!({"nome_da_cena": "menu", "cenas": ["principal"]});
+        assert_eq!(ler_cenas(&e).unwrap(), ["principal"]);
+        assert!(ler_cenas(&json!({"nome_da_cena": "menu", "cenas": ["menu"]})).is_err());
+        assert!(nome_da_principal(&json!({"nome_da_cena": "Meu Menu"})).is_err());
         assert!(ler_cenas(&json!({"cenas":[1]})).is_err());
         let muitas: Vec<String> = (0..33).map(|i| format!("c{i}")).collect();
         assert!(ler_cenas(&json!({"cenas":muitas})).is_err());

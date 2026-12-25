@@ -252,6 +252,7 @@ horários indicados (nomes do SDL: `Return`, `Escape`, `Down`, `Up`...) e salva 
 ## Cenas e progresso salvo
 
 Um jogo pode ter várias cenas (fases). A primeira é o `cena.json`; as outras ficam em `cenas/<nome>.json`, no mesmo formato.
+Para voltar ao `cena.json`, o nome é `principal` (ou o que estiver em `estado.nome_da_cena` dele).
 
 ```json
 "id_jogo": "meu-jogo",

@@ -1502,7 +1502,17 @@ impl UserData for Ent {
         ));
 
         // Escrita em `estado.dados`; posições começam em 1, como as tabelas do Lua.
-        let cmd = |e: &Ent, n: String, op: crate::dados::Op| pedir(e, Cmd::Dados(n, op));
+        // O script já enxerga em `dados` o que acabou de escrever.
+        let cmd = |lua: &Lua, e: &Ent, n: String, op: crate::dados::Op| {
+            if let Some(a) = lua.app_data_ref::<Atual>() {
+                let mut f = a.foto.borrow_mut();
+                let novo = crate::dados::calcular(&f.0, &n, &op).ok();
+                if let Some((v, _)) = novo {
+                    *f = (v, None, Rc::new(()));
+                }
+            }
+            pedir(e, Cmd::Dados(n, op));
+        };
         fn erro(e: &Ent, f: &str) {
             pedir(e, Cmd::Erro(format!("{f}: valor ou posição inválida")));
         }
@@ -1511,35 +1521,39 @@ impl UserData for Ent {
                 .filter(|i| *i >= 1.0 && i.fract() == 0.0)
                 .map(|i| i as usize - 1)
         }
-        m.add_method("dados_empurrar", move |_, e, (Curto(n), v): (Curto, L)| {
-            match completo(&v) {
-                Some(j) => cmd(e, n, crate::dados::Op::Empurrar(j)),
-                None => erro(e, "dados_empurrar"),
-            }
-            Ok(())
-        });
-        m.add_method("dados_remover", move |_, e, (Curto(n), i): (Curto, L)| {
+        m.add_method(
+            "dados_empurrar",
+            move |lua, e, (Curto(n), v): (Curto, L)| {
+                match completo(&v) {
+                    Some(j) => cmd(lua, e, n, crate::dados::Op::Empurrar(j)),
+                    None => erro(e, "dados_empurrar"),
+                }
+                Ok(())
+            },
+        );
+        m.add_method("dados_remover", move |lua, e, (Curto(n), i): (Curto, L)| {
             match posicao(&i) {
-                Some(p) => cmd(e, n, crate::dados::Op::Remover(p)),
+                Some(p) => cmd(lua, e, n, crate::dados::Op::Remover(p)),
                 None => erro(e, "dados_remover"),
             }
             Ok(())
         });
-        m.add_method("dados_limpar", move |_, e, Curto(n): Curto| {
-            cmd(e, n, crate::dados::Op::Limpar);
+        m.add_method("dados_limpar", move |lua, e, Curto(n): Curto| {
+            cmd(lua, e, n, crate::dados::Op::Limpar);
             Ok(())
         });
         m.add_method(
             "dados_definir",
-            move |_, e, (Curto(n), k, v): (Curto, L, L)| {
+            move |lua, e, (Curto(n), k, v): (Curto, L, L)| {
                 match (&k, completo(&v)) {
                     (L::String(k), Some(j)) => cmd(
+                        lua,
                         e,
                         n,
                         crate::dados::Op::DefinirChave(k.to_str()?.to_string(), j),
                     ),
                     (k, Some(j)) => match posicao(k) {
-                        Some(p) => cmd(e, n, crate::dados::Op::DefinirIndice(p, j)),
+                        Some(p) => cmd(lua, e, n, crate::dados::Op::DefinirIndice(p, j)),
                         None => erro(e, "dados_definir"),
                     },
                     _ => erro(e, "dados_definir"),
@@ -1549,15 +1563,15 @@ impl UserData for Ent {
         );
         m.add_method(
             "dados_apagar",
-            move |_, e, (Curto(n), Curto(k)): (Curto, Curto)| {
-                cmd(e, n, crate::dados::Op::Apagar(k));
+            move |lua, e, (Curto(n), Curto(k)): (Curto, Curto)| {
+                cmd(lua, e, n, crate::dados::Op::Apagar(k));
                 Ok(())
             },
         );
         m.add_method(
             "dados_somar",
-            move |_, e, (Curto(n), Curto(k), v): (Curto, Curto, f64)| {
-                cmd(e, n, crate::dados::Op::Somar(k, v));
+            move |lua, e, (Curto(n), Curto(k), v): (Curto, Curto, f64)| {
+                cmd(lua, e, n, crate::dados::Op::Somar(k, v));
                 Ok(())
             },
         );

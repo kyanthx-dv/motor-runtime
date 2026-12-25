@@ -495,3 +495,24 @@ fn perguntar_espera_a_caixa_fechar_e_devolve_a_resposta() {
     assert!(passos(&mut s, &mut c, 1, 0.1).is_empty());
     assert_eq!(pontos(&mut c), 2.0);
 }
+
+#[test]
+fn a_lista_ja_mostra_o_que_o_script_acabou_de_por() {
+    let mut c = cena();
+    c.estado["dados"] = json!({"mochila": ["pedra"]});
+    let mut s = novo(
+        "quando('comecar', function(e)
+            local antes = #dados.mochila
+            e:dados_empurrar('mochila', 'chave')
+            e:dados_definir('mochila', 1, 'ouro')
+            jogo.pontos = antes * 10 + #dados.mochila
+            for _, item in dados.mochila do
+                if item == 'ouro' then jogo.pontos += 100 end
+            end
+         end)",
+        &c,
+    );
+    assert!(passos(&mut s, &mut c, 2, 0.1).is_empty());
+    assert_eq!(pontos(&mut c), 112.0);
+    assert_eq!(c.estado["dados"]["mochila"], json!(["ouro", "chave"]));
+}

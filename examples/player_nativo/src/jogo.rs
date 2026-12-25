@@ -347,7 +347,7 @@ fn gravar_progresso(
     cena: &Cena,
     persistir: &[String],
 ) {
-    let onde = destino.or(atual).filter(|n| *n != "principal");
+    let onde = destino.or(atual);
     let sv = Save {
         cena: onde.unwrap_or_default().to_string(),
         vars: progresso::capturar(cena, persistir),
@@ -1149,6 +1149,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let principal = progresso::nome_da_principal(&cena.estado)?;
     let padroes = crate::padroes::ler(&cena.estado)?;
     let acoes_cfg = crate::acoes::ler(&cena.estado)?;
     let embutidas_res: Vec<Option<AcaoRes>> = crate::acoes::EMBUTIDAS
@@ -1188,7 +1189,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
         for d in destinos {
-            if d != "principal" && !cenas_extra.contains(&d) {
+            if d != principal && !cenas_extra.contains(&d) {
                 return Err(format!(
                     "regra ir_para: a cena \"{d}\" não está em estado.cenas"
                 ));
@@ -1958,7 +1959,6 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if let Some(e) = transicao_ao_entrar.take().and_then(|t| t.entrada()) {
                     fx.iniciar(e);
                 }
-                let alvo = alvo.filter(|n| n != "principal");
                 let pk = carregar_pacote(origem, alvo.as_deref())?;
                 let chave = alvo.clone().unwrap_or_default();
                 if !preparadas.contains_key(&chave) {
@@ -2532,6 +2532,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
                         // `ir_para` grava a cena de destino (voltar ao jogo recomeça nela); `salvar`, a atual.
                         let onde = saida.ir_para.as_deref();
+                        let onde = onde.map(|n| if n == principal { "" } else { n });
                         gravar_progresso(d, id, onde, cena_atual.as_deref(), &cena, &persistir);
                     }
                 }
@@ -2557,7 +2558,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 }
                 if let Some(n) = &saida.ir_para {
-                    let n = if n == "principal" {
+                    let n = if *n == principal {
                         None
                     } else {
                         Some(n.clone())
@@ -2679,16 +2680,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         Pedido::IrPara(..) if destino.is_some() || troca_pendente.is_some() => {
                             Ok(())
                         }
-                        Pedido::IrPara(n, _) if n != "principal" && !cenas_extra.contains(n) => {
-                            Err(format!(
-                                "script: ir_para: a cena \"{n}\" não está em estado.cenas"
-                            ))
-                        }
+                        Pedido::IrPara(n, _) if *n != principal && !cenas_extra.contains(n) => Err(
+                            format!("script: ir_para: a cena \"{n}\" não está em estado.cenas"),
+                        ),
                         Pedido::IrPara(n, t) => {
+                            let onde = if *n == principal { "" } else { n };
                             if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
-                                gravar_progresso(d, id, Some(n), None, &cena, &persistir);
+                                gravar_progresso(d, id, Some(onde), None, &cena, &persistir);
                             }
-                            let alvo = Destino::Cena((n != "principal").then(|| n.clone()));
+                            let alvo = Destino::Cena((*n != principal).then(|| n.clone()));
                             match t.and_then(|t| Some((t, t.saida()?))) {
                                 Some((t, cobrir)) => {
                                     fx.iniciar(cobrir);
