@@ -419,6 +419,7 @@ struct Dados {
     morto: bool,
     escritas: Escritas,
     guardados: Guardados,
+    entrada_toda: Rc<EntradaScripts>,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -1267,7 +1268,10 @@ pub struct Scripts {
     tarefas: Vec<Tarefa>,
     avisos: Vec<(String, Value)>,
     entrada: EntradaScripts,
-    entrada_antes: EntradaScripts,
+    /// Também é o que `e:tecla(...)` e `e:tela_apertada()` consultam.
+    entrada_antes: Rc<EntradaScripts>,
+    /// Algum script pergunta por teclas ou toque.
+    le_entrada: bool,
     /// O passo atual é de uma interface que congela o jogo.
     congelado: bool,
     /// Enganos vistos na carga (botão que não existe); saem no primeiro passo.
@@ -1423,7 +1427,12 @@ impl Scripts {
             tarefas: Vec::new(),
             avisos: Vec::new(),
             entrada: EntradaScripts::default(),
-            entrada_antes: EntradaScripts::default(),
+            entrada_antes: Rc::default(),
+            le_entrada: fontes.iter().any(|(_, t)| {
+                [":tecla(", ":tela_apertada(", ".toque_x", ".toque_y"]
+                    .iter()
+                    .any(|p| t.contains(p))
+            }),
             congelado: false,
             enganos,
         })
@@ -1440,10 +1449,13 @@ impl Scripts {
 
     /// Algum script escuta teclas, ações ou cliques: só então vale montar a `EntradaScripts`.
     pub fn quer_entrada(&self) -> bool {
-        self.scripts
-            .iter()
-            .flat_map(|c| &c.ganchos)
-            .any(|g| matches!(g, Gancho::Acao(..) | Gancho::Tecla(..) | Gancho::Clicado))
+        self.le_entrada
+            || self.scripts.iter().flat_map(|c| &c.ganchos).any(|g| {
+                matches!(
+                    g,
+                    Gancho::Acao(..) | Gancho::Tecla(..) | Gancho::Clicado | Gancho::Tela(_)
+                )
+            })
     }
 
     /// Teclas que os scripts escutam, com o arquivo (quem tem o SDL confere os nomes).
@@ -1646,7 +1658,7 @@ impl Scripts {
             &self.entrada_antes,
             &agora,
         );
-        self.entrada_antes = agora;
+        self.entrada_antes = Rc::new(agora);
         self.andar_tarefas(cena, dt, &mut saida, &mut mortos);
         for id in ids {
             if mortos.contains(&id) || !existe(cena, id) {
@@ -1814,6 +1826,7 @@ impl Scripts {
             morto: false,
             escritas: Rc::clone(&self.escritas),
             guardados: Rc::clone(&self.guardados),
+            entrada_toda: Rc::clone(&self.entrada_antes),
         };
         let ent = match &o_que {
             Rodar::Continuar(t) => {

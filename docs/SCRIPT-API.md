@@ -203,6 +203,10 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 Para guardar numa variável comum, guarde o `id` e use `e:objeto(id)`: volta `nil` se o objeto sumiu. Nos objetos dos
 outros valem também `animar`, `trocar_sprite`, `piscar`, `ligar` e `desligar`.
 
+Teclas e toque: `quando("tela", function(e) ... end)` (ou `"tela", "soltou"`) vale em qualquer ponto fora da interface,
+sem precisar de botão; `e.toque_x`/`e.toque_y` = dedo ou mouse no mundo; `e:tela_apertada()` e `e:tecla("espaco")` = está
+apertada agora.
+
 `falar` e `perguntar` esperam: só funcionam dentro de `quando`, `a_cada` ou `ao_iniciar`. Se o jogo não tem
 `estado.dialogos`, a caixa padrão entra sozinha. Apelidos em inglês: `say`, `ask`, `go_to_scene`, `restart_scene`,
 `pause`, `save_game`, `dialogue`, `shake`, `effect`, `particles`, `camera_follow`, `animate`.
