@@ -102,12 +102,20 @@ pub struct TextoTtf {
     pub y: f32,
     pub tamanho: f32,
     pub cor: Cor,
+    /// Em vez das letras, o contorno delas: grossura (pixels lógicos) e lado.
+    pub traco: Option<(f32, crate::contorno::Lado)>,
 }
 
 /// Texturas das letras já criadas (por fonte, letra, tamanho em pixels da janela e cor).
 #[derive(Default)]
 pub struct CacheGlifos {
     mapa: HashMap<(String, char, u32, [u8; 3]), Option<SpriteHandle>>,
+    /// Contornos das letras: textura e quanto passam da letra para cada lado.
+    #[allow(clippy::type_complexity)]
+    tracos: HashMap<
+        (String, char, u32, u32, crate::contorno::Lado),
+        Option<(SpriteHandle, (u32, u32), f32)>,
+    >,
 }
 
 impl CacheGlifos {
@@ -134,6 +142,34 @@ impl CacheGlifos {
             // Origem do texto em pixels inteiros da janela: as letras caem na grade de pixels e não tremem.
             let (ox, oy) = ((t.x * escala).round(), (t.y * escala).round());
             for g in fonte.posicionar(&t.texto, px) {
+                if let Some((grossura, lado)) = t.traco {
+                    let gp = (grossura * escala * 2.0).round().max(1.0);
+                    let chave = (t.fonte.clone(), g.ch, px as u32, gp as u32, lado);
+                    if !self.tracos.contains_key(&chave) {
+                        let (m, alfa) = fonte.0.rasterize(g.ch, px);
+                        let feito = if m.width == 0 || m.height == 0 {
+                            None
+                        } else {
+                            let (w, h, borda, a) =
+                                crate::contorno::mascara(&alfa, m.width, m.height, gp / 2.0, lado);
+                            let tex = r.carregar_mascara(w as u32, h as u32, &a)?;
+                            Some((tex, (w as u32, h as u32), borda as f32))
+                        };
+                        self.tracos.insert(chave.clone(), feito);
+                    }
+                    if let Some(Some((h, tam, borda))) = self.tracos.get(&chave) {
+                        saida.push((
+                            *h,
+                            RetF {
+                                x: (ox + g.x - borda) / escala,
+                                y: (oy + g.y - borda) / escala,
+                                w: tam.0 as f32 / escala,
+                                h: tam.1 as f32 / escala,
+                            },
+                        ));
+                    }
+                    continue;
+                }
                 let chave = (
                     t.fonte.clone(),
                     g.ch,

@@ -1967,7 +1967,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
                 ui_eventos.clear();
                 interruptores.clear();
-                ponteiro_ui.limpar();
+                ponteiro_ui.cena_nova();
                 controles_ui.solta_tudo();
                 emissores = particulas::ler(&cena.estado)?;
                 filtros = crate::filtros::ler(&cena.estado)?;
@@ -2059,6 +2059,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 destino = Some(dest);
                 transicao_ao_entrar = Some(t);
             }
+        }
+        if !menu_aberto(&menu) {
+            ui_eventos.extend(ponteiro_ui.passo(real as f32));
         }
         // Diálogo: a caixa usa a interface; cliques nela e o texto aparecendo andam em tempo real (o jogo pode estar parado).
         if let Some(d) = &mut dialogo {
@@ -2849,7 +2852,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     capas.insert(*id, render.silhueta(h)?);
                 }
             }
-            let mut mundo: Vec<(f64, ItemDesenho)> = {
+            let desenhados: Vec<(u64, f64, ItemDesenho)> = {
                 cena.posicoes()
                     .zip(visuais.iter())
                     .zip(sprites_prontos.iter())
@@ -2996,10 +2999,25 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 (None, _) => ItemDesenho::Cor(v.cor, r),
                             }
                         };
-                        Some((y, item))
+                        Some((id, y, item))
                     })
                     .collect()
             };
+            let mut mundo: Vec<(f64, ItemDesenho)> = Vec::with_capacity(desenhados.len());
+            for (id, y, item) in desenhados {
+                let Some(c) = trans.contorno(id) else {
+                    mundo.push((y, item));
+                    continue;
+                };
+                let traco = contorno_do_item(&mut render, &item, &c, cam.zoom() as f32)?;
+                if c.lado == crate::contorno::Lado::Externo {
+                    mundo.extend(traco.map(|t| (y, t)));
+                    mundo.push((y, item));
+                } else {
+                    mundo.push((y, item));
+                    mundo.extend(traco.map(|t| (y, t)));
+                }
+            }
             if ordenar_y {
                 // Estável: objetos na mesma altura mantêm a ordem da cena.
                 mundo.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -3096,6 +3114,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     );
                 }
                 knobs.extend(interruptores.iter().map(|(i, k)| (*i, *k)));
+                knobs.extend(ponteiro_ui.esperando().map(|i| (i, (1.0, 0.0))));
                 // `estado.interface` primeiro; por cima, as nomeadas na ordem em que foram abertas; no topo, o diálogo.
                 let parada = |elementos| crate::interfaces::Vista {
                     elementos,
@@ -3142,6 +3161,45 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                     }
                                 }
                             }
+                            crate::ui::Cmd::Contorno(c, im, raio, a, r) => {
+                                // Sem imagem, a forma é o retângulo do motor com os cantos do estilo.
+                                let (arq, fatias) = match &im {
+                                    Some(i) => (
+                                        i.arquivo.as_str(),
+                                        i.fatias.map(|f| (f, i.escala_do_canto())),
+                                    ),
+                                    None if raio > 0.0 => {
+                                        ("motor/arredondado.png", Some(([24.0; 4], raio / 24.0)))
+                                    }
+                                    None => ("motor/quadrado.png", None),
+                                };
+                                if !imagens_ui.contains_key(arq) {
+                                    let Some((info, b)) = crate::recursos::imagem(arq) else {
+                                        continue;
+                                    };
+                                    let h = textura(&mut render, arq, b)?;
+                                    imagens_ui
+                                        .insert(arq.to_string(), (h, info.largura, info.altura));
+                                }
+                                let pedido = crate::render::PedidoContorno {
+                                    imagem: Some(imagens_ui[arq].0),
+                                    recorte: None,
+                                    fatias,
+                                    w: r.w,
+                                    h: r.h,
+                                    grossura: c.grossura as f32,
+                                    lado: c.lado,
+                                };
+                                if let Some((h, b)) = render.contorno(pedido)? {
+                                    cmds_ui.push(crate::render::CmdUi::Imagem(
+                                        h,
+                                        cor_de_f64(c.cor),
+                                        a,
+                                        None,
+                                        crescer(r, b),
+                                    ));
+                                }
+                            }
                             crate::ui::Cmd::Ret(cor, a, r) => {
                                 cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))
                             }
@@ -3149,10 +3207,17 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 cmds_ui.push(crate::render::CmdUi::Recorte(r))
                             }
                             crate::ui::Cmd::Texto(t, a) => {
+                                let traco = t.traco.map(|_| t.cor);
                                 for (h, r) in
                                     cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)?
                                 {
-                                    cmds_ui.push(crate::render::CmdUi::Sprite(h, a, r));
+                                    // O contorno é uma máscara branca: a cor entra ao desenhar.
+                                    cmds_ui.push(match traco {
+                                        Some(cor) => {
+                                            crate::render::CmdUi::Imagem(h, cor, a, None, r)
+                                        }
+                                        None => crate::render::CmdUi::Sprite(h, a, r),
+                                    });
                                 }
                             }
                         }
@@ -3299,6 +3364,86 @@ fn multiplicar(a: Cor, b: Cor) -> Cor {
 fn misturar_cor(a: Cor, b: Cor, k: f64) -> Cor {
     let m = |p: u8, q: u8| f64::from(p) + (f64::from(q) - f64::from(p)) * k;
     cor_de_f64([m(a.0, b.0), m(a.1, b.1), m(a.2, b.2)])
+}
+
+/// Cresce `b` para cada lado.
+fn crescer(r: RetF, b: f32) -> RetF {
+    RetF {
+        x: r.x - b,
+        y: r.y - b,
+        w: r.w + 2.0 * b,
+        h: r.h + 2.0 * b,
+    }
+}
+
+/// O contorno de um objeto do mapa, com o giro, o espelho e a opacidade dele.
+fn contorno_do_item(
+    render: &mut RendererSdl,
+    item: &ItemDesenho,
+    c: &crate::contorno::Contorno,
+    zoom: f32,
+) -> Result<Option<ItemDesenho>, String> {
+    let (imagem, recorte, destino, rotacao, flip_x, flip_y, alfa) = match *item {
+        ItemDesenho::Cor(_, r) => (None, None, r, 0.0, false, false, 255),
+        ItemDesenho::CorAlfa(_, a, r) => (None, None, r, 0.0, false, false, a),
+        ItemDesenho::SpriteAlfa {
+            alfa,
+            handle,
+            recorte,
+            destino,
+            rotacao,
+            flip_x,
+            flip_y,
+        }
+        | ItemDesenho::SpriteCor {
+            alfa,
+            handle,
+            recorte,
+            destino,
+            rotacao,
+            flip_x,
+            flip_y,
+            ..
+        } => (
+            Some(handle),
+            recorte,
+            destino,
+            rotacao,
+            flip_x,
+            flip_y,
+            alfa,
+        ),
+        ItemDesenho::Sprite {
+            handle,
+            recorte,
+            destino,
+            rotacao,
+            flip_x,
+            flip_y,
+        } => (Some(handle), recorte, destino, rotacao, flip_x, flip_y, 255),
+    };
+    let pedido = crate::render::PedidoContorno {
+        imagem,
+        recorte,
+        fatias: None,
+        w: destino.w,
+        h: destino.h,
+        grossura: c.grossura as f32 * zoom,
+        lado: c.lado,
+    };
+    Ok(render
+        .contorno(pedido)?
+        .map(|(handle, b)| ItemDesenho::SpriteCor {
+            cor: cor_de_f64(c.cor),
+            alfa,
+            handle,
+            recorte: None,
+            destino: crescer(destino, b),
+            rotacao,
+            flip_x,
+            flip_y,
+            capa: None,
+        }))
 }
 
 /// Cresce ou encolhe em volta do centro.

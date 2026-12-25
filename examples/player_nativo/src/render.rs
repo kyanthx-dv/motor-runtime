@@ -54,7 +54,7 @@ pub enum CmdUi {
 pub struct SpriteHandle(pub u32);
 
 /// Pedaço da imagem a desenhar, em pixels da textura (folha de sprites: um quadro da animação).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Recorte {
     pub x: i32,
     pub y: i32,
@@ -102,6 +102,20 @@ pub enum ItemDesenho {
     },
 }
 
+/// Que contorno criar: a forma já no tamanho em que aparece.
+#[derive(Debug, Clone, Copy)]
+pub struct PedidoContorno {
+    /// `None` = retângulo cheio.
+    pub imagem: Option<SpriteHandle>,
+    pub recorte: Option<Recorte>,
+    /// 9-slice: fatias em pixels da imagem e escala dos cantos.
+    pub fatias: Option<([f32; 4], f32)>,
+    pub w: f32,
+    pub h: f32,
+    pub grossura: f32,
+    pub lado: crate::contorno::Lado,
+}
+
 /// Pedido de janela (a implementação decide como criá-la).
 #[derive(Debug, Clone)]
 pub struct ConfigJanela {
@@ -147,6 +161,17 @@ pub trait Renderer {
     /// A mesma imagem toda branca, com a transparência dela. Feita uma vez e guardada.
     fn silhueta(&mut self, handle: SpriteHandle) -> Result<SpriteHandle, String> {
         Ok(handle)
+    }
+    /// Textura branca do contorno e quanto ela passa da forma para cada lado (na mesma unidade de `w` e `h`). Feita uma
+    /// vez por forma e guardada. `None` = não há o que desenhar.
+    fn contorno(&mut self, p: PedidoContorno) -> Result<Option<(SpriteHandle, f32)>, String> {
+        let _ = p;
+        Ok(None)
+    }
+    /// Máscara de opacidade (sem cor) que já vem pronta: letras.
+    fn carregar_mascara(&mut self, w: u32, h: u32, alfa: &[u8]) -> Result<SpriteHandle, String> {
+        let _ = (w, h, alfa);
+        Err("este renderer não suporta máscaras".into())
     }
     /// Liga (`Some`) ou desliga (`None`) o recorte: nada é desenhado fora do retângulo (coordenadas lógicas).
     fn recortar(&mut self, area: Option<RetF>) -> Result<(), String> {

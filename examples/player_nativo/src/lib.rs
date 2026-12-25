@@ -12,6 +12,7 @@ pub mod camera_vista;
 pub mod celular;
 pub mod coletaveis;
 pub mod componentes;
+pub mod contorno;
 pub mod cursor;
 pub mod dados;
 pub mod dialogo;

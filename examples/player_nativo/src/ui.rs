@@ -93,6 +93,8 @@ pub struct Estilo {
     pub alfa: Option<f32>,
     /// Imagem com `ligado: false`: não se desenha, mas é carregada para poder ligar em jogo.
     pub guardada: Option<String>,
+    /// Contorno que segue a forma (num `texto`, as letras).
+    pub contorno: Option<crate::contorno::Contorno>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,6 +252,23 @@ pub struct Elemento {
     pub some_com_teclado: bool,
     /// `so_em`: aparece só no `celular` (`Some(true)`) ou só no `pc` (`Some(false)`).
     pub so_em: Option<bool>,
+    /// Segurar, repetir, esperar e atrasar o toque.
+    pub toque: Option<Toque>,
+}
+
+/// Tempos de um elemento clicável, em segundos (0 = não usa).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Toque {
+    /// Apertado este tempo, sai o evento `segurou` (e ao soltar não há `clicou`).
+    pub segurar: f32,
+    /// `clicou` sai ao apertar e de novo a cada intervalo, enquanto estiver apertado.
+    pub repetir: f32,
+    /// Depois de valer, fica este tempo sem responder.
+    pub espera: f32,
+    /// O evento sai este tempo depois do toque.
+    pub atraso: f32,
+    /// Variável que vai de 0 a 1 enquanto segura; com `espera`, de 0 a 1 até poder outra vez.
+    pub progresso: Option<String>,
 }
 
 /// Filhos em fila: `coluna` (de cima para baixo) ou `linha` (da esquerda para a direita), com `espaco` entre eles e
@@ -280,6 +299,8 @@ pub enum Cmd {
     Recorte(Option<RetF>),
     /// Imagem (opacidade 0 a 255, destino); com `fatias`, é 9-slice.
     Imagem(ImagemUi, u8, RetF),
+    /// Contorno de uma imagem ou, sem ela, de um retângulo com cantos deste raio; opacidade e a forma.
+    Contorno(crate::contorno::Contorno, Option<ImagemUi>, f32, u8, RetF),
 }
 
 const CHAVES: &[&str] = &[
@@ -306,6 +327,11 @@ const CHAVES: &[&str] = &[
     "entrada",
     "some_com_teclado",
     "so_em",
+    "segurar",
+    "repetir",
+    "espera",
+    "atraso",
+    "progresso",
     "duracao",
     "forma",
     "cor_texto",
@@ -528,6 +554,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             "raio",
             "borda",
             "sombra",
+            "contorno",
             "imagem",
             "alfa",
         ]
@@ -624,6 +651,10 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
                 .transpose()?
                 .unwrap_or(Cor(0, 0, 0)),
         });
+    }
+    if let Some(c) = m.get("contorno") {
+        e.contorno = Some(crate::contorno::ler(c, &format!("{onde}.contorno"))?)
+            .filter(|c| c.ligado && c.grossura >= 0.25);
     }
     if !ligada("imagem")? {
         e.guardada = e.imagem.take().map(|i| i.arquivo);
@@ -1255,11 +1286,41 @@ fn elemento(
         Some(Some("pc")) => Some(false),
         _ => return Err(format!("{onde}: `so_em` é \"celular\" ou \"pc\"")),
     };
+    let toque = {
+        let t = Toque {
+            segurar: g("segurar", 0.0, 60.0, 0.0)?,
+            repetir: g("repetir", 0.0, 60.0, 0.0)?,
+            espera: g("espera", 0.0, 3600.0, 0.0)?,
+            atraso: g("atraso", 0.0, 60.0, 0.0)?,
+            progresso: match m.get("progresso") {
+                None => None,
+                Some(v) => {
+                    let n = v.as_str().unwrap_or_default();
+                    if !matches!(vars.get(n), Some(Value::Number(_))) {
+                        return Err(format!(
+                            "{onde}: `progresso` é o nome de uma variável numérica de estado.vars"
+                        ));
+                    }
+                    Some(n.to_string())
+                }
+            },
+        };
+        if t.segurar > 0.0 && t.repetir > 0.0 {
+            return Err(format!("{onde}: use `segurar` ou `repetir`, não os dois"));
+        }
+        (t != Toque::default()).then_some(t)
+    };
+    if toque.is_some() && (entrada.is_some() || !matches!(tipo, Tipo::Painel)) {
+        return Err(format!(
+            "{onde}: `segurar`, `repetir`, `espera`, `atraso` e `progresso` valem em botões, painéis e imagens que geram eventos (sem `entrada`)"
+        ));
+    }
     let clicavel = match m.get("clicavel") {
         None => {
             hover.is_some()
                 || pressionado.is_some()
                 || entrada.is_some()
+                || toque.is_some()
                 || matches!(
                     tipo,
                     Tipo::Alternar(_) | Tipo::Slider(_) | Tipo::Joystick(_)
@@ -1388,6 +1449,7 @@ fn elemento(
         entrada,
         some_com_teclado,
         so_em,
+        toque,
     })
 }
 
@@ -1535,8 +1597,7 @@ fn camadas_da_sombra(suave: f32, alfa: f32) -> Vec<(f32, f32)> {
     saida
 }
 
-/// Desenha a forma de um estilo (sombra, preenchimento e borda) dentro de `r`.
-fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
+fn desenhar_sombra(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
     let raio = e.raio.unwrap_or(0.0);
     if let Some(s) = &e.sombra {
         for (d, alfa) in camadas_da_sombra(s.suave, opac * s.alfa) {
@@ -1565,6 +1626,12 @@ fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
             }
         }
     }
+}
+
+/// Desenha a forma de um estilo (sombra, preenchimento e borda) dentro de `r`.
+fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
+    let raio = e.raio.unwrap_or(0.0);
+    desenhar_sombra(e, r, opac, saida);
     if let Some(im) = &e.imagem {
         saida.push(Cmd::Imagem(im.clone(), alfa8(opac * im.alfa), r));
         return;
@@ -1795,6 +1862,7 @@ fn desenhar_linha(
                 y,
                 tamanho: t.tamanho,
                 cor: t.cor,
+                traco: None,
             },
             a,
         ));
@@ -1820,6 +1888,40 @@ fn desenhar_linha(
                     h: rh as f32,
                 },
             ));
+        }
+    }
+}
+
+/// O contorno das letras já montadas em `letras`.
+fn contornar_letras(letras: &[Cmd], c: crate::contorno::Contorno, saida: &mut Vec<Cmd>) {
+    let cor = Cor(
+        c.cor[0].round() as u8,
+        c.cor[1].round() as u8,
+        c.cor[2].round() as u8,
+    );
+    let g = c.grossura as f32;
+    for l in letras {
+        match l {
+            Cmd::Texto(t, a) => saida.push(Cmd::Texto(
+                TextoTtf {
+                    cor,
+                    traco: Some((g, c.lado)),
+                    ..t.clone()
+                },
+                *a,
+            )),
+            // Fonte de pixels: cada quadradinho cresce para fora.
+            Cmd::Ret(_, a, r) => saida.push(Cmd::Ret(
+                cor,
+                *a,
+                RetF {
+                    x: r.x - g,
+                    y: r.y - g,
+                    w: r.w + 2.0 * g,
+                    h: r.h + 2.0 * g,
+                },
+            )),
+            _ => {}
         }
     }
 }
@@ -1906,6 +2008,7 @@ fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
         sombra: o.sombra.clone().or_else(|| base.sombra.clone()),
         alfa: o.alfa.or(base.alfa),
         guardada: None,
+        contorno: o.contorno.or(base.contorno),
     }
 }
 
@@ -2009,7 +2112,11 @@ fn percorrer(
             Some(v) => sobrepor(&e.estilo, &v.estilo),
             None => e.estilo.clone(),
         };
-        let opac = opac_pai * variante.and_then(|v| v.opacidade).unwrap_or(e.opacidade);
+        let mut opac = opac_pai * variante.and_then(|v| v.opacidade).unwrap_or(e.opacidade);
+        // À espera de poder ser tocado outra vez (`espera`): meio apagado, com os filhos.
+        if e.toque.is_some() && passo.knobs.contains_key(&e.indice) {
+            opac *= 0.5;
+        }
         if e.clicavel {
             let area = match recorte {
                 Some(r) => interseccao(r, caixa),
@@ -2029,6 +2136,7 @@ fn percorrer(
                         Tipo::Joystick(j) => Some(j.config.clone()),
                         _ => None,
                     },
+                    toque: e.toque.clone(),
                     slider: match &e.tipo {
                         Tipo::Slider(sl) => {
                             Some((sl.variavel.clone(), sl.min, sl.max, sl.passo, caixa))
@@ -2038,10 +2146,67 @@ fn percorrer(
                 });
             }
         }
-        desenhar_forma(&estilo, caixa, opac, saida);
+        // Por fora vai atrás do desenho; os outros dois, por cima.
+        let traco = (estilo.contorno).filter(|_| !matches!(e.tipo, Tipo::Texto(_)));
+        let atras = |c: &crate::contorno::Contorno| c.lado == crate::contorno::Lado::Externo;
+        let contornar = |c: crate::contorno::Contorno, saida: &mut Vec<Cmd>| {
+            let (mut r, mut raio) = (caixa, estilo.raio.unwrap_or(0.0));
+            if matches!(e.tipo, Tipo::Joystick(_)) {
+                let d = caixa.w.min(caixa.h);
+                r = RetF {
+                    x: caixa.x + (caixa.w - d) / 2.0,
+                    y: caixa.y + (caixa.h - d) / 2.0,
+                    w: d,
+                    h: d,
+                };
+                raio = d / 2.0;
+            }
+            saida.push(Cmd::Contorno(
+                c,
+                estilo.imagem.clone(),
+                raio,
+                alfa8(opac),
+                r,
+            ));
+        };
+        if let Some(c) = traco.filter(atras) {
+            // A sombra primeiro: o contorno faz parte do desenho e fica por cima dela.
+            desenhar_sombra(&estilo, caixa, opac, saida);
+            contornar(c, saida);
+            let sem_sombra = Estilo {
+                sombra: None,
+                ..estilo.clone()
+            };
+            desenhar_forma(&sem_sombra, caixa, opac, saida);
+        } else {
+            desenhar_forma(&estilo, caixa, opac, saida);
+        }
+        if let Some(c) = traco.filter(|c| !atras(c)) {
+            contornar(c, saida);
+        }
         match &e.tipo {
             Tipo::Painel => {}
-            Tipo::Texto(t) => desenhar_texto(t, e.h, caixa, opac, ctx, saida),
+            Tipo::Texto(t) => {
+                let mut letras = Vec::new();
+                desenhar_texto(t, e.h, caixa, opac, ctx, &mut letras);
+                match estilo.contorno {
+                    None => saida.append(&mut letras),
+                    Some(c) if atras(&c) => {
+                        contornar_letras(&letras, c, saida);
+                        saida.append(&mut letras);
+                    }
+                    Some(c) => {
+                        let mut tracos = Vec::new();
+                        contornar_letras(&letras, c, &mut tracos);
+                        // A fonte de pixels só tem contorno por fora: vai atrás das letras em qualquer lado.
+                        if t.fonte.is_none() {
+                            std::mem::swap(&mut tracos, &mut letras);
+                        }
+                        saida.append(&mut letras);
+                        saida.append(&mut tracos);
+                    }
+                }
+            }
             Tipo::Barra(b) => desenhar_barra(b, e, caixa, opac, ctx, saida),
             Tipo::Alternar(a) => {
                 let ligado = ctx
@@ -2247,6 +2412,7 @@ pub struct Alvo {
     pub entrada: Option<String>,
     /// Só joystick: o que ele escreve e se move o personagem.
     pub joy: Option<JoyConfig>,
+    pub toque: Option<Toque>,
 }
 
 /// Quem está sob o ponteiro e quem está sendo apertado (para os estilos `hover` e `pressionado`).
@@ -2314,6 +2480,12 @@ pub struct Ponteiro {
     slider_ativo: Option<String>,
     /// Valores novos para escrever em variáveis (sliders): o jogo esvazia isto a cada quadro.
     pub ajustes: Vec<(String, f64)>,
+    /// Há quanto tempo o apertado está apertado, e se já valeu (`segurou` ou `repetir`).
+    apertado_ha: (f32, bool),
+    /// Elementos à espera: id -> segundos que faltam.
+    esperas: HashMap<String, f32>,
+    /// Eventos atrasados: id, tipo e segundos que faltam.
+    atrasados: Vec<(String, &'static str, f32)>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -2385,6 +2557,103 @@ impl Ponteiro {
         self.ajustes.push((var, v));
     }
 
+    fn toque_de(&self, id: &str) -> Option<&Toque> {
+        self.alvos
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| a.toque.as_ref())
+    }
+
+    /// O elemento valeu: respeita a espera e o atraso dele.
+    fn valer(&mut self, id: String, tipo: &'static str, ev: &mut Vec<EventoUi>) {
+        if self.esperas.contains_key(&id) {
+            return;
+        }
+        let (espera, atraso) = self
+            .toque_de(&id)
+            .map_or((0.0, 0.0), |t| (t.espera, t.atraso));
+        if espera > 0.0 {
+            self.esperas.insert(id.clone(), espera);
+        }
+        if atraso > 0.0 {
+            self.atrasados.push((id, tipo, atraso));
+        } else {
+            ev.push((id, tipo));
+        }
+    }
+
+    /// Tempo real que passou: segurar, repetir, esperas e atrasos.
+    pub fn passo(&mut self, dt: f32) -> Vec<EventoUi> {
+        let mut ev = Vec::new();
+        self.atrasados.retain_mut(|(id, tipo, falta)| {
+            *falta -= dt;
+            if *falta <= 0.0 {
+                ev.push((std::mem::take(id), *tipo));
+            }
+            *falta > 0.0
+        });
+        let com_progresso: Vec<(String, String, f32)> = self
+            .alvos
+            .iter()
+            .filter_map(|a| {
+                let t = a.toque.as_ref()?;
+                Some((a.id.clone(), t.progresso.clone()?, t.espera))
+            })
+            .collect();
+        self.esperas.retain(|_, falta| {
+            *falta -= dt;
+            *falta > 0.0
+        });
+        let mut segurando = None;
+        // Sair de cima do elemento sem soltar interrompe: conta outra vez se voltar.
+        if let Some(id) = self.id_apertado.clone() {
+            let em_cima = self.id_sobre.as_ref() == Some(&id);
+            if let Some(t) = self.toque_de(&id).cloned() {
+                let (ha, valeu) = self.apertado_ha;
+                if !em_cima {
+                    self.apertado_ha.0 = 0.0;
+                } else if !self.esperas.contains_key(&id) || ha > 0.0 {
+                    self.apertado_ha.0 = ha + dt;
+                    if t.segurar > 0.0 && !valeu {
+                        segurando = Some((id.clone(), (self.apertado_ha.0 / t.segurar).min(1.0)));
+                        if self.apertado_ha.0 >= t.segurar {
+                            self.apertado_ha.1 = true;
+                            self.valer(id, "segurou", &mut ev);
+                        }
+                    } else if t.repetir > 0.0 && self.apertado_ha.0 >= t.repetir {
+                        self.apertado_ha.0 -= t.repetir;
+                        self.valer(id, "clicou", &mut ev);
+                    }
+                }
+            }
+        }
+        for (id, var, espera) in com_progresso {
+            let v = match (&segurando, self.esperas.get(&id)) {
+                (Some((s, k)), _) if *s == id => *k,
+                (_, Some(falta)) if espera > 0.0 => 1.0 - falta / espera,
+                _ if espera > 0.0 => 1.0,
+                _ => 0.0,
+            };
+            self.ajustes.push((var, f64::from(v)));
+        }
+        ev
+    }
+
+    /// Quem está à espera agora, pelo índice (para desenhar meio apagado).
+    pub fn esperando(&self) -> impl Iterator<Item = usize> + '_ {
+        self.alvos
+            .iter()
+            .filter(|a| self.esperas.contains_key(&a.id))
+            .map(|a| a.indice)
+    }
+
+    /// Cena nova: nada fica à espera nem atrasado.
+    pub fn cena_nova(&mut self) {
+        self.limpar();
+        self.esperas.clear();
+        self.atrasados.clear();
+    }
+
     /// Mouse (ou dedo) passou por `p`.
     pub fn mover(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
         let anterior = self.ultimo;
@@ -2421,9 +2690,17 @@ impl Ponteiro {
 
     /// Botão apertado em `p`.
     pub fn apertar(&mut self, p: (f32, f32)) -> Vec<EventoUi> {
-        let ev = self.mover(p);
+        let mut ev = self.mover(p);
         self.inter.pressionado = self.inter.sobre;
         self.id_apertado = self.id_sobre.clone();
+        self.apertado_ha = (0.0, false);
+        if let Some(id) = self.id_apertado.clone() {
+            ev.push((id.clone(), "apertou"));
+            if self.toque_de(&id).is_some_and(|t| t.repetir > 0.0) {
+                self.apertado_ha.1 = true;
+                self.valer(id, "clicou", &mut ev);
+            }
+        }
         // Slider sob o ponteiro: começa a arrastar o valor (e não rola a lista que o contém).
         if let Some(id) = self
             .achar(p)
@@ -2450,9 +2727,11 @@ impl Ponteiro {
         self.arrasto = None;
         self.slider_ativo = None;
         self.inter.pressionado = None;
-        if let (Some(a), Some(s)) = (apertado, &self.id_sobre) {
-            if &a == s {
-                ev.push((a, "clicou"));
+        let ja_valeu = std::mem::take(&mut self.apertado_ha).1;
+        if let Some(a) = apertado {
+            ev.push((a.clone(), "soltou"));
+            if self.id_sobre.as_ref() == Some(&a) && !ja_valeu {
+                self.valer(a, "clicou", &mut ev);
             }
         }
         ev
@@ -3224,9 +3503,12 @@ mod testes {
             vec![("a".to_string(), "saiu"), ("b".to_string(), "entrou")]
         );
         // Clique completo.
-        assert_eq!(p.apertar((20.0, 20.0)).len(), 2);
+        assert_eq!(p.apertar((20.0, 20.0)).len(), 3);
         assert_eq!(p.inter.pressionado, Some(0));
-        assert_eq!(p.soltar((20.0, 20.0)), vec![("a".to_string(), "clicou")]);
+        assert_eq!(
+            p.soltar((20.0, 20.0)),
+            [("a".to_string(), "soltou"), ("a".to_string(), "clicou")]
+        );
         assert_eq!(p.inter.pressionado, None);
         // Apertou em um, soltou em outro: não é clique.
         p.apertar((20.0, 20.0));
@@ -3239,6 +3521,122 @@ mod testes {
         // Limpar manda `saiu` se estava sobre algo.
         p.mover((20.0, 20.0));
         assert_eq!(p.limpar(), vec![("a".to_string(), "saiu")]);
+    }
+
+    /// Ponteiro sobre um botão com estes tempos, e os eventos que interessam (sem entrou, saiu, apertou e soltou).
+    fn com_toque(toque: Value) -> (Ponteiro, Value) {
+        let mut b = json!({"id": "b", "tipo": "botao", "w": 100, "h": 40});
+        b.as_object_mut()
+            .unwrap()
+            .extend(toque.as_object().unwrap().clone());
+        let e = json!({"vars": {"k": 0}, "interface": [b]});
+        let p = Ponteiro {
+            alvos: montar_com(&e, Interacao::default()).alvos,
+            ..Ponteiro::default()
+        };
+        (p, e)
+    }
+
+    fn valeu(ev: Vec<EventoUi>) -> Vec<&'static str> {
+        ev.into_iter()
+            .map(|e| e.1)
+            .filter(|t| ["clicou", "segurou"].contains(t))
+            .collect()
+    }
+
+    const NO_B: (f32, f32) = (20.0, 20.0);
+
+    #[test]
+    fn segurar_vale_uma_vez_e_soltar_cedo_e_clique() {
+        let (mut p, _) = com_toque(json!({"segurar": 3, "progresso": "k"}));
+        p.apertar(NO_B);
+        assert!(valeu(p.passo(1.5)).is_empty());
+        assert_eq!(p.ajustes.pop(), Some(("k".to_string(), 0.5)));
+        assert_eq!(valeu(p.passo(1.6)), ["segurou"]);
+        assert!(valeu(p.passo(9.0)).is_empty());
+        assert!(valeu(p.soltar(NO_B)).is_empty(), "já valeu: não é clique");
+        p.apertar(NO_B);
+        p.passo(0.2);
+        assert_eq!(valeu(p.soltar(NO_B)), ["clicou"]);
+        // Escorregar para fora recomeça a conta.
+        p.apertar(NO_B);
+        p.passo(2.0);
+        p.mover((500.0, 400.0));
+        p.passo(5.0);
+        p.mover(NO_B);
+        assert!(valeu(p.passo(2.0)).is_empty());
+        assert_eq!(valeu(p.passo(1.1)), ["segurou"]);
+    }
+
+    #[test]
+    fn repetir_espera_e_atraso() {
+        let (mut p, _) = com_toque(json!({"repetir": 0.5}));
+        assert_eq!(valeu(p.apertar(NO_B)), ["clicou"]);
+        assert_eq!(valeu(p.passo(0.6)), ["clicou"]);
+        assert!(valeu(p.soltar(NO_B)).is_empty());
+
+        let (mut p, e) = com_toque(json!({"espera": 2, "progresso": "k"}));
+        p.apertar(NO_B);
+        assert_eq!(valeu(p.soltar(NO_B)), ["clicou"]);
+        p.passo(0.5);
+        assert_eq!(p.ajustes.pop(), Some(("k".to_string(), 0.25)));
+        assert_eq!(p.esperando().count(), 1);
+        p.apertar(NO_B);
+        assert!(valeu(p.soltar(NO_B)).is_empty(), "ainda à espera");
+        p.passo(1.6);
+        p.apertar(NO_B);
+        assert_eq!(valeu(p.soltar(NO_B)), ["clicou"]);
+        p.cena_nova();
+        assert_eq!(p.esperando().count(), 0);
+        assert!(ler(&e).is_ok());
+
+        let (mut p, _) = com_toque(json!({"atraso": 1}));
+        p.apertar(NO_B);
+        assert!(valeu(p.soltar(NO_B)).is_empty());
+        assert!(valeu(p.passo(0.5)).is_empty());
+        assert_eq!(valeu(p.passo(0.6)), ["clicou"]);
+    }
+
+    #[test]
+    fn tempos_do_toque_com_contrato_ruim() {
+        for ruim in [
+            json!({"segurar": 1, "repetir": 1}),
+            json!({"segurar": -1}),
+            json!({"progresso": "nada"}),
+            json!({"espera": 1, "entrada": "acao"}),
+        ] {
+            let mut b = json!({"id": "b", "tipo": "botao", "w": 9, "h": 9});
+            b.as_object_mut()
+                .unwrap()
+                .extend(ruim.as_object().unwrap().clone());
+            assert!(
+                ler(&json!({"vars": {"k": 0}, "interface": [b]})).is_err(),
+                "{ruim}"
+            );
+        }
+    }
+
+    #[test]
+    fn contorno_vai_atras_por_fora_e_por_cima_por_dentro() {
+        let ordem = |lado: &str, tipo: Value| {
+            let mut el = json!({"w": 50, "h": 30, "estilo": {"cor": [9, 9, 9], "contorno": {"grossura": 3, "lado": lado}}});
+            el.as_object_mut()
+                .unwrap()
+                .extend(tipo.as_object().unwrap().clone());
+            let m = montar_com(&estado(json!([el])), Interacao::default());
+            m.cmds
+                .iter()
+                .position(|c| matches!(c, Cmd::Contorno(..)))
+                .map(|i| i == 0)
+        };
+        let painel = json!({"tipo": "painel"});
+        assert_eq!(ordem("externo", painel.clone()), Some(true));
+        assert_eq!(ordem("interno", painel), Some(false));
+        // Num texto não há contorno da caixa: são as letras que o têm.
+        assert_eq!(
+            ordem("externo", json!({"tipo": "texto", "texto": "oi"})),
+            None
+        );
     }
 
     #[test]

@@ -31,6 +31,10 @@ pub fn assentar(cena: &mut runtime_core::Cena, tela: (f64, f64)) {
 }
 
 impl VistaCamera {
+    pub fn zoom(&self) -> f64 {
+        self.zoom
+    }
+
     /// Sem câmera: o mundo é a tela. Se a tela cresceu além da base (`expandir`, celular), o mundo fica no meio.
     pub fn identidade(tela: (f64, f64)) -> Self {
         let base = crate::tela::base_da_tela(tela);
