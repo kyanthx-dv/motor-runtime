@@ -783,12 +783,12 @@ fn resolver_exato(raiz: &Path, caminho: &str) -> Result<PathBuf, String> {
 /// Entidade com `Tiles` e sem `Retangulo` é só um mapa (desenhado por `tilemap`): o visual dela é vazio (0 x 0).
 pub(crate) fn visual_da_entidade(id: u64, ent: &runtime_core::Entidade) -> Result<Visual, String> {
     let ret = ent.componente("Retangulo");
-    // Mapa de tiles e texto solto não têm o quadrado padrão.
-    if ret.is_none()
+    // Mapa de tiles e texto solto não têm o quadrado padrão; `Texto.so` esconde até o que tem tamanho.
+    let sem_caixa = ret.is_none()
         && ["Tiles", "Texto"]
             .iter()
-            .any(|c| ent.componente(c).is_some())
-    {
+            .any(|c| ent.componente(c).is_some());
+    if sem_caixa || crate::texto_mapa::so_texto(ent) {
         return Ok(Visual {
             w: 0,
             h: 0,

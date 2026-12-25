@@ -26,6 +26,8 @@ pub struct RendererSdl {
     contornos: HashMap<ChaveContorno, Option<(SpriteHandle, f32)>>,
     lisas: std::collections::HashSet<u32>,
     proximo_sprite: u32,
+    /// Textura do mapa de luz e o tamanho dela.
+    luz: Option<(SpriteHandle, (u32, u32))>,
     modo: crate::tela::ModoTela,
     /// `esticar` e `preencher`: escala e deslocamento aplicados por nós ao desenhar. Sem `set_scale`/`set_viewport`
     /// do SDL, que reescrevem as coordenadas do toque de um jeito que não dá para desfazer com segurança.
@@ -247,6 +249,7 @@ impl RendererSdl {
             contornos: HashMap::new(),
             lisas: std::collections::HashSet::new(),
             proximo_sprite: 0,
+            luz: None,
             modo: crate::tela::ModoTela::default(),
             transf: None,
         })
@@ -428,7 +431,12 @@ impl Renderer for RendererSdl {
             }
         }
         // Desenha a forma maior do que aparece (até 2x) para a borda sair lisa.
-        let nitidez = (900.0 / w.max(h)).clamp(0.25, 2.0);
+        let nitidez = if p.lado == crate::contorno::Lado::Brilho {
+            // Um halo é desfocado: basta uma imagem pequena.
+            (240.0 / (w.max(h) + 2.0 * g)).clamp(0.1, 1.0)
+        } else {
+            (900.0 / w.max(h)).clamp(0.25, 2.0)
+        };
         let (pw, ph) = (
             (w * nitidez).round().max(1.0) as usize,
             (h * nitidez).round().max(1.0) as usize,
@@ -478,6 +486,53 @@ impl Renderer for RendererSdl {
         };
         self.contornos.insert(chave, feito);
         Ok(feito)
+    }
+
+    fn mapa_de_luz(&mut self, w: u32, h: u32, rgba: &[u8]) -> Result<Option<SpriteHandle>, String> {
+        if let Some((h_, tam)) = self.luz {
+            if tam == (w, h) {
+                if let Some(t) = self.textures.get_mut(&h_.0) {
+                    t.update(None, rgba, w as usize * 4)
+                        .map_err(|e| format!("mapa de luz: {e}"))?;
+                    return Ok(Some(h_));
+                }
+            }
+            self.textures.remove(&h_.0);
+        }
+        const HINT: &str = "SDL_RENDER_SCALE_QUALITY";
+        let antes = sdl2::hint::get(HINT);
+        sdl2::hint::set(HINT, "1");
+        let r = self.criar_textura(w, h, rgba);
+        sdl2::hint::set(HINT, antes.as_deref().unwrap_or("0"));
+        let nova = r?;
+        self.luz = Some((nova, (w, h)));
+        Ok(Some(nova))
+    }
+
+    fn desenhar_misturado(
+        &mut self,
+        handle: SpriteHandle,
+        multiplica: bool,
+        cor: Cor,
+        alfa: u8,
+        destino: RetF,
+        rotacao: f64,
+        flip_x: bool,
+        flip_y: bool,
+    ) -> Result<(), String> {
+        use sdl2::render::BlendMode;
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_blend_mode(if multiplica {
+                BlendMode::Mod
+            } else {
+                BlendMode::Add
+            });
+        }
+        let r = self.desenhar_sprite_cor(handle, cor, alfa, None, destino, rotacao, flip_x, flip_y);
+        if let Some(t) = self.textures.get_mut(&handle.0) {
+            t.set_blend_mode(BlendMode::Blend);
+        }
+        r
     }
 
     fn silhueta(&mut self, handle: SpriteHandle) -> Result<SpriteHandle, String> {

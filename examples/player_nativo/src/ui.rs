@@ -95,6 +95,7 @@ pub struct Estilo {
     pub guardada: Option<String>,
     /// Contorno que segue a forma (num `texto`, as letras).
     pub contorno: Option<crate::contorno::Contorno>,
+    pub brilho: Option<crate::brilho::Brilho>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -587,6 +588,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             "borda",
             "sombra",
             "contorno",
+            "brilho",
             "imagem",
             "alfa",
         ]
@@ -683,6 +685,10 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
                 .transpose()?
                 .unwrap_or(Cor(0, 0, 0)),
         });
+    }
+    if let Some(b) = m.get("brilho") {
+        e.brilho = Some(crate::brilho::ler(b, &format!("{onde}.brilho"), false)?)
+            .filter(crate::brilho::Brilho::aparece);
     }
     if let Some(c) = m.get("contorno") {
         e.contorno = Some(crate::contorno::ler(c, &format!("{onde}.contorno"))?)
@@ -1960,8 +1966,8 @@ fn contornar_letras(letras: &[Cmd], c: crate::contorno::Contorno, saida: &mut Ve
                 },
                 *a,
             )),
-            // Fonte de pixels: cada quadradinho cresce para fora.
-            Cmd::Ret(_, a, r) => saida.push(Cmd::Ret(
+            // Fonte de pixels: cada quadradinho cresce para fora (e não tem halo).
+            Cmd::Ret(_, a, r) if c.lado != crate::contorno::Lado::Brilho => saida.push(Cmd::Ret(
                 cor,
                 *a,
                 RetF {
@@ -2059,6 +2065,7 @@ fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
         alfa: o.alfa.or(base.alfa),
         guardada: None,
         contorno: o.contorno.or(base.contorno),
+        brilho: o.brilho.or(base.brilho),
     }
 }
 
@@ -2199,7 +2206,7 @@ fn percorrer(
         // Por fora vai atrás do desenho; os outros dois, por cima.
         let traco = (estilo.contorno).filter(|_| !matches!(e.tipo, Tipo::Texto(_)));
         let atras = |c: &crate::contorno::Contorno| c.lado == crate::contorno::Lado::Externo;
-        let contornar = |c: crate::contorno::Contorno, saida: &mut Vec<Cmd>| {
+        let contornar = |c: crate::contorno::Contorno, opac: f32, saida: &mut Vec<Cmd>| {
             let (mut r, mut raio) = (caixa, estilo.raio.unwrap_or(0.0));
             if matches!(e.tipo, Tipo::Joystick(_)) {
                 let d = caixa.w.min(caixa.h);
@@ -2219,10 +2226,14 @@ fn percorrer(
                 r,
             ));
         };
+        // O halo fica atrás de tudo o que é do elemento.
+        if let Some(b) = estilo.brilho.filter(|_| !matches!(e.tipo, Tipo::Texto(_))) {
+            contornar(b.traco(), opac * b.forca as f32, saida);
+        }
         if let Some(c) = traco.filter(atras) {
             // A sombra primeiro: o contorno faz parte do desenho e fica por cima dela.
             desenhar_sombra(&estilo, caixa, opac, saida);
-            contornar(c, saida);
+            contornar(c, opac, saida);
             let sem_sombra = Estilo {
                 sombra: None,
                 ..estilo.clone()
@@ -2232,13 +2243,23 @@ fn percorrer(
             desenhar_forma(&estilo, caixa, opac, saida);
         }
         if let Some(c) = traco.filter(|c| !atras(c)) {
-            contornar(c, saida);
+            contornar(c, opac, saida);
         }
         match &e.tipo {
             Tipo::Painel => {}
             Tipo::Texto(t) => {
                 let mut letras = Vec::new();
                 desenhar_texto(t, e.h, caixa, opac, ctx, &mut letras);
+                if let Some(b) = estilo.brilho {
+                    let mut halo = Vec::new();
+                    contornar_letras(&letras, b.traco(), &mut halo);
+                    for h in &mut halo {
+                        if let Cmd::Texto(_, a) = h {
+                            *a = (f64::from(*a) * b.forca).round() as u8;
+                        }
+                    }
+                    saida.append(&mut halo);
+                }
                 match estilo.contorno {
                     None => saida.append(&mut letras),
                     Some(c) if atras(&c) => {
