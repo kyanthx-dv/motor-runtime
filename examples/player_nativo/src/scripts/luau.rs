@@ -883,6 +883,14 @@ impl UserData for Ent {
             pedir(e, atalho("arco_iris", vec![("segundos", s)])?);
             Ok(())
         });
+        metodo!(m, ["enable", "ligar"], |_, e, (o_que, id): (L, L)| {
+            pedir(e, atalho("ligar", vec![("o_que", o_que), ("id", id)])?);
+            Ok(())
+        });
+        metodo!(m, ["disable", "desligar"], |_, e, (o_que, id): (L, L)| {
+            pedir(e, atalho("desligar", vec![("o_que", o_que), ("id", id)])?);
+            Ok(())
+        });
         metodo!(m, ["set_ui", "mudar_ui"], |_,
                                             e,
                                             (id, campo, v, dur): (

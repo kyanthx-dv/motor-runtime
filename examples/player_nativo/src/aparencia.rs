@@ -43,6 +43,12 @@ pub fn ler(v: &Value, onde: &str) -> Result<Base, String> {
     for (k, v) in m {
         match k.as_str() {
             "alfa" | "rot" | "escala" | "forca" | "arco_iris" => {}
+            // Desligada, fica guardada na cena sem fazer nada (`e.ligar("aparencia")` liga em jogo).
+            "ligado" => {
+                b.visual.desligada = !v
+                    .as_bool()
+                    .ok_or_else(|| format!("{onde}: Aparencia.ligado é true ou false"))?;
+            }
             "modo" => {
                 b.visual.cobrir = match v.as_str() {
                     Some("pintar") => false,
@@ -97,6 +103,37 @@ pub fn bases(cena: &Cena) -> Result<HashMap<u64, Base>, String> {
     Ok(r)
 }
 
+/// `"#3A60BE"` -> `[58, 96, 190]`.
+pub fn cor_hex(t: &str) -> Option<[u8; 3]> {
+    let h = t
+        .strip_prefix('#')
+        .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let n = u32::from_str_radix(h, 16).ok()?;
+    Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+}
+
+/// Troca as cores `"#RRGGBB"` da cena por `[r, g, b]`, em qualquer chave que comece por `cor`. Os textos e os dados do
+/// dev (`vars`, `dados`) ficam como estão.
+pub fn abrir_cores(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                match x {
+                    Value::String(t) if k.starts_with("cor") => {
+                        if let Some(c) = cor_hex(t) {
+                            *x = serde_json::json!(c);
+                        }
+                    }
+                    _ if k == "vars" || k == "dados" => {}
+                    _ => abrir_cores(x),
+                }
+            }
+        }
+        Value::Array(l) => l.iter_mut().for_each(abrir_cores),
+        _ => {}
+    }
+}
+
 /// Imagens usadas, sem repetir e em ordem.
 pub fn imagens(bases: &HashMap<u64, Base>) -> Vec<String> {
     let mut v: Vec<String> = bases.values().filter_map(|b| b.imagem.clone()).collect();
@@ -145,6 +182,19 @@ mod testes {
             let e = ler(&ruim, "x").unwrap_err();
             assert!(e.contains(campo), "{ruim}: {e}");
         }
+    }
+
+    #[test]
+    fn cores_em_hexadecimal_abrem_so_onde_sao_cores() {
+        let mut v = json!({"cor": "#3A60be", "filhos": [{"cor_texto": "#FFFFFF", "texto": "#000000"}],
+            "vars": {"cor": "#000000"}, "cor2": "azul"});
+        abrir_cores(&mut v);
+        assert_eq!(
+            v,
+            json!({"cor": [58, 96, 190], "filhos": [{"cor_texto": [255, 255, 255], "texto": "#000000"}],
+                "vars": {"cor": "#000000"}, "cor2": "azul"})
+        );
+        assert!(cor_hex("#12345").is_none() && cor_hex("#12345é").is_none());
     }
 
     #[test]

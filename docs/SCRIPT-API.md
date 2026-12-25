@@ -34,6 +34,7 @@ Cada item tem o nome em inglês e o original em português (os dois funcionam; o
 | `e.colorize([r,g,b], 0.5)` | `e.colorir(...)` | muda a cor do objeto (o tempo é opcional) |
 | `e.cover([r,g,b], 0.1)` | `e.cobrir(...)` | cobre o desenho inteiro com a cor |
 | `e.rainbow(3)` | `e.arco_iris(3)` | uma volta em todas as cores a cada 3 s; 0 desliga |
+| `e.disable("aparencia")` / `e.enable(...)` | `e.desligar(...)` / `e.ligar(...)` | desliga sem perder os valores; com um 2º texto, um elemento da interface: `e.desligar("sombra", "botao")` (sombra, borda, imagem) |
 | `e.set_ui("id", "estilo.cor", v, 0.3)` | `e.mudar_ui(...)` | muda um campo de um elemento da interface (o tempo só vale para números e cores) |
 | `e.save("k", v)` / `e.load("k")` | `e.salvar` / `e.obter` | memória da própria entidade entre passos (até 64 chaves) |
 | `e.parent()`, `e.children()`, `e.child("nome")` / `e.child(0)` | `e.pai()`, `e.filhos()`, `e.filho(..)` | pai e filhos (componente `Pai`); o objeto devolvido tem `id`, `nome`, `x`, `y`, `attr`, `interpolar`, `destruir`, `chamar`, `pai`, `filhos`, `filho`. `()` = não existe |

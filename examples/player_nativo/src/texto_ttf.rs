@@ -35,6 +35,18 @@ impl Fonte {
             .map_err(|e| format!("fonte inválida (TTF/OTF): {e}"))
     }
 
+    /// Quanto o texto avança na linha (a soma das letras), sem as posicionar.
+    pub fn avanco(&self, texto: &str, px: f32) -> f32 {
+        texto
+            .chars()
+            .map(|c| self.0.metrics(c, px).advance_width)
+            .sum()
+    }
+
+    pub fn tem(&self, c: char) -> bool {
+        self.0.lookup_glyph_index(c) != 0
+    }
+
     /// Posiciona o texto numa linha só. `px` é o tamanho da fonte em pixels.
     pub fn posicionar(&self, texto: &str, px: f32) -> Vec<Glifo> {
         let ascent = self
