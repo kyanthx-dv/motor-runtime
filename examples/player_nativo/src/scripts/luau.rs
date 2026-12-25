@@ -709,6 +709,15 @@ impl FromLua for Curto {
     }
 }
 
+/// O valor como texto para mostrar; `nil` apaga.
+fn escrito_como(lua: &Lua, v: L) -> mlua::Result<String> {
+    match v {
+        L::Nil => Ok(String::new()),
+        L::Boolean(b) => Ok(b.to_string()),
+        v => Curto::from_lua(v, lua).map(|c| c.0),
+    }
+}
+
 /// Número, texto ou booleano (o que cabe numa variável do jogo).
 fn simples(v: &L) -> Option<Value> {
     match v {
@@ -1129,6 +1138,12 @@ impl UserData for Objeto {
             em(o, Cmd::Sprite(a));
             Ok(())
         });
+        for nome in ["escrever", "write"] {
+            m.add_method(nome, |lua, o, v: L| {
+                em(o, Cmd::Escrever(escrito_como(lua, v)?));
+                Ok(())
+            });
+        }
         m.add_method("piscar", |_, o, dur: f64| {
             if dur.is_finite() {
                 em(
@@ -1363,6 +1378,12 @@ impl UserData for Ent {
         m.add_method("contar", |_, e, Curto(quem): Curto| {
             Ok(achados(e, &quem).len() as f64)
         });
+        for nome in ["escrever", "write"] {
+            m.add_method(nome, |lua, e, v: L| {
+                pedir(e, Cmd::Escrever(escrito_como(lua, v)?));
+                Ok(())
+            });
+        }
         // Últimos dados: `lembrar` começa a guardar; `lembrado` devolve o objeto, ou como ele era quando sumiu.
         m.add_method("lembrar", |_, e, v: L| {
             if let Some(id) = id_de(&v) {

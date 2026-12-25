@@ -110,6 +110,8 @@ enum Cmd {
     /// `trocar_sprite("arquivo.png")`: o desenho do próprio objeto passa a ser outra imagem.
     Sprite(String),
     Tinta(crate::tintas::Pedido),
+    /// Texto escrito em cima do objeto (componente `Texto`, criado se faltar).
+    Escrever(String),
     /// `interpolar`: (nome do alvo, ou o próprio objeto) e o pedido.
     Prop(Option<String>, Box<crate::transicoes::Pedido>),
     /// Pedidos feitos por um parente (`e.pai().destruir()` etc.).
@@ -197,6 +199,8 @@ const MAX_LEMBRADOS: usize = 256;
 
 /// Nome (que o jogo não pode usar) onde fica a última cópia criada por um objeto.
 fn chave_da_copia(id: u64) -> String {
+    // O script da cena não é um objeto: para ele mesmo o id é 0.
+    let id = if id >= ID_CENA { 0 } else { id };
     format!("\u{0}copia {id}")
 }
 
@@ -2033,6 +2037,7 @@ impl Scripts {
                 Cmd::Destruir => Some("destruir"),
                 Cmd::Sprite(_) => Some("trocar_sprite"),
                 Cmd::Tinta(_) => Some("tingir/piscar"),
+                Cmd::Escrever(_) => Some("escrever"),
                 Cmd::Prop(None, p) if p.caminho.precisa_alvo() => Some("mudar o próprio objeto"),
                 Cmd::Chamar { alvo, .. } if alvo == "eu" => Some("chamar \"eu\""),
                 _ => None,
@@ -2070,6 +2075,13 @@ impl Scripts {
                 Cmd::Tempo(p) => saida.tempo.push(p),
                 Cmd::Sprite(arq) => saida.sprites.push((id, arq)),
                 Cmd::Tinta(p) => saida.tintas.push((id, p)),
+                Cmd::Escrever(t) => {
+                    // Mais que isso o player não desenha: corta em vez de sumir com o texto.
+                    let t: String = t.chars().take(crate::texto_mapa::MAX_LETRAS).collect();
+                    if !cena.definir_livre(id, "Texto", "texto", serde_json::json!(t)) {
+                        cena.anexar(id, "Texto", serde_json::json!({ "texto": t }));
+                    }
+                }
                 Cmd::Prop(alvo, p) => match alvo {
                     // Variável/estado não pertencem ao objeto: a transição segue mesmo se ele morrer.
                     _ if !p.caminho.precisa_alvo() => saida.props.push((None, *p)),

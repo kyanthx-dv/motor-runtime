@@ -435,6 +435,17 @@ impl Cena {
         true
     }
 
+    /// Põe (ou troca) um componente genérico numa entidade que já existe. Não serve para os que têm campos tipados ou
+    /// índice (`Transform`, `Velocity`, `Pai`) nem para `Modelo`, que esconde a entidade. Devolve se pôs.
+    pub fn anexar(&mut self, id: u64, comp: &str, valor: Value) -> bool {
+        let reservado = matches!(comp, "Transform" | "Velocity" | "Pai" | "Modelo" | "id" | "nome");
+        if reservado || !valor.is_object() || !self.entidades.contains_key(&id) {
+            return false;
+        }
+        self.por_componente(id, comp, valor);
+        true
+    }
+
     /// Troca um campo numérico que JÁ existe, sem passar por `create`. Recusa valor não finito e os campos
     /// que têm regra própria (`Transform.escala`) ou alimentam índices (`Pai.id`). Devolve se mudou.
     pub fn definir_numero(&mut self, id: u64, comp: &str, campo: &str, valor: f64) -> bool {

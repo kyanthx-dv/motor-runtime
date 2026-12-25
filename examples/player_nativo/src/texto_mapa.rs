@@ -14,6 +14,8 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+/// Tamanho máximo de um texto do mapa.
+pub const MAX_LETRAS: usize = 200;
 const CHAVES: &[&str] = &["texto", "tamanho", "cor", "fonte", "contorno", "dx", "dy"];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -34,7 +36,7 @@ pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
         return Err(format!("{onde}: Texto não tem a chave \"{k}\""));
     }
     let texto = match m.get("texto") {
-        Some(Value::String(s)) if s.chars().count() <= 200 => s.clone(),
+        Some(Value::String(s)) if s.chars().count() <= MAX_LETRAS => s.clone(),
         Some(Value::Number(n)) => n.to_string(),
         _ => return Err(format!("{onde}: Texto.texto precisa ter até 200 letras")),
     };
