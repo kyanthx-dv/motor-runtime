@@ -1035,3 +1035,9 @@ vários toques ao mesmo tempo só se testam no aparelho.
 - **`Texto`** (componente): `{"texto": "Loja de {dono}", "tamanho": 14, "cor": [255,255,255], "contorno": {"grossura": 2, "cor": [0,0,0]}, "dy": -30}`. Fica centrado no objeto, cresce com o zoom e desenha por cima do mundo e por baixo da interface. `fonte` e `dx` opcionais. Sem `Retangulo` nem `Sprite`, aparece só o texto.
 - **`estado.modelos`**: `{"arvore": [{...raiz}, {...filho com "Pai": {"id": id da raiz}}]}`. Não aparecem no mapa; nascem com `e:clonar("arvore", x, y)`. Até 64 objetos por modelo.
 - **`estado.tela.renderer`** (ou `player --renderer NOME`): `auto` (padrão), `opengl`, `opengles2`, `direct3d`, `direct3d11`, `direct3d12` ou `software`. O que não existir no aparelho cai no automático, com aviso no console.
+
+## Mudar com o jogo aberto (`--ao-vivo ARQUIVO`)
+
+O editor regrava a cena em ARQUIVO e o player aplica na hora só o que mudou: campos dos objetos que já existem (posição, cor, tamanho, vida, IA, física, texto), `vars`, `armas`, `gravidade` e `camadas`. O que o jogo mexeu sozinho continua. Objeto novo ou apagado, scripts e interface entram no próximo Play.
+
+Atenção: o componente `Modelo` esconde o objeto do jogo (uso antigo do núcleo). As cópias de um modelo do editor usam `CopiaDe`.

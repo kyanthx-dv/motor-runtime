@@ -106,6 +106,8 @@ pub struct Opcoes {
     pub pasta_save: Option<String>,
     /// Arquivo JSON onde o player grava os erros de execução (total, cena, origem, mensagem, contagem).
     pub erros: Option<String>,
+    /// Arquivo com a cena que o editor regrava enquanto o jogo roda (ver `ao_vivo`).
+    pub ao_vivo: Option<String>,
     /// Simula um celular no computador: janela deste tamanho e controles de toque (ver `celular`).
     pub celular: Option<(u32, u32)>,
 }
@@ -127,6 +129,7 @@ impl Opcoes {
             cliques: Vec::new(),
             pasta_save: None,
             erros: None,
+            ao_vivo: None,
         }
     }
 }
@@ -1255,6 +1258,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     };
     let mut cursor_livre = false;
     let mut cena_atual: Option<String> = None;
+    let mut ao_vivo = op
+        .ao_vivo
+        .as_ref()
+        .map(|a| crate::ao_vivo::AoVivo::novo(a.into()));
     // Mouse e toque sobre a interface: `ui_eventos` espera o próximo passo para virar regras.
     let mut ponteiro_ui = crate::ui::Ponteiro::default();
     // Interruptores a meio da passagem (índice do elemento -> 0 desligado, 1 ligado).
@@ -2209,6 +2216,51 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         }
         falar_tecla = false;
         falar_toque = None;
+        // O editor mudou algo com o jogo aberto (só a cena principal, que é a que está aberta nele).
+        if let Some(m) = ao_vivo
+            .as_mut()
+            .filter(|_| cena_atual.is_none())
+            .and_then(|v| v.olhar(&mut cena, real))
+        {
+            let mut ruim = Vec::new();
+            for id in &m.desenho {
+                let Some(p) = ids_visuais.iter().position(|i| i == id) else {
+                    continue;
+                };
+                match desenho_do_nascido(
+                    &mut render,
+                    &cena,
+                    *id,
+                    &assets_vivos,
+                    &mut texturas_troca,
+                    &mut trans,
+                ) {
+                    Ok((v, sp)) => {
+                        visuais[p] = v;
+                        sprites_prontos[p] = sp;
+                    }
+                    Err(e) => ruim.push(e),
+                }
+            }
+            if m.estado.contains("armas") {
+                match crate::armas::ler(&cena.estado) {
+                    Ok(c) => cat_armas = c,
+                    Err(e) => ruim.push(e),
+                }
+            }
+            if m.estado.contains("camadas") {
+                match crate::camadas::ler(&cena.estado) {
+                    Ok(c) => camadas_fundo = c,
+                    Err(e) => ruim.push(e),
+                }
+            }
+            for e in ruim {
+                if registro_erros.registrar("principal", "ao vivo", &e) {
+                    eprintln!("player: ao vivo: {e}");
+                    registro_erros.gravar();
+                }
+            }
+        }
         let dialogo_trava = dialogo.as_ref().is_some_and(|d| d.congela());
         // Menu aberto congela o jogo, salvo o de pausa com `estado.pausa_congela: false`.
         let menu_trava = dialogo_trava
