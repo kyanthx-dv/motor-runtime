@@ -9,13 +9,15 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     let mut cena = pacote::carregar_texto(&json!({
         "formato": 1,
         "estado": {
-            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0},
+            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
             "interfaces": {"loja": {"elementos": []}}
         },
         "entidades": [
+            {"id": 5, "nome": "urso", "Etiquetas": ["bicho"], "Transform": {"x": 9, "y": 9}, "Velocity": {"vx": 1, "vy": 0}},
+            {"id": 6, "nome": "bicho", "Transform": {"x": 900, "y": 900}, "Velocity": {"vx": 0, "vy": 0}},
             {"id": 1, "nome": "alvo", "Transform": {"x": 50, "y": 5}, "Retangulo": {"w": 8, "h": 8, "cor": [1, 2, 3]}},
             {"id": 2, "nome": "heroi", "Transform": {"x": 0, "y": 0}, "Velocity": {"vx": 0, "vy": 0},
              "Contorno": {"grossura": 2}, "vida": {"atual": 100}, "Script": {"arquivo": "scripts/a.luau"}}
@@ -53,11 +55,13 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         json!({"mochila": ["chave", 30], "gastos": []})
     );
     assert_eq!(cena.estado["camera"]["modo"], "fixo");
-    assert_eq!(pedidos.len(), 10, "{pedidos:?}");
+    assert_eq!(pedidos.len(), 16, "{pedidos:?}");
     assert_eq!(cena.numero(2, "Transform", "x"), Some(300.0));
     assert_eq!(cena.numero(2, "Transform", "y"), Some(120.0));
     // Duas somas seguidas no mesmo passo.
     assert_eq!(cena.numero(2, "vida", "atual"), Some(80.0));
     assert!(cena.get(1).is_none(), "o alvo foi destruído");
-    assert_eq!(criados, 1);
+    assert_eq!(criados, 2);
+    // dois bichos, cada um soma 2; a cópia veio depois
+    assert_eq!(cena.var_ler("bichos").unwrap().as_f64(), Some(4.0));
 }
