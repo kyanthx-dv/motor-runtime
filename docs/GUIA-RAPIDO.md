@@ -950,6 +950,7 @@ Qualquer elemento pode ter uma imagem PNG (RGB ou RGBA de 8 bits, dentro de `ass
 - **Letras de dentro do player:** `motor/padrao.ttf` (negrito), `motor/padrao-normal.ttf`, `motor/padrao-italico.ttf` e `motor/padrao-negrito-italico.ttf`.
 - **Filhos:** qualquer elemento aceita `filhos` (menos `lista`). Um botão pode ter o texto e o ícone como filhos, cada um com posição e estilo próprios.
 - `estado.editor` é do editor (o que está trancado, por exemplo); o player ignora.
+- **A peça que se mexe** (joystick, slider e alternar): `"bola": {"arquivo": "motor/bola.png", "cor": [255,255,255]}` troca o círculo por uma imagem e `"bola_tamanho": 1.5` muda o tamanho (0.2 a 3; o curso do controle não muda).
 - **Joystick com imagens:** a base é `estilo.imagem` e a bolinha é `"bola": {"arquivo": "motor/bola.png", "cor": [255,255,255]}`.
 - `{"tipo":"imagem","arquivo":"ui/icone.png","w":64,"h":64}` é o atalho para uma imagem solta.
 - **Ícone em botão:** `{"tipo":"botao","w":64,"h":64,"icone":"ui/pausa.png"}`. Sozinho, o ícone fica no centro; com `texto`, fica encostado na esquerda e o texto continua no centro. `icone_tamanho` (px) troca o tamanho (padrão: 60% do menor lado do botão). O botão continua clicável.

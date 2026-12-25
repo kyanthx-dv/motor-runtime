@@ -162,11 +162,34 @@ pub enum Tipo {
     Joystick(JoystickUi),
 }
 
+/// A peça que se mexe num joystick, deslizante ou interruptor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BolaUi {
+    /// Imagem no lugar do círculo desenhado (`bola`).
+    pub imagem: Option<ImagemUi>,
+    /// Vezes o tamanho normal (`bola_tamanho`, padrão 1).
+    pub tamanho: f32,
+}
+
+impl BolaUi {
+    fn ler(m: &serde_json::Map<String, Value>, onde: &str) -> Result<Self, String> {
+        Ok(BolaUi {
+            imagem: m
+                .get("bola")
+                .map(|b| imagem_de(b, &format!("{onde}.bola")))
+                .transpose()?,
+            tamanho: match m.get("bola_tamanho") {
+                None => 1.0,
+                Some(v) => num(v, onde, "bola_tamanho", 0.2, 3.0)?,
+            },
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct JoystickUi {
     pub cor_botao: Cor,
-    /// Imagem da bolinha, no lugar do círculo desenhado.
-    pub bola: Option<ImagemUi>,
+    pub bola: BolaUi,
     pub config: JoyConfig,
 }
 
@@ -204,6 +227,7 @@ pub struct AlternarUi {
     pub variavel: String,
     pub ligado: Estilo,
     pub cor_botao: Cor,
+    pub bola: BolaUi,
     /// Segundos para deslizar entre desligado e ligado (0 = na hora).
     pub duracao: f32,
 }
@@ -216,6 +240,7 @@ pub struct SliderUi {
     pub passo: f64,
     pub preenchimento: Estilo,
     pub cor_botao: Cor,
+    pub bola: BolaUi,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -309,6 +334,7 @@ const CHAVES: &[&str] = &[
     "mover",
     "zona_morta",
     "bola",
+    "bola_tamanho",
     "tipo",
     "arquivo",
     "fatias",
@@ -438,11 +464,14 @@ pub fn imagens_usadas(elementos: &[Elemento]) -> Vec<String> {
             let estilos = [Some(&e.estilo)]
                 .into_iter()
                 .chain([e.hover.as_ref(), e.pressionado.as_ref()].map(|x| x.map(|v| &v.estilo)));
-            let bola = match &e.tipo {
-                Tipo::Joystick(j) => j.bola.as_ref(),
-                _ => None,
+            let (bola, parte) = match &e.tipo {
+                Tipo::Joystick(j) => (j.bola.imagem.as_ref(), None),
+                Tipo::Alternar(a) => (a.bola.imagem.as_ref(), Some(&a.ligado)),
+                Tipo::Slider(s) => (s.bola.imagem.as_ref(), Some(&s.preenchimento)),
+                Tipo::Barra(b) => (None, Some(&b.preenchimento)),
+                _ => (None, None),
             };
-            for x in estilos.flatten() {
+            for x in estilos.chain([parte]).flatten() {
                 for i in x.imagem.iter().map(|i| &i.arquivo).chain(&x.guardada) {
                     if !v.contains(i) {
                         v.push(i.clone());
@@ -1138,10 +1167,7 @@ fn elemento(
                     .map(|c| cor_de(c, &onde, "cor_botao"))
                     .transpose()?
                     .unwrap_or(Cor(255, 255, 255)),
-                bola: m
-                    .get("bola")
-                    .map(|b| imagem_de(b, &format!("{onde}.bola")))
-                    .transpose()?,
+                bola: BolaUi::ler(m, &onde)?,
                 config: JoyConfig { vars, mover, zona },
             })
         }
@@ -1178,6 +1204,7 @@ fn elemento(
                     variavel: var.to_string(),
                     ligado,
                     cor_botao,
+                    bola: BolaUi::ler(m, &onde)?,
                     duracao: g("duracao", 0.0, 5.0, 0.0)?,
                 })
             } else {
@@ -1211,6 +1238,7 @@ fn elemento(
                     passo,
                     preenchimento: pre,
                     cor_botao,
+                    bola: BolaUi::ler(m, &onde)?,
                 })
             }
         }
@@ -2230,16 +2258,18 @@ fn percorrer(
                 }
                 let d = (caixa.h - 4.0).max(1.0);
                 let x = caixa.x + 2.0 + (caixa.w - d - 4.0) * k;
+                let (meio, d) = ((x + d / 2.0, caixa.y + 2.0 + d / 2.0), d * a.bola.tamanho);
                 let botao = Estilo {
                     cor: Some(a.cor_botao),
                     raio: Some(d / 2.0),
+                    imagem: a.bola.imagem.clone(),
                     ..Estilo::default()
                 };
                 desenhar_forma(
                     &botao,
                     RetF {
-                        x,
-                        y: caixa.y + 2.0,
+                        x: meio.0 - d / 2.0,
+                        y: meio.1 - d / 2.0,
                         w: d,
                         h: d,
                     },
@@ -2267,12 +2297,13 @@ fn percorrer(
                     desenhar_forma(&base, base_r, opac * 0.4, saida);
                 }
                 let (kx, ky) = passo.knobs.get(&e.indice).copied().unwrap_or((0.0, 0.0));
-                let kd = d * 0.45;
-                let alcance = d / 2.0 - kd / 2.0;
+                let kd = d * 0.45 * j.bola.tamanho;
+                // O curso é o de sempre: mudar o desenho não muda o controle.
+                let alcance = d * 0.275;
                 let botao = Estilo {
                     cor: Some(j.cor_botao),
                     raio: Some(kd / 2.0),
-                    imagem: j.bola.clone(),
+                    imagem: j.bola.imagem.clone(),
                     ..Estilo::default()
                 };
                 desenhar_forma(
@@ -2283,7 +2314,11 @@ fn percorrer(
                         w: kd,
                         h: kd,
                     },
-                    if j.bola.is_some() { opac } else { opac * 0.85 },
+                    if j.bola.imagem.is_some() {
+                        opac
+                    } else {
+                        opac * 0.85
+                    },
                     saida,
                 );
             }
@@ -2313,18 +2348,19 @@ fn percorrer(
                         saida,
                     );
                 }
-                let d = caixa.h + 8.0;
+                let d = (caixa.h + 8.0) * sl.bola.tamanho;
                 let botao = Estilo {
                     cor: Some(sl.cor_botao),
                     raio: Some(d / 2.0),
-                    borda: Some((2.0, Cor(40, 40, 60))),
+                    borda: sl.bola.imagem.is_none().then_some((2.0, Cor(40, 40, 60))),
+                    imagem: sl.bola.imagem.clone(),
                     ..Estilo::default()
                 };
                 desenhar_forma(
                     &botao,
                     RetF {
                         x: caixa.x + caixa.w * frac - d / 2.0,
-                        y: caixa.y - 4.0,
+                        y: caixa.y + caixa.h / 2.0 - d / 2.0,
                         w: d,
                         h: d,
                     },
@@ -4357,6 +4393,30 @@ mod testes {
         );
         // Sem imagem no estilo não há o que herdar.
         assert!(l(json!({"id": "b", "tipo": "botao", "w": 9, "h": 9, "hover": {"imagem": {"cor": [9, 9, 9]}}})).is_err());
+    }
+
+    #[test]
+    fn bola_com_imagem_e_tamanho_nos_tres_controles() {
+        let bola = json!({"arquivo": "motor/bola.png"});
+        let cena = |t: &Value| {
+            json!({"vars": {"n": 5, "b": true}, "interface": [
+                {"id": "j", "tipo": "joystick", "w": 100, "h": 100, "bola": bola, "bola_tamanho": t},
+                {"id": "s", "tipo": "slider", "variavel": "n", "max": 10, "w": 100, "h": 12, "bola": bola, "bola_tamanho": t,
+                 "preenchimento": {"imagem": {"arquivo": "cheio.png"}}},
+                {"id": "a", "tipo": "alternar", "variavel": "b", "w": 60, "h": 30, "bola": bola, "bola_tamanho": t}]})
+        };
+        let e = ler(&cena(&json!(2))).unwrap();
+        assert_eq!(imagens_usadas(&e), ["motor/bola.png", "cheio.png"]);
+        for x in &e {
+            let b = match &x.tipo {
+                Tipo::Joystick(j) => &j.bola,
+                Tipo::Slider(s) => &s.bola,
+                Tipo::Alternar(a) => &a.bola,
+                _ => unreachable!(),
+            };
+            assert_eq!((b.tamanho, b.imagem.is_some()), (2.0, true));
+        }
+        assert!(ler(&cena(&json!(9))).unwrap_err().contains("bola_tamanho"));
     }
 
     #[test]
