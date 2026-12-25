@@ -373,14 +373,24 @@ pub fn preparar(json: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Confere os objetos com `Armas` (ids que existem) e exige o catálogo.
+/// Confere os objetos com `Armas` (ids que existem) e exige o catálogo a quem já tem alguma.
 pub fn validar(cena: &Cena, cat: &Catalogo) -> Result<(), String> {
     let donos = cena.query(&["Armas"]);
     if donos.is_empty() {
         return Ok(());
     }
     if cat.vazio() {
-        return Err("`Armas` precisa de `estado.armas`".into());
+        // Sem armas no jogo e sem armas no objeto não há o que conferir: o jogo abre (ainda não as criaram).
+        let nenhuma = |id: &u64| {
+            cena.get(*id)
+                .and_then(|e| e.componente("Armas"))
+                .is_some_and(|c| c["tem"].as_array().is_some_and(Vec::is_empty))
+        };
+        return if donos.iter().all(nenhuma) {
+            Ok(())
+        } else {
+            Err("`Armas` precisa de `estado.armas`".into())
+        };
     }
     for id in donos {
         let Some(e) = cena.get(id) else { continue };
