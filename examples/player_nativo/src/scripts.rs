@@ -33,6 +33,7 @@ use rhai::{CallFnOptions, Dynamic, Engine, ImmutableString, Scope, AST, INT};
 use runtime_core::Cena;
 use serde_json::Value;
 use std::cell::RefCell;
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -475,6 +476,7 @@ struct Dados {
     /// `(colunas, linhas)` de cada mapa de tiles, pelo nome.
     mapas: Rc<HashMap<String, MapaVisto>>,
     entrada_toda: Rc<EntradaScripts>,
+    visto: Rc<Visto>,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -1243,6 +1245,13 @@ impl Instancia {
 }
 
 /// Os scripts da cena (`estado.scripts`) usam ids que nenhum objeto tem.
+/// O que os scripts leem do desenho: `[opacidade, tamanho, giro]` dos objetos e os elementos da interface.
+#[derive(Debug, Default)]
+struct Visto {
+    visual: HashMap<u64, [f64; 3]>,
+    ui: HashMap<String, Value>,
+}
+
 const ID_CENA: u64 = u64::MAX - eventos::MAX_DA_CENA as u64;
 
 fn existe(cena: &Cena, id: u64) -> bool {
@@ -1315,6 +1324,12 @@ pub struct Scripts {
     usa_mapas: bool,
     usa_tiles: bool,
     mapas: Rc<HashMap<String, MapaVisto>>,
+    usa_visual: bool,
+    usa_ui: bool,
+    visual: HashMap<u64, [f64; 3]>,
+    visto: Rc<Visto>,
+    /// Objetos que existiam no passo anterior, com os dados deles (só com `quando("criado")`/`quando("sumiu")`).
+    vivos: Option<HashMap<u64, Value>>,
     arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -1475,6 +1490,19 @@ impl Scripts {
                 .iter()
                 .any(|(_, t)| t.contains(":tamanho_do_mapa(") || t.contains(":tile_em(")),
             usa_tiles: fontes.iter().any(|(_, t)| t.contains(":tile_em(")),
+            usa_visual: fontes.iter().any(|(_, t)| {
+                [".opacidade", ".tamanho", ".giro"]
+                    .iter()
+                    .any(|p| t.contains(p))
+            }),
+            usa_ui: fontes.iter().any(|(_, t)| t.contains("ler_ui(")),
+            visual: HashMap::new(),
+            visto: Rc::default(),
+            vivos: scripts
+                .iter()
+                .flat_map(|c| &c.ganchos)
+                .any(|g| matches!(g, Gancho::Vida(..)))
+                .then(HashMap::new),
             mapas: Rc::default(),
             arvore: Rc::new(HashMap::new()),
             usa_outros,
@@ -1514,13 +1542,27 @@ impl Scripts {
         self.abertas = Rc::new(abertas);
     }
 
+    /// Algum script lê opacidade, tamanho ou giro?
+    pub fn quer_visual(&self) -> bool {
+        self.usa_visual
+    }
+
+    /// Como cada objeto está desenhado agora (`Transicoes::visuais`).
+    pub fn definir_visual(&mut self, v: HashMap<u64, [f64; 3]>) {
+        self.visual = v;
+    }
+
     /// Algum script escuta teclas, ações ou cliques: só então vale montar a `EntradaScripts`.
     pub fn quer_entrada(&self) -> bool {
         self.le_entrada
             || self.scripts.iter().flat_map(|c| &c.ganchos).any(|g| {
                 matches!(
                     g,
-                    Gancho::Acao(..) | Gancho::Tecla(..) | Gancho::Clicado | Gancho::Tela(_)
+                    Gancho::Acao(..)
+                        | Gancho::Tecla(..)
+                        | Gancho::Clicado
+                        | Gancho::ClicadoEm(_)
+                        | Gancho::Tela(_)
                 )
             })
     }
@@ -1629,6 +1671,16 @@ impl Scripts {
             );
         }
         self.outros = Rc::new(outros);
+        if self.usa_visual || self.usa_ui {
+            self.visto = Rc::new(Visto {
+                visual: std::mem::take(&mut self.visual),
+                ui: if self.usa_ui {
+                    elementos_da_ui(&cena.estado)
+                } else {
+                    HashMap::new()
+                },
+            });
+        }
         if self.usa_arvore {
             self.arvore = Rc::new(arvore_da_cena(cena, self.usa_todos.as_deref()));
         }
@@ -1711,6 +1763,18 @@ impl Scripts {
                     vec![serde_json::json!({"x": x, "y": y})]
                 }
                 (Gancho::Clicado, _) => continue,
+                (Gancho::ClicadoEm(quem), Some((x, y))) => cena
+                    .ids()
+                    .into_iter()
+                    .filter_map(|i| {
+                        info_do_outro(cena, i)
+                            .filter(|o| eh(o, quem))
+                            .map(|o| (i, o))
+                    })
+                    .filter(|(i, _)| clicado(cena, *i, x, y))
+                    .map(|(_, o)| o)
+                    .collect(),
+                (Gancho::ClicadoEm(_), None) => continue,
                 _ => p.disparos(gancho, if da_cena { 0 } else { id }),
             };
             if !vezes.is_empty() {
@@ -1752,12 +1816,31 @@ impl Scripts {
         let ids: Vec<u64> = self.instancias.keys().copied().collect();
         let mut mortos: HashSet<u64> = HashSet::new();
         let agora = std::mem::take(&mut self.entrada);
-        let acontecidos = eventos::Passo::novo(
+        let mut acontecidos = eventos::Passo::novo(
             eventos,
             std::mem::take(&mut self.avisos),
             &self.entrada_antes,
             &agora,
         );
+        if let Some(vivos) = &mut self.vivos {
+            let agora: HashSet<u64> = cena.ids().into_iter().collect();
+            vivos.retain(|id, dados| {
+                let fica = agora.contains(id);
+                if !fica {
+                    acontecidos.vida.push((false, std::mem::take(dados)));
+                }
+                fica
+            });
+            // Na ordem em que nasceram.
+            for id in cena.ids() {
+                if let Entry::Vacant(vaga) = vivos.entry(id) {
+                    if let Some(o) = info_do_outro(cena, id) {
+                        acontecidos.vida.push((true, o.clone()));
+                        vaga.insert(o);
+                    }
+                }
+            }
+        }
         self.entrada_antes = Rc::new(agora);
         self.andar_tarefas(cena, dt, &mut saida, &mut mortos);
         for id in ids {
@@ -1819,13 +1902,8 @@ impl Scripts {
                 Gancho::Tocar(quem) => {
                     let quem = quem.clone();
                     for outro in &novos {
-                        let Some(info) = info_do_outro(cena, *outro).filter(|o| {
-                            quem.is_empty()
-                                || o["nome"] == quem.as_str()
-                                || o["etiquetas"]
-                                    .as_array()
-                                    .is_some_and(|l| l.iter().any(|e| e == quem.as_str()))
-                        }) else {
+                        let Some(info) = info_do_outro(cena, *outro).filter(|o| eh(o, &quem))
+                        else {
                             continue;
                         };
                         let arg = Some(luau::Arg::Outro(info));
@@ -1929,6 +2007,7 @@ impl Scripts {
             lembrados: Rc::clone(&self.lembrados),
             mapas: Rc::clone(&self.mapas),
             entrada_toda: Rc::clone(&self.entrada_antes),
+            visto: Rc::clone(&self.visto),
         };
         let ent = match &o_que {
             Rodar::Continuar(t) => {
@@ -2390,6 +2469,42 @@ fn dentro(cena: &Cena, id: u64, x: f64, y: f64) -> bool {
 }
 
 /// `{id, nome, etiquetas, x, y, largura, altura}` da outra entidade de uma colisão, ou `None` se ela já não existe.
+/// Os dados de `info_do_outro` são de alguém com este nome ou etiqueta? Vazio = qualquer um.
+fn eh(o: &Value, quem: &str) -> bool {
+    quem.is_empty()
+        || o["nome"] == quem
+        || o["etiquetas"]
+            .as_array()
+            .is_some_and(|l| l.iter().any(|e| e == quem))
+}
+
+/// Cada elemento da interface pelo id, sem os filhos.
+fn elementos_da_ui(estado: &Value) -> HashMap<String, Value> {
+    fn ver(l: &Value, r: &mut HashMap<String, Value>) {
+        for e in l.as_array().into_iter().flatten() {
+            if let (Some(id), Some(m)) = (e.get("id").and_then(Value::as_str), e.as_object()) {
+                let sem_filhos = m
+                    .iter()
+                    .filter(|(k, _)| *k != "filhos")
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
+                r.entry(id.to_string()).or_insert(Value::Object(sem_filhos));
+            }
+            ver(&e["filhos"], r);
+        }
+    }
+    let mut r = HashMap::new();
+    ver(&estado["interface"], &mut r);
+    for i in estado["interfaces"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+    {
+        ver(&i["elementos"], &mut r);
+    }
+    r
+}
+
 fn info_do_outro(cena: &Cena, outro: u64) -> Option<Value> {
     let ent = cena.get(outro)?;
     let etiquetas: Vec<Value> = ent

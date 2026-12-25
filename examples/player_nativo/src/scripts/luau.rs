@@ -1082,6 +1082,16 @@ fn parentes<T: 'static, M: UserDataMethods<T>>(m: &mut M, de: fn(&T) -> (Ent, su
     }
 }
 
+/// Opacidade (0 a 1), tamanho (1 = normal) e giro (radianos) como estavam no começo do passo.
+const VISUAIS: [&str; 3] = ["opacidade", "tamanho", "giro"];
+
+fn visual(d: &Dados, id: u64, qual: usize) -> f64 {
+    d.visto
+        .visual
+        .get(&id)
+        .map_or([1.0, 1.0, 0.0][qual], |v| v[qual])
+}
+
 impl UserData for Objeto {
     fn add_fields<F: UserDataFields<Self>>(f: &mut F) {
         f.add_field_method_get("id", |_, o| Ok(o.id as f64));
@@ -1090,6 +1100,9 @@ impl UserData for Objeto {
         }
         f.add_field_method_get("x", |_, o| Ok(o.pos().0));
         f.add_field_method_get("y", |_, o| Ok(o.pos().1));
+        for (i, nome) in VISUAIS.iter().enumerate() {
+            f.add_field_method_get(*nome, move |_, o| Ok(visual(&o.dono.0.borrow(), o.id, i)));
+        }
         for nome in ["existe", "exists"] {
             f.add_field_method_get(nome, |_, o| {
                 Ok(o.dono.0.borrow().arvore.contains_key(&o.id))
@@ -1217,6 +1230,12 @@ impl UserData for Ent {
         }
         f.add_field_method_get("toque_x", |_, e| Ok(e.0.borrow().entrada_toda.ponteiro.0));
         f.add_field_method_get("toque_y", |_, e| Ok(e.0.borrow().entrada_toda.ponteiro.1));
+        for (i, nome) in VISUAIS.iter().enumerate() {
+            f.add_field_method_get(*nome, move |_, e| {
+                let d = e.0.borrow();
+                Ok(visual(&d, d.id, i))
+            });
+        }
         for nome in ["acao", "action"] {
             f.add_field_method_get(nome, |_, e| Ok(e.0.borrow().acao));
         }
@@ -1684,6 +1703,30 @@ impl UserData for Ent {
             pedir(e, atalho("mudar_ui", c)?);
             Ok(())
         });
+        // `nil` = o elemento não existe. O que ele não escreveu vale o padrão do player.
+        metodo!(m, ["get_ui", "ler_ui"], |lua,
+                                          e,
+                                          (Curto(id), Curto(campo)): (
+            Curto,
+            Curto
+        )| {
+            let d = e.0.borrow();
+            let Some(el) = d.visto.ui.get(&id) else {
+                return Ok(L::Nil);
+            };
+            let v = campo.split('.').try_fold(el, |v, k| v.get(k));
+            match (v, campo.as_str()) {
+                (Some(v), _) => para_lua(lua, v, 0),
+                (None, "opacidade" | "alfa") => Ok(L::Number(1.0)),
+                (None, "visivel") => Ok(L::Boolean(true)),
+                (None, "x" | "y") => Ok(L::Number(0.0)),
+                (None, _) => Ok(L::Nil),
+            }
+        });
+        // 1000 → "1K"
+        metodo!(m, ["shorten", "abreviar"], |_, _e, n: f64| Ok(
+            crate::hud_jogo::abreviar_numero(n)
+        ));
         metodo!(m, ["destroy", "destruir"], |_, e, ()| {
             pedir(e, Cmd::Destruir);
             Ok(())

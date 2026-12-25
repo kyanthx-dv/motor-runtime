@@ -119,6 +119,8 @@ pub enum ModoTexto {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextoUi {
     pub modo: ModoTexto,
+    /// 1000 aparece como 1K (só no desenho).
+    pub abreviar: bool,
     partes: Vec<Parte>,
     pub fonte: Option<String>,
     pub tamanho: f32,
@@ -381,6 +383,7 @@ const CHAVES: &[&str] = &[
     "cor",
     "alinhar",
     "modo",
+    "abreviar",
     "valor",
     "max",
     "direcao",
@@ -1075,8 +1078,15 @@ fn elemento(
             if modo != ModoTexto::Auto && w.is_none() {
                 return Err(format!("{onde}: texto com `modo` uma ou quebrar precisa de `w`"));
             }
+            let abreviar = match m.get("abreviar") {
+                None => false,
+                Some(v) => v
+                    .as_bool()
+                    .ok_or_else(|| format!("{onde}: `abreviar` é true ou false"))?,
+            };
             Tipo::Texto(TextoUi {
                 modo,
+                abreviar,
                 partes,
                 fonte,
                 tamanho: g("tamanho", 6.0, 200.0, 20.0)?,
@@ -1787,9 +1797,21 @@ fn quebrar_linhas(texto: &str, max: f32, medir: &dyn Fn(&str) -> f32) -> Vec<Str
     linhas
 }
 
+impl TextoUi {
+    /// Com as variáveis trocadas pelos valores e, se pedido, os números abreviados.
+    fn pronto(&self, estado: &Value) -> String {
+        let t = hud_jogo::expandir(&self.partes, estado);
+        if self.abreviar {
+            hud_jogo::abreviar_texto(&t)
+        } else {
+            t
+        }
+    }
+}
+
 /// O texto já partido como vai para a tela. `altura` limita as linhas (a última que cabe ganha reticências).
 fn linhas_do_texto(t: &TextoUi, largura: f32, altura: Option<f32>, ctx: &Contexto) -> Vec<String> {
-    let texto = hud_jogo::expandir(&t.partes, ctx.estado);
+    let texto = t.pronto(ctx.estado);
     let fonte = match &t.fonte {
         None => None,
         Some(n) => match ctx.fontes.get(n) {
@@ -1998,7 +2020,7 @@ fn desenhar_barra(
 }
 
 fn largura_texto(t: &TextoUi, ctx: &Contexto) -> Option<f32> {
-    let texto = hud_jogo::expandir(&t.partes, ctx.estado);
+    let texto = t.pronto(ctx.estado);
     match &t.fonte {
         Some(nome) => {
             let (x0, x1, _, _) = crate::menu::caixa_ttf(ctx.fontes.get(nome)?, &texto, t.tamanho)?;

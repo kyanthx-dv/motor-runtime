@@ -722,6 +722,16 @@ impl Transicoes {
             .filter(|a| !a.desligada)
     }
 
+    /// `[opacidade, tamanho, giro]` de quem não está no normal (1, 1, 0), para os scripts lerem.
+    pub fn visuais(&self) -> HashMap<u64, [f64; 3]> {
+        self.bases
+            .iter()
+            .map(|(id, b)| (id, &b.visual))
+            .chain(&self.visual)
+            .map(|(id, a)| (*id, [a.alfa, a.escala, a.rot]))
+            .collect()
+    }
+
     /// Contorno do objeto, se tem um ligado.
     pub fn contorno(&self, id: u64) -> Option<crate::contorno::Contorno> {
         self.visual

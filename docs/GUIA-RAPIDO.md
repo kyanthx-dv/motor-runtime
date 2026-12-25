@@ -1034,6 +1034,7 @@ vários toques ao mesmo tempo só se testam no aparelho.
 
 - **`Texto`** (componente): `{"texto": "Loja de {dono}", "tamanho": 14, "cor": [255,255,255], "contorno": {"grossura": 2, "cor": [0,0,0]}, "dy": -30}`. Fica centrado no objeto, cresce com o zoom e desenha por cima do mundo e por baixo da interface. `fonte` e `dx` opcionais. Sem `Retangulo` nem `Sprite`, aparece só o texto.
 - Mudar por script: `e:escrever("Pontos: " .. n)` (o próprio objeto) ou `e:achar("placa"):escrever(n)`. Se o objeto não tem `Texto`, ganha um; corta em 200 letras.
+- `"abreviar": true` (no `Texto` e no elemento `texto` da interface): 1000 aparece como 1K, 1540 como 1.5K; a variável não muda. O texto do mapa acompanha a opacidade do objeto (`Sprite.alfa`).
 - **`estado.modelos`**: `{"arvore": [{...raiz}, {...filho com "Pai": {"id": id da raiz}}]}`. Não aparecem no mapa; nascem com `e:clonar("arvore", x, y)`. Até 64 objetos por modelo.
 - **`estado.tela.renderer`** (ou `player --renderer NOME`): `auto` (padrão), `opengl`, `opengles2`, `direct3d`, `direct3d11`, `direct3d12` ou `software`. O que não existir no aparelho cai no automático, com aviso no console.
 

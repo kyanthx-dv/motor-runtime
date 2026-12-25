@@ -226,6 +226,49 @@ impl ElementoHud {
     }
 }
 
+/// 1000 vira 1K, 1540 vira 1.5K, 2000000 vira 2M (e depois B e T). Nunca arredonda para cima: 999999 é 999.9K.
+pub fn abreviar_numero(n: f64) -> String {
+    let a = n.abs();
+    if !n.is_finite() || a < 1000.0 {
+        return formatar(&serde_json::json!(n));
+    }
+    let (mut v, mut letra) = (a, "");
+    for l in ["K", "M", "B", "T"] {
+        if v < 1000.0 {
+            break;
+        }
+        (v, letra) = (v / 1000.0, l);
+    }
+    let v = ((v * 10.0 + 1e-9).floor() / 10.0).copysign(n);
+    format!("{v}{letra}")
+}
+
+/// Abrevia todos os números de um texto pronto.
+pub(crate) fn abreviar_texto(t: &str) -> String {
+    let mut s = String::new();
+    let mut resto = t;
+    while let Some(i) = resto.find(|c: char| c.is_ascii_digit()) {
+        s.push_str(&resto[..i]);
+        resto = &resto[i..];
+        let mut fim = resto
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(resto.len());
+        // Os decimais só contam quando há número depois do ponto.
+        if let Some(d) = resto[fim..].strip_prefix('.') {
+            let n = d.find(|c: char| !c.is_ascii_digit()).unwrap_or(d.len());
+            if n > 0 {
+                fim += 1 + n;
+            }
+        }
+        match resto[..fim].parse::<f64>() {
+            Ok(n) if n >= 1000.0 => s.push_str(&abreviar_numero(n)),
+            _ => s.push_str(&resto[..fim]),
+        }
+        resto = &resto[fim..];
+    }
+    s + resto
+}
+
 /// `{variavel}` trocada pelo valor; texto com chaves mal fechadas sai como foi escrito.
 pub(crate) fn trocar_variaveis(t: &str, estado: &Value) -> String {
     if !t.contains('{') {
