@@ -431,3 +431,67 @@ fn somar_duas_vezes_no_mesmo_passo_nao_perde_nenhuma() {
     assert!(saida.erros.is_empty(), "{:?}", saida.erros);
     assert_eq!(pontos(&mut c), 30.0);
 }
+
+#[test]
+fn pedidos_do_jogo_saem_conferidos_e_na_ordem() {
+    use crate::pedidos::Pedido;
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            e:tremer(6, 0.3)
+            e:efeito('flash', {cor = {255, 0, 0}, duracao = 0.2})
+            e:particulas('faisca')
+            e:particulas('faisca', 7, 8)
+            e:pausar()
+            e:salvar_jogo()
+            e:dialogo('velho')
+            e:ir_para('fase2', 'circulo', 0.3)
+            e:ir_para('Fase 2')
+            e:efeito('girar')
+            e:reiniciar_cena()
+         end)",
+        &c,
+    );
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(r.jogo.len(), 9, "{:?}", r.jogo);
+    assert!(matches!(&r.jogo[2], Pedido::Particulas(n, ..) if n == "faisca"));
+    assert_eq!(r.jogo[3], Pedido::Particulas("faisca".into(), 7.0, 8.0));
+    assert!(matches!(&r.jogo[7], Pedido::IrPara(n, Some(_)) if n == "fase2"));
+    assert_eq!(r.jogo[8], Pedido::Reiniciar);
+    assert_eq!(r.erros.len(), 2, "{:?}", r.erros);
+}
+
+#[test]
+fn perguntar_espera_a_caixa_fechar_e_devolve_a_resposta() {
+    use crate::pedidos::Pedido;
+    let mut c = cena();
+    c.estado["vars"]["dialogo_aberto"] = json!(false);
+    c.estado["vars"]["dialogo_resposta"] = json!(0);
+    let mut s = novo(
+        "quando('comecar', function(e)
+            falar('Ana', 'Oi')
+            local r = perguntar('Ana', 'Vamos?', 'Sim', 'Não')
+            jogo.pontos = r
+         end)",
+        &c,
+    );
+    let fala = |r: &SaidaScripts| match &r.jogo[..] {
+        [Pedido::Fala { texto, opcoes, .. }] => (texto.clone(), opcoes.len()),
+        o => panic!("{o:?}"),
+    };
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(fala(&r), ("Oi".to_string(), 0));
+    c.var_definir("dialogo_aberto", &json!(true)).unwrap();
+    for _ in 0..3 {
+        assert!(s.passo(&mut c, 0.1, &[], false).jogo.is_empty());
+    }
+    c.var_definir("dialogo_aberto", &json!(false)).unwrap();
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(fala(&r), ("Vamos?".to_string(), 2));
+    c.var_definir("dialogo_aberto", &json!(true)).unwrap();
+    passos(&mut s, &mut c, 2, 0.1);
+    c.var_definir("dialogo_aberto", &json!(false)).unwrap();
+    c.var_definir("dialogo_resposta", &json!(2)).unwrap();
+    assert!(passos(&mut s, &mut c, 1, 0.1).is_empty());
+    assert_eq!(pontos(&mut c), 2.0);
+}

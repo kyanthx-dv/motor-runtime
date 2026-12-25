@@ -1,0 +1,1356 @@
+{
+ "formato": 1,
+ "estado": {
+  "tipo": "rpg",
+  "filtro_imagem": "nitido",
+  "cenas": [
+   "caverna"
+  ],
+  "persistir": [
+   "moedas"
+  ],
+  "vars": {
+   "moedas": 0
+  },
+  "ordenar_por_y": true,
+  "camera": {
+   "modo": "seguir",
+   "seguir": "jogador",
+   "x": 400,
+   "y": 225,
+   "zoom": 2,
+   "suavizar": 6
+  },
+  "interface": [
+   {
+    "id": "moedas",
+    "tipo": "texto",
+    "texto": "Moedas: {moedas}",
+    "ancora": "topo",
+    "y": 14,
+    "fonte": "motor/padrao.ttf",
+    "tamanho": 22,
+    "cor": [
+     255,
+     220,
+     110
+    ]
+   }
+  ],
+  "dados": {
+   "mochila": []
+  },
+  "id_jogo": "exemplo-lua-jogo",
+  "camadas": [
+   {
+    "id": "ceu",
+    "fator": 0,
+    "itens": [
+     {
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 450,
+      "cor": [
+       74,
+       112,
+       72
+      ]
+     }
+    ]
+   },
+   {
+    "id": "chao",
+    "fator": 1,
+    "itens": [
+     {
+      "forma": "arredondado",
+      "x": 591,
+      "y": 118,
+      "w": 19,
+      "h": 6,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 334,
+      "y": 176,
+      "w": 33,
+      "h": 9,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 460,
+      "y": 198,
+      "w": 16,
+      "h": 7,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 370,
+      "y": 291,
+      "w": 46,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 428,
+      "y": 317,
+      "w": 46,
+      "h": 9,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 611,
+      "y": 108,
+      "w": 15,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 388,
+      "y": 253,
+      "w": 38,
+      "h": 11,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 606,
+      "y": 359,
+      "w": 24,
+      "h": 7,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 270,
+      "y": 208,
+      "w": 15,
+      "h": 7,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 316,
+      "y": 178,
+      "w": 22,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 413,
+      "y": 183,
+      "w": 42,
+      "h": 11,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 526,
+      "y": 358,
+      "w": 37,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 335,
+      "y": 318,
+      "w": 24,
+      "h": 11,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 516,
+      "y": 326,
+      "w": 29,
+      "h": 12,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 292,
+      "y": 345,
+      "w": 46,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 488,
+      "y": 322,
+      "w": 43,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 440,
+      "y": 323,
+      "w": 45,
+      "h": 8,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 316,
+      "y": 175,
+      "w": 31,
+      "h": 12,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 308,
+      "y": 245,
+      "w": 46,
+      "h": 11,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 309,
+      "y": 196,
+      "w": 45,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 500,
+      "y": 128,
+      "w": 35,
+      "h": 5,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 614,
+      "y": 187,
+      "w": 20,
+      "h": 5,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 444,
+      "y": 115,
+      "w": 31,
+      "h": 8,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 499,
+      "y": 144,
+      "w": 22,
+      "h": 9,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 275,
+      "y": 197,
+      "w": 17,
+      "h": 11,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 609,
+      "y": 106,
+      "w": 17,
+      "h": 10,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 334,
+      "y": 178,
+      "w": 29,
+      "h": 5,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 192,
+      "y": 148,
+      "w": 18,
+      "h": 5,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 170,
+      "y": 100,
+      "w": 37,
+      "h": 9,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 215,
+      "y": 170,
+      "w": 25,
+      "h": 5,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 347,
+      "y": 112,
+      "w": 29,
+      "h": 7,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 168,
+      "y": 92,
+      "w": 36,
+      "h": 6,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 296,
+      "y": 262,
+      "w": 45,
+      "h": 5,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 307,
+      "y": 319,
+      "w": 16,
+      "h": 9,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 536,
+      "y": 295,
+      "w": 23,
+      "h": 12,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 265,
+      "y": 137,
+      "w": 34,
+      "h": 6,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 162,
+      "y": 319,
+      "w": 22,
+      "h": 11,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 399,
+      "y": 353,
+      "w": 34,
+      "h": 7,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 597,
+      "y": 264,
+      "w": 30,
+      "h": 9,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     },
+     {
+      "forma": "arredondado",
+      "x": 460,
+      "y": 304,
+      "w": 15,
+      "h": 7,
+      "raio": 5,
+      "cor": [
+       84,
+       124,
+       80
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "jogador",
+   "Transform": {
+    "x": 360,
+    "y": 240
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/jogador.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   },
+   "Etiquetas": [
+    "jogador"
+   ],
+   "Body": {
+    "w": 14,
+    "h": 10,
+    "massa": 1
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   }
+  },
+  {
+   "id": 2,
+   "nome": "ana",
+   "Transform": {
+    "x": 440,
+    "y": 225
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/fazendeira.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   },
+   "Body": {
+    "w": 16,
+    "h": 12,
+    "tipo": "estatico"
+   },
+   "Script": {
+    "arquivo": "scripts/ana.luau"
+   }
+  },
+  {
+   "id": 10,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 300,
+    "y": 265
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 11,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 549,
+    "y": 312
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 12,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 259,
+    "y": 156
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 13,
+   "nome": "pedra",
+   "Transform": {
+    "x": 190,
+    "y": 315
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 18,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pedra.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 14,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 328,
+    "y": 140
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 15,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 321,
+    "y": 198
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 16,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 314,
+    "y": 219
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 17,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 604,
+    "y": 243
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 18,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 279,
+    "y": 194
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 19,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 328,
+    "y": 300
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 20,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 612,
+    "y": 282
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 21,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 271,
+    "y": 236
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 22,
+   "nome": "pedra",
+   "Transform": {
+    "x": 323,
+    "y": 155
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 18,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pedra.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 23,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 610,
+    "y": 263
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 24,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 614,
+    "y": 370
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 25,
+   "nome": "pedra",
+   "Transform": {
+    "x": 391,
+    "y": 326
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 18,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pedra.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 26,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 327,
+    "y": 330
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 27,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 262,
+    "y": 229
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 28,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 312,
+    "y": 132
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 29,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 203,
+    "y": 346
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 30,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 445,
+    "y": 351
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 31,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 254,
+    "y": 210
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 32,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 505,
+    "y": 335
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 33,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 274,
+    "y": 292
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 34,
+   "nome": "pedra",
+   "Transform": {
+    "x": 562,
+    "y": 274
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 18,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pedra.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 35,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 281,
+    "y": 275
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 36,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 609,
+    "y": 141
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 37,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 322,
+    "y": 231
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  },
+  {
+   "id": 38,
+   "nome": "pinheiro",
+   "Transform": {
+    "x": 328,
+    "y": 345
+   },
+   "Retangulo": {
+    "w": 24,
+    "h": 42,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Sprite": {
+    "arquivo": "sprites/pinheiro.png",
+    "origem": {
+     "x": 0.5,
+     "y": 0.9
+    }
+   }
+  }
+ ]
+}

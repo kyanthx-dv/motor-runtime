@@ -5,11 +5,6 @@
   "scripts": [
    "scripts/mapa.luau"
   ],
-  "fundo": [
-   24,
-   30,
-   38
-  ],
   "vars": {
    "madeira": 0,
    "ajuda": "Toque numa árvore e depois em Machado"

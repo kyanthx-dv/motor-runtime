@@ -106,6 +106,7 @@ Sem `camera`, o mundo é a própria tela (800 × 450).
 **Lua com eventos e espera** (recomendado para jogos novos): `quando("botao", "atacar", function(e) ... esperar(0.5) ... end)`,
 `a_cada`, avisos entre scripts, `jogo.pontos += 1` e scripts da própria cena (`"scripts": ["scripts/mapa.luau"]` em
 `estado`, sem precisar de objeto). Tabela completa em `docs/SCRIPT-API.md`; exemplo em `jogos/exemplo-lua-eventos`.
+Também falam com o jogador, trocam de cena, mexem na câmera e soltam partículas prontas: `jogos/exemplo-lua-jogo`.
 
 ### Rhai
 

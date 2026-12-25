@@ -231,6 +231,34 @@ fn emissor(v: &Value, onde: &str) -> Result<Emissor, String> {
 }
 
 /// Lê `estado.particulas`. Ausente = nenhum emissor.
+/// Emissores que já vêm no player, para o `particulas` dos scripts. Um de mesmo nome em `estado.particulas` vence.
+pub fn prontos() -> &'static BTreeMap<String, Emissor> {
+    static P: std::sync::OnceLock<BTreeMap<String, Emissor>> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        ler(&serde_json::json!({"particulas": {
+            "faisca": {"cor": [255, 214, 64], "cor_fim": [255, 80, 0], "tamanho": [3, 6], "tamanho_fim": 0,
+                "vida": [0.3, 0.6], "velocidade": [60, 220], "gravidade": 420, "quantidade": 14, "forma": "losango"},
+            "explosao": {"cor": [255, 190, 60], "cor_fim": [90, 40, 30], "tamanho": [8, 18], "tamanho_fim": 2,
+                "vida": [0.3, 0.7], "velocidade": [80, 320], "quantidade": 30, "opacidade_fim": 0, "forma": "circulo"},
+            "fumaca": {"cor": [170, 170, 170], "cor_fim": [90, 90, 90], "tamanho": [8, 14], "tamanho_fim": 26,
+                "vida": [0.7, 1.3], "velocidade": [10, 45], "angulo": [240, 300], "gravidade": -30,
+                "quantidade": 10, "opacidade": 0.6, "opacidade_fim": 0, "forma": "circulo"},
+            "poeira": {"cor": [190, 165, 130], "tamanho": [3, 7], "tamanho_fim": 1, "vida": [0.25, 0.5],
+                "velocidade": [20, 80], "angulo": [190, 350], "quantidade": 8, "opacidade": 0.7,
+                "opacidade_fim": 0, "forma": "circulo"},
+            "brilho": {"cor": [255, 245, 170], "tamanho": [4, 9], "tamanho_fim": 0, "vida": [0.4, 0.9],
+                "velocidade": [15, 70], "gravidade": -40, "quantidade": 10, "forma": "estrela"},
+            "folhas": {"cor": [96, 170, 70], "cor_fim": [170, 140, 50], "tamanho": [5, 9], "vida": [0.7, 1.3],
+                "velocidade": [40, 130], "angulo": [200, 340], "gravidade": 160, "quantidade": 12,
+                "opacidade_fim": 0, "forma": "losango"},
+            "confete": {"cor": [255, 90, 140], "cor_fim": [90, 170, 255], "tamanho": [4, 8], "vida": [0.8, 1.5],
+                "velocidade": [120, 320], "angulo": [230, 310], "gravidade": 380, "quantidade": 30,
+                "opacidade_fim": 0}
+        }}))
+        .unwrap_or_default()
+    })
+}
+
 pub fn ler(estado: &Value) -> Result<BTreeMap<String, Emissor>, String> {
     let mut saida = BTreeMap::new();
     let Some(v) = estado.get("particulas") else {
@@ -626,5 +654,10 @@ mod testes {
         s.emitir(&e, 0.0, 0.0);
         s.avancar(50.0);
         assert!(s.desenhos()[0].x <= 10.0 + 1e-9);
+    }
+
+    #[test]
+    fn emissores_prontos_sao_validos() {
+        assert_eq!(prontos().len(), 7);
     }
 }

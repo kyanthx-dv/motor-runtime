@@ -5,6 +5,7 @@ use super::eventos::Gancho;
 use super::{Cmd, Dados, Ent, Foto, MAX_OPERACOES};
 use crate::interfaces::{Acao, Pedido};
 use crate::matematica::{lerp, Aleatorio, Ruido};
+use crate::pedidos;
 use mlua::{
     AnyUserData, FromLua, Function, Lua, MultiValue, Table, Thread, ThreadStatus, UserData,
     UserDataFields, UserDataMethods, Value as L, VmState,
@@ -93,6 +94,25 @@ local function esperar_ate(f, max)
     return true
 end
 return esperar, esperar_quadro, esperar_ate
+"#;
+
+const FALAS: &str = r#"
+local abrir, ler, quadro = ...
+local function esperarCaixa() while ler("dialogo_aberto") do quadro() end end
+local function falar(quem, texto)
+    esperarCaixa()
+    abrir(quem, texto)
+    quadro()
+    esperarCaixa()
+end
+local function perguntar(quem, texto, ...)
+    esperarCaixa()
+    abrir(quem, texto, ...)
+    quadro()
+    esperarCaixa()
+    return ler("dialogo_resposta") or 0
+end
+return falar, perguntar
 "#;
 
 /// `dados` da chamada atual, convertido só se o script pedir.
@@ -376,6 +396,46 @@ fn preparar_eventos(lua: &Lua) -> mlua::Result<()> {
             .and_then(|a| a.0.clone())
             .ok_or_else(|| mlua::Error::runtime("só funciona dentro das funções do script"))
     }
+    // `falar(quem, texto)` e `perguntar(quem, texto, respostas...)`: abrem a caixa e esperam ela fechar.
+    let abrir = lua.create_function(|lua, args: MultiValue| {
+        let mut t = Vec::new();
+        for v in args {
+            t.push(match v {
+                L::String(s) if s.as_bytes().len() <= 4 * pedidos::MAX_FALA => {
+                    s.to_str()?.to_string()
+                }
+                L::Nil => String::new(),
+                v => match numero(&v) {
+                    Some(n) => n.to_string(),
+                    None => {
+                        return Err(mlua::Error::runtime(format!(
+                            "falar/perguntar: esperava um texto, veio {}",
+                            v.type_name()
+                        )))
+                    }
+                },
+            });
+        }
+        let mut t = t.into_iter();
+        let (quem, texto) = (t.next().unwrap_or_default(), t.next().unwrap_or_default());
+        let p = pedidos::fala(quem, texto, t.collect()).map_err(mlua::Error::runtime)?;
+        pedir(&ativo(lua)?, Cmd::Jogo(p));
+        Ok(())
+    })?;
+    let ler_var = lua.create_function(|lua, Curto(k): Curto| {
+        let e = ativo(lua)?;
+        let d = e.0.borrow();
+        leitura(lua, d.vars.get(&k))
+    })?;
+    let (falar, perguntar): (Function, Function) = lua.load(FALAS).set_name("=falar").call((
+        abrir,
+        ler_var,
+        g.get::<Function>("esperar_quadro")?,
+    ))?;
+    g.set("say", &falar)?;
+    g.set("falar", falar)?;
+    g.set("ask", &perguntar)?;
+    g.set("perguntar", perguntar)?;
     let magica = |ler: Function, escrever: Function| -> mlua::Result<Table> {
         let (t, m) = (lua.create_table()?, lua.create_table()?);
         m.set("__index", ler)?;
@@ -823,6 +883,12 @@ fn peso(c: &Cmd) -> usize {
         Cmd::ChamarEm(_, comando, args) => comando.len() + mapa(args),
         Cmd::Clonar { modelo, .. } => modelo.len(),
         Cmd::Interface(p) => p.nome.len(),
+        Cmd::Jogo(pedidos::Pedido::Fala {
+            quem,
+            texto,
+            opcoes,
+        }) => quem.len() + texto.len() + opcoes.iter().map(String::len).sum::<usize>(),
+        Cmd::Particulas(n, _) | Cmd::Animar(n) => n.len(),
         Cmd::Dados(n, op) => {
             n.len()
                 + match op {
@@ -840,6 +906,10 @@ fn pedir_interface(e: &Ent, a: Acao, nome: &str, efeito: Option<Curto>, duracao:
     let efeito = efeito.map(|c| c.0);
     let r = Pedido::de_script(a, nome, efeito.as_deref(), duracao);
     pedir(e, r.map_or_else(Cmd::Erro, Cmd::Interface));
+}
+
+fn pedir_jogo(e: &Ent, r: Result<pedidos::Pedido, String>) {
+    pedir(e, r.map_or_else(Cmd::Erro, Cmd::Jogo));
 }
 
 fn pedir_tempo(e: &Ent, r: Result<crate::tempo::Pedido, String>) {
@@ -1288,6 +1358,91 @@ impl UserData for Ent {
         });
         metodo!(m, ["stop", "parar"], |_, e, ()| {
             pedir(e, Cmd::Parar);
+            Ok(())
+        });
+        metodo!(m, ["go_to_scene", "ir_para"], |_,
+                                                e,
+                                                (Curto(n), t, d): (
+            Curto,
+            Option<Curto>,
+            Option<f64>
+        )| {
+            pedir_jogo(e, pedidos::ir_para(&n, t.as_ref().map(|t| t.0.as_str()), d));
+            Ok(())
+        });
+        metodo!(m, ["animate", "animar"], |_, e, Curto(n): Curto| {
+            pedir(e, Cmd::Animar(n));
+            Ok(())
+        });
+        metodo!(m, ["restart_scene", "reiniciar_cena"], |_, e, ()| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::Reiniciar));
+            Ok(())
+        });
+        metodo!(m, ["dialogue", "dialogo"], |_, e, Curto(n): Curto| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::Dialogo(n)));
+            Ok(())
+        });
+        metodo!(m, ["pause", "pausar"], |_, e, ()| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::Pausar));
+            Ok(())
+        });
+        metodo!(m, ["save_game", "salvar_jogo"], |_, e, ()| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::Salvar));
+            Ok(())
+        });
+        metodo!(m, ["shake", "tremer"], |_,
+                                         e,
+                                         (forca, dur): (
+            Option<f64>,
+            Option<f64>
+        )| {
+            let mut o = Map::new();
+            o.insert("forca".into(), json!(forca.unwrap_or(8.0)));
+            o.insert("duracao".into(), json!(dur.unwrap_or(0.4)));
+            pedir_jogo(e, pedidos::efeito("tremer", o));
+            Ok(())
+        });
+        metodo!(m, ["effect", "efeito"], |_,
+                                          e,
+                                          (Curto(tipo), t): (
+            Curto,
+            Option<Table>
+        )| {
+            let mut o = Map::new();
+            if let Some(t) = t {
+                for par in t.pairs::<Curto, L>().take(8) {
+                    let (Curto(k), v) = par?;
+                    let v = completo(&v)
+                        .ok_or_else(|| mlua::Error::runtime(format!("efeito: `{k}` inválido")))?;
+                    o.insert(k, v);
+                }
+            }
+            pedir_jogo(e, pedidos::efeito(&tipo, o));
+            Ok(())
+        });
+        metodo!(m, ["particles", "particulas"], |_,
+                                                 e,
+                                                 (Curto(n), x, y): (
+            Curto,
+            Option<f64>,
+            Option<f64>
+        )| {
+            let onde = x.zip(y).filter(|(x, y)| x.is_finite() && y.is_finite());
+            pedir(e, Cmd::Particulas(n, onde));
+            Ok(())
+        });
+        metodo!(
+            m,
+            ["camera_follow", "camera_seguir"],
+            |_, e, n: Option<Curto>| {
+                let n = n.map_or_else(String::new, |c| c.0);
+                pedir(e, Cmd::Camera(pedidos::Camera::Seguir(n)));
+                Ok(())
+            }
+        );
+        metodo!(m, ["camera_zoom"], |_, e, (z, d): (f64, Option<f64>)| {
+            let r = pedidos::Camera::zoom(z, d.unwrap_or(0.0));
+            pedir(e, r.map_or_else(Cmd::Erro, Cmd::Camera));
             Ok(())
         });
         metodo!(m, ["open_interface", "abrir_interface"], |_,
