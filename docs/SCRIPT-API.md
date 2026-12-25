@@ -151,6 +151,8 @@ end)
 - Três tipos de variável: `local x` (só naquela função), `e.vars.x` (só daquele objeto; a mesma memória de
   `e:salvar`/`e:obter`) e `jogo.x` (do jogo inteiro; precisa existir em `estado.vars`). `jogo.x` mostra na hora o que o
   script escreveu; `e:ler("x")` continua com o valor de antes do passo.
+- `e:objeto("porta")` (ou pelo id, `e:objeto(outro.id)`) devolve qualquer objeto da cena, com as mesmas funções de um
+  filho (`x`, `y`, `interpolar`, `destruir`, `chamar`...), ou `nil` se não existe. Com nomes repetidos, vem o primeiro.
 - Laço sem fim precisa de espera dentro: `while true do ... esperar(0.5) end`.
 - O mesmo evento pode disparar de novo enquanto a função anterior espera: as duas andam juntas. Para impedir, use uma
   marca (`if e.vars.ocupado then return end`). No máximo 64 funções esperando por objeto.
