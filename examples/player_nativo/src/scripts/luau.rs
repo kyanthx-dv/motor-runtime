@@ -857,6 +857,44 @@ impl UserData for Ent {
                 Ok(())
             },
         );
+        // Atalhos do `interpolar` (ver `transicoes::atalho`); o tempo é opcional.
+        fn atalho(nome: &str, campos: Vec<(&str, L)>) -> mlua::Result<Cmd> {
+            let erro = |m: String| mlua::Error::runtime(m);
+            let mut m = serde_json::Map::new();
+            for (k, v) in campos {
+                if v.is_nil() {
+                    continue;
+                }
+                let v = completo(&v).ok_or_else(|| erro(format!("{nome}: `{k}` inválido")))?;
+                m.insert(k.into(), v);
+            }
+            let p = crate::transicoes::atalho(nome, &m, "script").map_err(erro)?;
+            Ok(Cmd::Prop(None, Box::new(p)))
+        }
+        metodo!(m, ["colorize", "colorir"], |_, e, (cor, dur): (L, L)| {
+            pedir(e, atalho("colorir", vec![("cor", cor), ("duracao", dur)])?);
+            Ok(())
+        });
+        metodo!(m, ["cover", "cobrir"], |_, e, (cor, dur): (L, L)| {
+            pedir(e, atalho("cobrir", vec![("cor", cor), ("duracao", dur)])?);
+            Ok(())
+        });
+        metodo!(m, ["rainbow", "arco_iris"], |_, e, s: L| {
+            pedir(e, atalho("arco_iris", vec![("segundos", s)])?);
+            Ok(())
+        });
+        metodo!(m, ["set_ui", "mudar_ui"], |_,
+                                            e,
+                                            (id, campo, v, dur): (
+            L,
+            L,
+            L,
+            L
+        )| {
+            let c = vec![("id", id), ("campo", campo), ("valor", v), ("duracao", dur)];
+            pedir(e, atalho("mudar_ui", c)?);
+            Ok(())
+        });
         metodo!(m, ["destroy", "destruir"], |_, e, ()| {
             pedir(e, Cmd::Destruir);
             Ok(())

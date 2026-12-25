@@ -715,6 +715,24 @@ fn acao(
                 pedido: Box::new(pedido),
             })
         }
+        "colorir" | "cobrir" | "arco_iris" | "mudar_ui" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: {chave} precisa ser um objeto"))?;
+            let pedido = Box::new(crate::transicoes::atalho(chave, m, onde)?);
+            let alvo = match m.get("alvo").and_then(Value::as_str) {
+                Some("a") => Some(AlvoChamada::A),
+                Some("b") => Some(AlvoChamada::B),
+                Some(n) if !n.is_empty() => Some(AlvoChamada::Nome(n.to_string())),
+                _ if chave == "mudar_ui" => None,
+                _ => {
+                    return Err(format!(
+                        "{onde}: {chave} precisa de `alvo` (\"a\", \"b\" ou o nome de um objeto)"
+                    ))
+                }
+            };
+            Ok(Acao::Interpolar { alvo, pedido })
+        }
         "tingir" | "piscar" => {
             let m = corpo
                 .as_object()

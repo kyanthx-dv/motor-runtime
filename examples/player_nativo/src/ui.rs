@@ -48,6 +48,8 @@ pub struct Sombra {
     pub y: f32,
     pub cor: Cor,
     pub alfa: f32,
+    /// Quantos pixels a borda leva a desaparecer (0 = borda dura).
+    pub suave: f32,
 }
 
 /// Imagem PNG de fundo (de `assets/`). Com `fatias` [esq, topo, dir, base] (pixels da imagem) vira 9-slice: os cantos
@@ -56,6 +58,26 @@ pub struct Sombra {
 pub struct ImagemUi {
     pub arquivo: String,
     pub fatias: Option<[f32; 4]>,
+    /// Cor que multiplica a imagem (branco = igual): uma imagem branca fica exatamente desta cor.
+    pub cor: Cor,
+    pub alfa: f32,
+    /// Tamanho do maior canto na tela, em pixels lógicos (`None` = o da imagem, 1:1).
+    pub canto: Option<f32>,
+    /// Só a silhueta, toda de `cor` (sombra de uma imagem). Não vem do JSON.
+    pub silhueta: bool,
+}
+
+impl ImagemUi {
+    /// Quanto os cantos do 9-slice crescem ou encolhem na tela.
+    pub fn escala_do_canto(&self) -> f32 {
+        let maior = self
+            .fatias
+            .map_or(0.0, |f| f.into_iter().fold(0.0, f32::max));
+        match self.canto {
+            Some(c) if maior > 0.0 => c / maior,
+            _ => 1.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -126,6 +148,8 @@ pub enum Tipo {
 #[derive(Debug, Clone, PartialEq)]
 pub struct JoystickUi {
     pub cor_botao: Cor,
+    /// Imagem da bolinha, no lugar do círculo desenhado.
+    pub bola: Option<ImagemUi>,
     pub config: JoyConfig,
 }
 
@@ -163,6 +187,8 @@ pub struct AlternarUi {
     pub variavel: String,
     pub ligado: Estilo,
     pub cor_botao: Cor,
+    /// Segundos para deslizar entre desligado e ligado (0 = na hora).
+    pub duracao: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -207,6 +233,8 @@ pub struct Elemento {
     pub entrada: Option<String>,
     /// Controle que some quando o jogador usa teclado/mouse (os do dev ficam por padrão; só os padrão do motor somem).
     pub some_com_teclado: bool,
+    /// `so_em`: aparece só no `celular` (`Some(true)`) ou só no `pc` (`Some(false)`).
+    pub so_em: Option<bool>,
 }
 
 /// Filhos em fila: `coluna` (de cima para baixo) ou `linha` (da esquerda para a direita), com `espaco` entre eles e
@@ -235,8 +263,8 @@ pub enum Cmd {
     Texto(TextoTtf, u8),
     /// Liga (`Some`) ou desliga (`None`) o recorte: nada é desenhado fora do retângulo.
     Recorte(Option<RetF>),
-    /// Imagem de `assets/` (opacidade 0 a 255, destino); com `fatias`, é 9-slice.
-    Imagem(String, Option<[f32; 4]>, u8, RetF),
+    /// Imagem (opacidade 0 a 255, destino); com `fatias`, é 9-slice.
+    Imagem(ImagemUi, u8, RetF),
 }
 
 const CHAVES: &[&str] = &[
@@ -244,9 +272,11 @@ const CHAVES: &[&str] = &[
     "vars",
     "mover",
     "zona_morta",
+    "bola",
     "tipo",
     "arquivo",
     "fatias",
+    "canto",
     "x",
     "y",
     "ancora",
@@ -260,6 +290,8 @@ const CHAVES: &[&str] = &[
     "filhos",
     "entrada",
     "some_com_teclado",
+    "so_em",
+    "duracao",
     "forma",
     "cor_texto",
     "variavel",
@@ -314,7 +346,7 @@ fn imagem_de(v: &Value, onde: &str) -> Result<ImagemUi, String> {
         .as_object()
         .ok_or_else(|| format!("{onde}: precisa ser um objeto (arquivo, fatias)"))?;
     for k in m.keys() {
-        if k != "arquivo" && k != "fatias" {
+        if !["arquivo", "fatias", "cor", "alfa", "canto"].contains(&k.as_str()) {
             return Err(format!("{onde}: chave desconhecida \"{k}\""));
         }
     }
@@ -342,9 +374,18 @@ fn imagem_de(v: &Value, onde: &str) -> Result<ImagemUi, String> {
             ))
         }
     };
+    let opcional = |k: &str, max: f64| m.get(k).map(|v| num(v, onde, k, 0.0, max)).transpose();
     Ok(ImagemUi {
         arquivo: arquivo.to_string(),
         fatias,
+        cor: m
+            .get("cor")
+            .map(|c| cor_de(c, onde, "cor"))
+            .transpose()?
+            .unwrap_or(Cor(255, 255, 255)),
+        alfa: opcional("alfa", 1.0)?.unwrap_or(1.0),
+        canto: opcional("canto", 1024.0)?,
+        silhueta: false,
     })
 }
 
@@ -355,8 +396,16 @@ pub fn imagens_usadas(elementos: &[Elemento]) -> Vec<String> {
             let estilos = [Some(&e.estilo)]
                 .into_iter()
                 .chain([e.hover.as_ref(), e.pressionado.as_ref()].map(|x| x.map(|v| &v.estilo)));
-            for est in estilos.flatten() {
-                if let Some(i) = &est.imagem {
+            let bola = match &e.tipo {
+                Tipo::Joystick(j) => j.bola.as_ref(),
+                _ => None,
+            };
+            for i in estilos
+                .flatten()
+                .filter_map(|x| x.imagem.as_ref())
+                .chain(bola)
+            {
+                {
                     if !v.contains(&i.arquivo) {
                         v.push(i.arquivo.clone());
                     }
@@ -377,6 +426,16 @@ pub fn fatiar(
     tam: (u32, u32),
     fatias: [f32; 4],
 ) -> Vec<((i32, i32, u32, u32), RetF)> {
+    fatiar_em(destino, tam, fatias, 1.0)
+}
+
+/// Como `fatiar`, com os cantos ampliados ou reduzidos por `escala` na tela.
+pub fn fatiar_em(
+    destino: RetF,
+    tam: (u32, u32),
+    fatias: [f32; 4],
+    escala: f32,
+) -> Vec<((i32, i32, u32, u32), RetF)> {
     let (iw, ih) = (tam.0 as f32, tam.1 as f32);
     let [mut l, mut t, mut r, mut b] = fatias.map(|f| f.max(0.0));
     if l + r > iw {
@@ -389,8 +448,8 @@ pub fn fatiar(
         t *= k;
         b *= k;
     }
-    // Margens na tela: proporção 1:1 com a imagem, mas nunca passam do destino.
-    let (mut dl, mut dr, mut dt, mut db) = (l, r, t, b);
+    // Margens na tela: proporção 1:1 com a imagem (ou a pedida), mas nunca passam do destino.
+    let (mut dl, mut dr, mut dt, mut db) = (l * escala, r * escala, t * escala, b * escala);
     if dl + dr > destino.w {
         let k = destino.w / (dl + dr).max(0.0001);
         dl *= k;
@@ -522,7 +581,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             .ok_or_else(|| format!("{onde}.sombra: precisa ser um objeto"))?;
         let o = format!("{onde}.sombra");
         for k in sm.keys() {
-            if !["x", "y", "cor", "alfa"].contains(&k.as_str()) {
+            if !["x", "y", "cor", "alfa", "suave"].contains(&k.as_str()) {
                 return Err(format!("{o}: chave desconhecida \"{k}\""));
             }
         }
@@ -534,6 +593,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             x: get("x", -200.0, 200.0, 0.0)?,
             y: get("y", -200.0, 200.0, 4.0)?,
             alfa: get("alfa", 0.0, 1.0, 0.5)?,
+            suave: get("suave", 0.0, 64.0, 0.0)?,
             cor: sm
                 .get("cor")
                 .map(|c| cor_de(c, &o, "cor"))
@@ -784,8 +844,10 @@ fn expandir_imagem(v: &Value, onde: &str) -> Result<Value, String> {
         .remove("arquivo")
         .ok_or_else(|| format!("{onde}: imagem precisa de `arquivo`"))?;
     let mut im = serde_json::json!({"arquivo": arquivo});
-    if let Some(f) = p.remove("fatias") {
-        im["fatias"] = f;
+    for k in ["fatias", "cor", "canto"] {
+        if let Some(v) = p.remove(k) {
+            im[k] = v;
+        }
     }
     let mut est = p
         .remove("estilo")
@@ -1002,6 +1064,10 @@ fn elemento(
                     .map(|c| cor_de(c, &onde, "cor_botao"))
                     .transpose()?
                     .unwrap_or(Cor(255, 255, 255)),
+                bola: m
+                    .get("bola")
+                    .map(|b| imagem_de(b, &format!("{onde}.bola")))
+                    .transpose()?,
                 config: JoyConfig { vars, mover, zona },
             })
         }
@@ -1038,6 +1104,7 @@ fn elemento(
                     variavel: var.to_string(),
                     ligado,
                     cor_botao,
+                    duracao: g("duracao", 0.0, 5.0, 0.0)?,
                 })
             } else {
                 if !matches!(vars.get(var), Some(Value::Number(_))) {
@@ -1093,6 +1160,20 @@ fn elemento(
             .as_object()
             .cloned()
             .ok_or_else(|| format!("{o}: precisa ser um objeto"))?;
+        // `imagem` sem `arquivo` muda só o que diz (a cor, por exemplo): o resto é o da imagem do `estilo`.
+        if let Some(Value::Object(im)) = obj.get_mut("imagem") {
+            if !im.contains_key("arquivo") {
+                if let Some(base) = m
+                    .get("estilo")
+                    .and_then(|e| e.get("imagem"))
+                    .and_then(Value::as_object)
+                {
+                    for (k, v) in base {
+                        im.entry(k.clone()).or_insert_with(|| v.clone());
+                    }
+                }
+            }
+        }
         let opacidade = obj
             .remove("opacidade")
             .map(|x| num(&x, &o, "opacidade", 0.0, 1.0))
@@ -1124,6 +1205,12 @@ fn elemento(
         Some(v) => v
             .as_bool()
             .ok_or_else(|| format!("{onde}: `some_com_teclado` é true ou false"))?,
+    };
+    let so_em = match m.get("so_em").map(Value::as_str) {
+        None => None,
+        Some(Some("celular")) => Some(true),
+        Some(Some("pc")) => Some(false),
+        _ => return Err(format!("{onde}: `so_em` é \"celular\" ou \"pc\"")),
     };
     let clicavel = match m.get("clicavel") {
         None => {
@@ -1257,6 +1344,7 @@ fn elemento(
         layout,
         entrada,
         some_com_teclado,
+        so_em,
     })
 }
 
@@ -1381,15 +1469,61 @@ fn gradiente_de(e: &Estilo) -> Option<Gradiente> {
     }
 }
 
+/// Sombra suave: a mesma forma várias vezes, da maior para a menor. Devolve quanto cada camada cresce para fora (pixels
+/// inteiros, para os pedaços do 9-slice encostarem) e a opacidade dela; empilhadas, vão de nada a `alfa` numa curva suave.
+fn camadas_da_sombra(suave: f32, alfa: f32) -> Vec<(f32, f32)> {
+    let s = suave.round() as i32;
+    if s < 1 {
+        return vec![(0.0, alfa)];
+    }
+    let n = (2 * s).clamp(2, 20);
+    let mut feito = 0.0f32;
+    let mut saida = Vec::new();
+    for i in 0..=n {
+        let u = (i + 1) as f32 / (n + 1) as f32;
+        let alvo = alfa.clamp(0.0, 0.995) * u * u * (3.0 - 2.0 * u);
+        // O que falta para o alvo, já arredondado para os 256 níveis que a tela tem.
+        let a = f32::from(alfa8(1.0 - (1.0 - alvo) / (1.0 - feito))) / 255.0;
+        if a > 0.0 {
+            feito = 1.0 - (1.0 - feito) * (1.0 - a);
+            saida.push(((s as f32 * (1.0 - 2.0 * i as f32 / n as f32)).round(), a));
+        }
+    }
+    saida
+}
+
 /// Desenha a forma de um estilo (sombra, preenchimento e borda) dentro de `r`.
 fn desenhar_forma(e: &Estilo, r: RetF, opac: f32, saida: &mut Vec<Cmd>) {
     let raio = e.raio.unwrap_or(0.0);
     if let Some(s) = &e.sombra {
-        let p = forma::preencher(r.w, r.h, raio, s.cor, None);
-        pecas_para_cmds(p, (r.x + s.x, r.y + s.y), opac * s.alfa, saida);
+        for (d, alfa) in camadas_da_sombra(s.suave, opac * s.alfa) {
+            let onde = RetF {
+                x: r.x + s.x - d,
+                y: r.y + s.y - d,
+                w: r.w + 2.0 * d,
+                h: r.h + 2.0 * d,
+            };
+            if onde.w < 1.0 || onde.h < 1.0 {
+                continue;
+            }
+            // Com imagem, a sombra é a silhueta dela; sem, é a forma do estilo.
+            if let Some(im) = &e.imagem {
+                let maior = im.fatias.map_or(0.0, |f| f.into_iter().fold(0.0, f32::max));
+                let sombra = ImagemUi {
+                    cor: s.cor,
+                    silhueta: true,
+                    canto: (maior > 0.0).then(|| (im.canto.unwrap_or(maior) + d).max(1.0).round()),
+                    ..im.clone()
+                };
+                saida.push(Cmd::Imagem(sombra, alfa8(alfa), onde));
+            } else {
+                let p = forma::preencher(onde.w, onde.h, (raio + d).max(0.0), s.cor, None);
+                pecas_para_cmds(p, (onde.x, onde.y), alfa, saida);
+            }
+        }
     }
     if let Some(im) = &e.imagem {
-        saida.push(Cmd::Imagem(im.arquivo.clone(), im.fatias, alfa8(opac), r));
+        saida.push(Cmd::Imagem(im.clone(), alfa8(opac * im.alfa), r));
         return;
     }
     if let Some(c) = e.cor {
@@ -1619,6 +1753,7 @@ fn dimensoes(e: &Elemento, pai: RetF, ctx: &Contexto) -> (f32, f32) {
 fn aparece(e: &Elemento, passo: &Passo) -> bool {
     e.visivel
         && !(passo.inter.teclado && e.some_com_teclado)
+        && e.so_em.is_none_or(|c| c == passo.inter.celular)
         && regras::avaliar(&e.se, passo.ctx.estado)
 }
 
@@ -1726,17 +1861,21 @@ fn percorrer(
                     .and_then(|v| v.get(&a.variavel))
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
-                if ligado {
+                // No meio da transição o trilho ligado aparece aos poucos por cima do desligado.
+                let k = match passo.knobs.get(&e.indice) {
+                    Some(&(t, _)) if a.duracao > 0.0 => t * t * (3.0 - 2.0 * t),
+                    _ => f32::from(u8::from(ligado)),
+                };
+                if k > 0.0 {
                     // O trilho ligado repete a forma do estilo com as cores de `ligado`.
-                    let est = sobrepor(&estilo, &a.ligado);
-                    desenhar_forma(&est, caixa, opac, saida);
+                    let est = Estilo {
+                        sombra: if k < 1.0 { None } else { estilo.sombra.clone() },
+                        ..sobrepor(&estilo, &a.ligado)
+                    };
+                    desenhar_forma(&est, caixa, opac * k, saida);
                 }
                 let d = (caixa.h - 4.0).max(1.0);
-                let x = if ligado {
-                    caixa.x + caixa.w - d - 2.0
-                } else {
-                    caixa.x + 2.0
-                };
+                let x = caixa.x + 2.0 + (caixa.w - d - 4.0) * k;
                 let botao = Estilo {
                     cor: Some(a.cor_botao),
                     raio: Some(d / 2.0),
@@ -1764,7 +1903,7 @@ fn percorrer(
                     w: d,
                     h: d,
                 };
-                if e.estilo.cor.is_none() && e.estilo.borda.is_none() {
+                if e.estilo.cor.is_none() && e.estilo.borda.is_none() && e.estilo.imagem.is_none() {
                     let base = Estilo {
                         cor: Some(Cor(150, 150, 160)),
                         raio: Some(d / 2.0),
@@ -1779,6 +1918,7 @@ fn percorrer(
                 let botao = Estilo {
                     cor: Some(j.cor_botao),
                     raio: Some(kd / 2.0),
+                    imagem: j.bola.clone(),
                     ..Estilo::default()
                 };
                 desenhar_forma(
@@ -1789,7 +1929,7 @@ fn percorrer(
                         w: kd,
                         h: kd,
                     },
-                    opac * 0.85,
+                    if j.bola.is_some() { opac } else { opac * 0.85 },
                     saida,
                 );
             }
@@ -1878,6 +2018,32 @@ fn percorrer(
     }
 }
 
+/// Anda `dt` segundos a passagem de cada interruptor com `duracao` (0 = desligado, 1 = ligado) em `passos`, por índice.
+/// Quem aparece pela primeira vez já começa no lugar.
+pub fn avancar_interruptores(
+    elementos: &[Elemento],
+    estado: &Value,
+    dt: f32,
+    passos: &mut HashMap<usize, (f32, f32)>,
+) {
+    for e in elementos {
+        if let Tipo::Alternar(a) = &e.tipo {
+            if a.duracao > 0.0 {
+                let ligado = estado
+                    .get("vars")
+                    .and_then(|v| v.get(&a.variavel))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let alvo = f32::from(u8::from(ligado));
+                let k = &mut passos.entry(e.indice).or_insert((alvo, 0.0)).0;
+                let anda = dt / a.duracao;
+                *k += (alvo - *k).clamp(-anda, anda);
+            }
+        }
+        avancar_interruptores(&e.filhos, estado, dt, passos);
+    }
+}
+
 /// Um elemento clicável na tela neste quadro (já recortado pelos pais).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Alvo {
@@ -1901,6 +2067,8 @@ pub struct Interacao {
     pub pressionado: Option<usize>,
     /// Teclado/mouse em uso: some quem tem `some_com_teclado`.
     pub teclado: bool,
+    /// Aparelho de toque (celular): decide quem tem `so_em`.
+    pub celular: bool,
 }
 
 pub struct Montagem {
@@ -3546,7 +3714,7 @@ mod testes {
             .count();
         assert_eq!(n, 2);
         assert!(m.cmds.iter().any(
-            |c| matches!(c, Cmd::Imagem(a, Some(f), _, _) if a == "ui/b.png" && *f == [6.0; 4])
+            |c| matches!(c, Cmd::Imagem(i, _, _) if i.arquivo == "ui/b.png" && i.fatias == Some([6.0; 4]))
         ));
         let els = ler(&estado(json!([
             {"id":"p","tipo":"painel","w":1,"h":1,"estilo":{"imagem":{"arquivo":"ui/b.png"}},
@@ -3571,5 +3739,184 @@ mod testes {
             json!([{"id":"a","tipo":"imagem","arquivo":"a.png","fatias":[1,2],"w":1,"h":1}])
         )
         .contains("fatias"));
+    }
+
+    #[test]
+    fn hover_so_com_a_cor_da_imagem_herda_o_resto() {
+        let l = |v: Value| ler(&json!({"interface": [v]}));
+        let e = l(json!({"id": "b", "tipo": "botao", "w": 9, "h": 9,
+            "estilo": {"imagem": {"arquivo": "motor/arredondado.png", "fatias": 24, "canto": 12, "cor": [1, 2, 3]}},
+            "hover": {"imagem": {"cor": [9, 9, 9]}}}))
+        .unwrap();
+        let (base, h) = (
+            e[0].estilo.imagem.clone().unwrap(),
+            e[0].hover.as_ref().unwrap().estilo.imagem.clone().unwrap(),
+        );
+        assert_eq!(
+            h,
+            ImagemUi {
+                cor: Cor(9, 9, 9),
+                ..base
+            }
+        );
+        // Sem imagem no estilo não há o que herdar.
+        assert!(l(json!({"id": "b", "tipo": "botao", "w": 9, "h": 9, "hover": {"imagem": {"cor": [9, 9, 9]}}})).is_err());
+    }
+
+    #[test]
+    fn imagem_com_cor_e_canto_e_bola_do_joystick() {
+        let e = ler(&json!({"interface": [
+            {"id": "b", "tipo": "botao", "w": 100, "h": 40, "estilo": {"imagem":
+                {"arquivo": "motor/arredondado.png", "fatias": 24, "canto": 12, "cor": [1, 2, 3], "alfa": 0.5}}},
+            {"id": "j", "tipo": "joystick", "w": 100, "h": 100, "estilo": {"imagem": {"arquivo": "motor/circulo.png"}},
+             "bola": {"arquivo": "motor/bola.png"}},
+            {"tipo": "imagem", "arquivo": "x.png", "cor": [9, 8, 7], "w": 5, "h": 5}]}))
+        .unwrap();
+        assert_eq!(
+            imagens_usadas(&e),
+            [
+                "motor/arredondado.png",
+                "motor/circulo.png",
+                "motor/bola.png",
+                "x.png"
+            ]
+        );
+        let im = e[0].estilo.imagem.as_ref().unwrap();
+        assert_eq!(
+            (im.cor, im.alfa, im.escala_do_canto()),
+            (Cor(1, 2, 3), 0.5, 0.5)
+        );
+        assert_eq!(e[2].estilo.imagem.as_ref().unwrap().cor, Cor(9, 8, 7));
+        let r = RetF {
+            x: 0.0,
+            y: 0.0,
+            w: 100.0,
+            h: 40.0,
+        };
+        let p = fatiar_em(r, (64, 64), [24.0; 4], 0.5);
+        assert_eq!((p[0].1.w, p[0].1.h), (12.0, 12.0));
+        assert_eq!(p.len(), 9);
+        // Com imagem na base, o joystick não desenha o círculo padrão por cima.
+        let est = json!({});
+        let fontes = HashMap::new();
+        let ctx = Contexto {
+            estado: &est,
+            fontes: &fontes,
+        };
+        let m = montar(
+            &e[1..2],
+            &ctx,
+            (800.0, 450.0),
+            &Interacao::default(),
+            &HashMap::new(),
+            &HashMap::new(),
+        );
+        assert_eq!(m.cmds.len(), 2, "{:?}", m.cmds);
+    }
+
+    #[test]
+    fn sombra_de_imagem_e_a_silhueta_dela() {
+        let e = estado(json!([{"tipo": "painel", "w": 50, "h": 50, "estilo": {
+            "imagem": {"arquivo": "motor/circulo.png", "cor": [9, 9, 9]},
+            "sombra": {"x": 2, "y": 4, "cor": [1, 2, 3], "alfa": 0.4}}}]));
+        let m = montar_com(&e, Interacao::default());
+        assert_eq!(m.cmds.len(), 2, "sem retângulo atrás");
+        let Cmd::Imagem(s, a, r) = &m.cmds[0] else {
+            panic!()
+        };
+        assert!(s.silhueta && s.cor == Cor(1, 2, 3));
+        assert_eq!((*a, r.x, r.y, r.w), (102, 2.0, 4.0, 50.0));
+        assert!(matches!(&m.cmds[1], Cmd::Imagem(i, 255, _) if !i.silhueta));
+    }
+
+    #[test]
+    fn sombra_suave_soma_a_opacidade_pedida() {
+        assert_eq!(camadas_da_sombra(0.0, 0.4), [(0.0, 0.4)]);
+        let c = camadas_da_sombra(8.0, 0.5);
+        assert!(
+            c[0].0 >= 7.0 && c[0].1 < 0.03,
+            "começa quase invisível: {c:?}"
+        );
+        assert_eq!(c.last().unwrap().0, -8.0);
+        assert!(c.windows(2).all(|p| p[0].0 > p[1].0));
+        let soma = 1.0 - c.iter().fold(1.0, |f, (_, a)| f * (1.0 - a));
+        assert!((soma - 0.5).abs() < 0.01, "{soma}");
+        let e = estado(json!([{"tipo": "painel", "w": 10, "h": 10, "estilo": {
+            "imagem": {"arquivo": "motor/arredondado.png", "fatias": 24, "canto": 6},
+            "sombra": {"suave": 8}}}]));
+        // As camadas maiores do que a própria forma somem quando não cabem.
+        let m = montar_com(&e, Interacao::default());
+        assert!(m.cmds.len() > 6 && m.cmds.len() < 17, "{}", m.cmds.len());
+        assert!(ler(&estado(
+            json!([{"tipo": "painel", "w": 5, "h": 5, "estilo": {"sombra": {"suave": 99}}}])
+        ))
+        .is_err());
+    }
+
+    #[test]
+    fn so_em_celular_ou_pc() {
+        let e = estado(json!([
+            {"tipo": "painel", "w": 5, "h": 5, "so_em": "celular", "estilo": {"cor": [1, 1, 1]}},
+            {"tipo": "painel", "w": 5, "h": 5, "so_em": "pc", "estilo": {"cor": [2, 2, 2]}},
+            {"tipo": "painel", "w": 5, "h": 5, "estilo": {"cor": [3, 3, 3]}}]));
+        let cores = |celular| -> Vec<u8> {
+            let m = montar_com(
+                &e,
+                Interacao {
+                    celular,
+                    ..Interacao::default()
+                },
+            );
+            m.cmds
+                .iter()
+                .filter_map(|c| match c {
+                    Cmd::Ret(c, ..) => Some(c.0),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(cores(true), [1, 3]);
+        assert_eq!(cores(false), [2, 3]);
+        assert!(ler(&estado(
+            json!([{"tipo": "painel", "w": 5, "h": 5, "so_em": "tv"}])
+        ))
+        .is_err());
+    }
+
+    #[test]
+    fn interruptor_desliza_ate_o_outro_lado() {
+        let mut e = json!({"vars": {"som": false}, "interface": [{"id": "i", "tipo": "alternar", "variavel": "som",
+            "w": 64, "h": 32, "duracao": 0.2, "estilo": {"cor": [1, 1, 1]}}]});
+        let els = ler(&e).unwrap();
+        let mut p = HashMap::new();
+        avancar_interruptores(&els, &e, 0.1, &mut p);
+        assert_eq!(p[&els[0].indice].0, 0.0, "começa no lugar");
+        e["vars"]["som"] = json!(true);
+        avancar_interruptores(&els, &e, 0.1, &mut p);
+        assert!((p[&els[0].indice].0 - 0.5).abs() < 1e-5);
+        let fontes = HashMap::new();
+        let m = montar(
+            &els,
+            &Contexto {
+                estado: &e,
+                fontes: &fontes,
+            },
+            (800.0, 450.0),
+            &Interacao::default(),
+            &HashMap::new(),
+            &p,
+        );
+        let bola: Vec<f32> = m
+            .cmds
+            .iter()
+            .filter_map(|c| match c {
+                Cmd::Ret(Cor(255, 255, 255), 255, r) => Some(r.x),
+                _ => None,
+            })
+            .collect();
+        let esq = bola.iter().copied().fold(f32::MAX, f32::min);
+        assert!((17.0..=20.0).contains(&esq), "no meio do caminho: {esq}");
+        avancar_interruptores(&els, &e, 9.0, &mut p);
+        assert_eq!(p[&els[0].indice].0, 1.0);
     }
 }

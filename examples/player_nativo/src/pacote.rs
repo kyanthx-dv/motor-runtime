@@ -23,8 +23,11 @@ pub struct AssetCache {
 }
 
 impl AssetCache {
+    /// A imagem do jogo ou, se não houver, a de dentro do player com esse nome (sempre à mão, sem declarar nada).
     pub fn obter(&self, caminho: &str) -> Option<&(runtime_core::sprite::PngInfo, AssetBytes)> {
-        self.png.get(caminho)
+        self.png
+            .get(caminho)
+            .or_else(|| crate::recursos::imagem(caminho))
     }
 }
 const LADO_PADRAO: u32 = 6;
@@ -383,18 +386,6 @@ pub fn carregar_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, S
 
 /// Fonte lisa que vem dentro do player: `"fonte": "motor/padrao.ttf"` vale em qualquer jogo, sem arquivo em `assets/`.
 pub const FONTE_PADRAO: &str = "motor/padrao.ttf";
-const BYTES_FONTE_PADRAO: &[u8] = include_bytes!("recursos/LiberationSans-Bold.ttf");
-
-/// Um arquivo do jogo com o mesmo caminho vence a fonte de dentro do player.
-fn ler_fonte<F>(arq: &str, ler: &mut F) -> Result<Vec<u8>, String>
-where
-    F: FnMut(&str) -> Result<Vec<u8>, String>,
-{
-    match ler(arq) {
-        Err(_) if arq == FONTE_PADRAO => Ok(BYTES_FONTE_PADRAO.to_vec()),
-        r => r,
-    }
-}
 
 /// Carrega todos os Sprite v1 antes do primeiro quadro. A chave é o caminho JSON
 /// exato; não há normalização que permita trocar maiúsculas ou atravessar assets/.
@@ -402,6 +393,13 @@ pub fn carregar_texto_com_assets<F>(texto: &str, mut ler: F) -> Result<Pacote, S
 where
     F: FnMut(&str) -> Result<Vec<u8>, String>,
 {
+    // Um arquivo do jogo com o mesmo caminho vence o de dentro do player (`motor/...`).
+    let mut ler = |caminho: &str| match ler(caminho) {
+        Err(e) => crate::recursos::embutido(caminho)
+            .map(<[u8]>::to_vec)
+            .ok_or(e),
+        r => r,
+    };
     let mut pacote = carregar_texto(texto)?;
     pacote.assets = carregar_assets(&pacote.cena, |caminho| ler(caminho))?;
     for (nome, arquivo) in crate::audio::ler_sons(&pacote.cena.estado)? {
@@ -416,8 +414,7 @@ where
         if !vistas.insert(arq.clone()) {
             continue;
         }
-        let bytes =
-            ler_fonte(&arq, &mut ler).map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
+        let bytes = ler(&arq).map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
@@ -428,7 +425,7 @@ where
         if !vistas.insert(arq.clone()) {
             continue;
         }
-        let bytes = ler_fonte(&arq, &mut ler).map_err(|m| format!("interface ({arq}): {m}"))?;
+        let bytes = ler(&arq).map_err(|m| format!("interface ({arq}): {m}"))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("interface ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
@@ -440,8 +437,7 @@ where
             .and_then(|m| m.estilo.fonte)
             .filter(|arq| vistas.insert(arq.clone()))
     {
-        let bytes =
-            ler_fonte(&arq, &mut ler).map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
+        let bytes = ler(&arq).map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
         let fonte = crate::texto_ttf::Fonte::de_bytes(&bytes)
             .map_err(|m| format!("estado.menus.estilo ({arq}): {m}"))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
@@ -481,7 +477,7 @@ where
         }
     }
     for arq in caminhos {
-        let bytes = ler_fonte(&arq, &mut ler).map_err(|e| format!("script {arq}: {e}"))?;
+        let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
         if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {
             return Err(format!(
                 "script {arq}: passa de {} bytes",
@@ -594,6 +590,16 @@ where
         }
         let info = &cache.png[&t.arquivo].0;
         crate::tilemap::conferir(m, info.largura, info.altura)?;
+    }
+    // Imagens de `Aparencia`.
+    for caminho in crate::aparencia::imagens(&crate::aparencia::bases(cena)?) {
+        if cache.png.contains_key(&caminho) {
+            continue;
+        }
+        let bytes = ler(&caminho).map_err(|e| format!("Aparencia.imagem ({caminho}): {e}"))?;
+        let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+            .map_err(|e| format!("Aparencia.imagem ({caminho}): {e}"))?;
+        cache.png.insert(caminho, (info, Arc::new(bytes)));
     }
     // Imagens da interface (`estilo.imagem`): carregadas junto; erro de `estado.interface` aparece depois, ao ler.
     if let Ok(conjunto) = crate::interfaces::ler(&cena.estado) {
