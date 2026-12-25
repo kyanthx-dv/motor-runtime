@@ -1,0 +1,51 @@
+//! `tests/dados/blocos_todos.luau` sai do editor (test/blocos_test.dart, `BLOCOS_SAIDA`): usa todos os blocos da
+//! programação visual. Aqui ele roda no motor de verdade.
+use player_nativo::{pacote, scripts::Scripts, transicoes::Transicoes};
+use serde_json::json;
+
+#[test]
+fn todos_os_blocos_do_editor_rodam_no_motor() {
+    let texto = include_str!("dados/blocos_todos.luau");
+    let mut cena = pacote::carregar_texto(&json!({
+        "formato": 1,
+        "estado": {
+            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0},
+            "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
+            "interfaces": {"loja": {"elementos": []}}
+        },
+        "entidades": [
+            {"id": 1, "nome": "alvo", "Transform": {"x": 50, "y": 5}, "Retangulo": {"w": 8, "h": 8, "cor": [1, 2, 3]}},
+            {"id": 2, "nome": "heroi", "Transform": {"x": 0, "y": 0}, "Velocity": {"vx": 0, "vy": 0},
+             "Contorno": {"grossura": 2}, "vida": {"atual": 100}, "Script": {"arquivo": "scripts/a.luau"}}
+        ]
+    })
+    .to_string())
+    .unwrap()
+    .cena;
+    let mut s = Scripts::novo(&[("scripts/a.luau".into(), texto.into())], &cena).unwrap();
+    let mut t = Transicoes::default();
+    let (mut erros, mut criados) = (Vec::new(), 0);
+    for _ in 0..120 {
+        let saida = s.passo(&mut cena, 1.0 / 60.0, &[], false);
+        erros.extend(saida.erros);
+        criados += saida.criados.len();
+        for (id, p) in saida.props {
+            if let Err(e) = t.pedir(&mut cena, id, p) {
+                erros.push(e);
+            }
+        }
+        t.avancar(&mut cena, 1.0 / 60.0);
+        cena.flush();
+    }
+    assert!(erros.is_empty(), "{erros:?}");
+    // 8 + 3, até 15, meu bloco (+5) e a chance de 100% (+100).
+    assert_eq!(cena.var_ler("pontos").unwrap().as_f64(), Some(120.0));
+    assert_eq!(cena.var_ler("fim").unwrap().as_f64(), Some(1.0));
+    assert_eq!(cena.var_ler("meios").unwrap().as_f64(), Some(4.0));
+    assert_eq!(cena.numero(2, "Transform", "x"), Some(300.0));
+    assert_eq!(cena.numero(2, "Transform", "y"), Some(120.0));
+    // Duas somas seguidas no mesmo passo.
+    assert_eq!(cena.numero(2, "vida", "atual"), Some(80.0));
+    assert!(cena.get(1).is_none(), "o alvo foi destruído");
+    assert_eq!(criados, 1);
+}

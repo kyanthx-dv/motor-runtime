@@ -392,3 +392,42 @@ fn clicar_no_filho_vale_para_o_pai() {
     s.passo(&mut c, 0.1, &[], false);
     assert_eq!(pontos(&mut c), 1.0);
 }
+
+#[test]
+fn objeto_pelo_nome_ou_pelo_id() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            local m = e:objeto('modelo')
+            jogo.nome = m.nome .. tostring(e:objeto('nada')) .. tostring(e:objeto(m.id).x == m.x)
+            e:objeto(m.id):destruir()
+         end)",
+        &c,
+    );
+    let saida = s.passo(&mut c, 0.1, &[], false);
+    assert!(
+        saida.erros.is_empty() && saida.destruiu,
+        "{:?}",
+        saida.erros
+    );
+    assert_eq!(var(&mut c, "nome"), json!("modeloniltrue"));
+}
+
+#[test]
+fn somar_duas_vezes_no_mesmo_passo_nao_perde_nenhuma() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            local m = e:objeto('modelo')
+            local antes = m.x
+            for i = 1, 3 do
+                m:interpolar('Transform.x', m:atributo('Transform', 'x') + 10, 0)
+            end
+            jogo.pontos = m.x - antes
+         end)",
+        &c,
+    );
+    let saida = s.passo(&mut c, 0.1, &[], false);
+    assert!(saida.erros.is_empty(), "{:?}", saida.erros);
+    assert_eq!(pontos(&mut c), 30.0);
+}

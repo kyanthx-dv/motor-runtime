@@ -732,6 +732,22 @@ fn argumentos(t: Option<Table>) -> Map<String, Value> {
     .unwrap_or_default()
 }
 
+/// Guarda o que um `interpolar` sem duração acabou de escrever.
+fn anotar(e: &Ent, id: u64, prop: &str, para: &L, dur: f64) {
+    if let Some(v) = numero(para).filter(|_| dur <= 0.0) {
+        let d = e.0.borrow();
+        d.escritas.borrow_mut().insert((id, prop.to_string()), v);
+    }
+}
+
+fn escrito(d: &Dados, id: u64, comp: &str, campo: &str) -> Option<f64> {
+    let l = d.escritas.borrow();
+    if l.is_empty() {
+        return None;
+    }
+    l.get(&(id, format!("{comp}.{campo}"))).copied()
+}
+
 fn ler_interpolar(
     prop: &str,
     para: &L,
@@ -845,8 +861,10 @@ struct Objeto {
 
 impl Objeto {
     fn pos(&self) -> (f64, f64) {
-        if let Some(n) = self.dono.0.borrow().arvore.get(&self.id) {
-            self.visto.set((n.x, n.y));
+        let d = self.dono.0.borrow();
+        if let Some(n) = d.arvore.get(&self.id) {
+            let novo = |c: &str, v: f64| escrito(&d, self.id, "Transform", c).unwrap_or(v);
+            self.visto.set((novo("x", n.x), novo("y", n.y)));
         }
         self.visto.get()
     }
@@ -936,6 +954,9 @@ impl UserData for Objeto {
                 nome,
                 |lua, o, (Curto(comp), Curto(attr)): (Curto, Curto)| {
                     let d = o.dono.0.borrow();
+                    if let Some(v) = escrito(&d, o.id, &comp, &attr) {
+                        return Ok(L::Number(v));
+                    }
                     let v = atributo(d.arvore.get(&o.id).and_then(|n| n.comps.get(&comp)), &attr);
                     para_lua(lua, &v.unwrap_or(Value::Null), 0)
                 },
@@ -960,6 +981,7 @@ impl UserData for Objeto {
             "interpolar",
             |_, o, (Curto(prop), para, dur, opcoes): (Curto, L, f64, Option<Table>)| {
                 let p = ler_interpolar(&prop, &para, dur, opcoes)?.1;
+                anotar(&o.dono, o.id, &prop, &para, dur);
                 pedir(&o.dono, Cmd::PropEm(o.id, Box::new(p)));
                 Ok(())
             },
@@ -1052,7 +1074,11 @@ impl UserData for Ent {
             Curto,
             Curto
         )| {
-            let v = atributo(e.0.borrow().comps.get(&c), &a);
+            let d = e.0.borrow();
+            if let Some(v) = escrito(&d, d.id, &c, &a) {
+                return Ok(L::Number(v));
+            }
+            let v = atributo(d.comps.get(&c), &a);
             leitura(lua, v.as_ref())
         });
         metodo!(m, ["attr_of", "atributo_de"], |lua,
@@ -1090,6 +1116,21 @@ impl UserData for Ent {
                 },
             );
             Ok(())
+        });
+        // Qualquer objeto da cena, pelo nome (o primeiro que tiver) ou pelo id; `nil` se não existe.
+        metodo!(m, ["object", "objeto"], |lua, e, qual: L| {
+            let a = Rc::clone(&e.0.borrow().arvore);
+            let achado = match &qual {
+                L::String(n) => {
+                    let n = n.to_str()?;
+                    a.iter()
+                        .filter(|(_, no)| no.nome == *n)
+                        .map(|(id, _)| *id)
+                        .min()
+                }
+                v => numero(v).filter(|i| *i >= 0.0).map(|i| i as u64),
+            };
+            objeto(lua, e, &a, achado)
         });
         // Vale no próximo passo, para todo `quando("aviso", nome, ...)` do jogo.
         m.add_method("avisar", |_, e, (Curto(n), v): (Curto, L)| {
@@ -1187,6 +1228,10 @@ impl UserData for Ent {
             "interpolar",
             |_, e, (Curto(prop), para, dur, opcoes): (Curto, L, f64, Option<Table>)| {
                 let (alvo, p) = ler_interpolar(&prop, &para, dur, opcoes)?;
+                if alvo.is_none() {
+                    let id = e.0.borrow().id;
+                    anotar(e, id, &prop, &para, dur);
+                }
                 pedir(e, Cmd::Prop(alvo, Box::new(p)));
                 Ok(())
             },

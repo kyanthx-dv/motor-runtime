@@ -191,7 +191,29 @@ impl Obj {
     }
 }
 
-fn arvore_da_cena(cena: &Cena) -> HashMap<u64, No> {
+/// Componentes que os scripts leem com `atributo("Nome", ...)`: só eles são copiados dos objetos sem parentes.
+fn componentes_lidos(fontes: &[(String, String)]) -> Vec<String> {
+    let mut nomes = Vec::new();
+    for (_, t) in fontes {
+        for marca in ["atributo(", "attr("] {
+            for resto in t.split(marca).skip(1) {
+                let resto = resto.trim_start();
+                let Some(aspas) = resto.chars().next().filter(|c| matches!(c, '"' | '\'')) else {
+                    continue;
+                };
+                if let Some((n, _)) = resto[1..].split_once(aspas) {
+                    if !nomes.iter().any(|x| x == n) {
+                        nomes.push(n.to_string());
+                    }
+                }
+            }
+        }
+    }
+    nomes
+}
+
+/// `todos` = componentes a copiar dos objetos sem pai nem filhos; `None` deixa esses objetos de fora.
+fn arvore_da_cena(cena: &Cena, todos: Option<&[String]>) -> HashMap<u64, No> {
     let mut filhos: BTreeMap<u64, Vec<u64>> = BTreeMap::new();
     let mut pais: HashMap<u64, u64> = HashMap::new();
     for id in cena.ids() {
@@ -201,8 +223,11 @@ fn arvore_da_cena(cena: &Cena) -> HashMap<u64, No> {
         }
     }
     let envolvidos: HashSet<u64> = filhos.keys().chain(pais.keys()).copied().collect();
-    envolvidos
-        .into_iter()
+    let ids: Vec<u64> = match todos {
+        Some(_) => cena.ids(),
+        None => envolvidos.iter().copied().collect(),
+    };
+    ids.into_iter()
         .filter_map(|id| {
             let e = cena.get(id)?;
             let mut f = filhos.get(&id).cloned().unwrap_or_default();
@@ -211,7 +236,16 @@ fn arvore_da_cena(cena: &Cena) -> HashMap<u64, No> {
                 nome: e.nome.clone(),
                 x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
                 y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
-                comps: e.para_json(),
+                comps: if envolvidos.contains(&id) {
+                    e.para_json()
+                } else {
+                    todos
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|n| e.componente(n).map(|c| (n.clone(), c)))
+                        .collect::<serde_json::Map<String, Value>>()
+                        .into()
+                },
                 pai: pais.get(&id).copied(),
                 filhos: f,
             };
@@ -308,6 +342,10 @@ fn registrar_parentes(e: &mut Engine) {
     );
 }
 
+/// Números que `interpolar(prop, valor, 0)` escreveu neste passo, por objeto: quem lê de novo no mesmo passo já vê o
+/// valor novo (duas somas seguidas na mesma vida não se perdem).
+type Escritas = Rc<RefCell<HashMap<(u64, String), f64>>>;
+
 struct Dados {
     id: u64,
     nome: String,
@@ -338,6 +376,7 @@ struct Dados {
     novas: serde_json::Map<String, Value>,
     /// A função do script já acabou: o que sobrou guardado não pede mais nada.
     morto: bool,
+    escritas: Escritas,
 }
 
 /// A entidade vista pelo script (compartilhada entre o Rust e o Rhai só durante uma chamada).
@@ -1166,6 +1205,9 @@ pub struct Scripts {
     outros: Rc<HashMap<String, serde_json::Map<String, Value>>>,
     /// Algum script procura pai ou filho: só então a árvore é montada a cada passo.
     usa_arvore: bool,
+    /// Algum script usa `e:objeto(...)`: a árvore leva todos os objetos (dos sem parentes, só estes componentes).
+    usa_todos: Option<Vec<String>>,
+    escritas: Escritas,
     arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -1309,8 +1351,14 @@ impl Scripts {
                 .iter()
                 .any(|p| t.contains(p))
         });
+        let usa_todos = fontes
+            .iter()
+            .any(|(_, t)| t.contains(":objeto(") || t.contains(":object("))
+            .then(|| componentes_lidos(&fontes));
         Ok(Scripts {
-            usa_arvore,
+            usa_arvore: usa_arvore || usa_todos.is_some(),
+            usa_todos,
+            escritas: Escritas::default(),
             arvore: Rc::new(HashMap::new()),
             usa_outros,
             outros: Rc::new(HashMap::new()),
@@ -1421,9 +1469,10 @@ impl Scripts {
                 }
             }
         }
+        self.escritas.borrow_mut().clear();
         self.outros = Rc::new(outros);
         if self.usa_arvore {
-            self.arvore = Rc::new(arvore_da_cena(cena));
+            self.arvore = Rc::new(arvore_da_cena(cena, self.usa_todos.as_deref()));
         }
         *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(()));
     }
@@ -1717,6 +1766,7 @@ impl Scripts {
             peso: 0,
             novas: serde_json::Map::new(),
             morto: false,
+            escritas: Rc::clone(&self.escritas),
         };
         let ent = match &o_que {
             Rodar::Continuar(t) => {
