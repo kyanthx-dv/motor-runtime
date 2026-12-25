@@ -610,7 +610,10 @@ impl Controle {
             return;
         }
         self.d.falas.insert(DO_SCRIPT.to_string(), nos);
-        self.resposta = 0;
+        // Uma fala na fila não apaga a resposta que outro script ainda vai ler.
+        if !opcoes.is_empty() {
+            self.resposta = 0;
+        }
         self.atual = Some((DO_SCRIPT.to_string(), 0));
         self.entrar();
     }
@@ -1030,6 +1033,7 @@ mod testes {
         assert_eq!(var(&mut c, "dialogo_n"), json!(2), "opções na última caixa");
         c.escolher(2);
         assert_eq!(var(&mut c, "dialogo_quem"), json!("Bia"));
+        assert_eq!(var(&mut c, "dialogo_resposta"), json!(2));
         c.confirmar();
         c.confirmar();
         assert!(!c.aberto());

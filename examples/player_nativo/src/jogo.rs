@@ -1134,6 +1134,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut falar_toque: Option<(f32, f32)> = None;
     // Clique ou toque fora da interface, para o `quando("clicado")` dos scripts.
     let mut toque_scripts: Option<(f32, f32)> = None;
+    // O dedo ou o mouse apertado agora começou fora da interface.
+    let mut toque_na_tela = false;
     // Mouse/dedo para as variáveis `mouse_*` (só as que o jogo declara em `estado.vars`).
     let mut ponteiro_tela: (f32, f32) = (0.0, 0.0);
     let mut ponteiro_apertado = false;
@@ -1493,6 +1495,25 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
                 _ => {}
             }
+            toque_na_tela &= ponteiro_apertado;
+            // Jogo sem interface: todo clique ou toque é na tela.
+            if modo_pacote && !menu_aberto(&menu) && interface.is_empty() && telas.vazio() {
+                let p = match &ev {
+                    Event::MouseButtonDown {
+                        mouse_btn: MouseButton::Left,
+                        which,
+                        ..
+                    } if *which != MOUSE_DO_TOQUE => Some(ponteiro_tela),
+                    Event::FingerDown { x, y, .. } => {
+                        Some(ponto_logico(&render, cfg_tela.modo, tela_viva, *x, *y))
+                    }
+                    _ => None,
+                };
+                if p.is_some() {
+                    toque_scripts = p;
+                    toque_na_tela = true;
+                }
+            }
             // Interface (`estado.interface`): olha o mouse e o toque antes do resto, sem tirar o evento dos outros.
             if modo_pacote && !menu_aberto(&menu) && (!interface.is_empty() || !telas.vazio()) {
                 match &ev {
@@ -1521,6 +1542,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         let ev = ponteiro_ui.apertar(p);
                         if ev.is_empty() && !ponteiro_ui.sobre_algo() {
                             toque_scripts = Some(p);
+                            toque_na_tela = true;
                         }
                         ui_eventos.extend(ev);
                     }
@@ -1555,6 +1577,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         let ev = ponteiro_ui.apertar(p);
                         if ev.is_empty() && !ponteiro_ui.sobre_algo() {
                             toque_scripts = Some(p);
+                            toque_na_tela = true;
                         }
                         ui_eventos.extend(ev);
                     }
@@ -2261,6 +2284,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         e.acoes.insert("acao".to_string());
                     }
                     e.teclas = teclas_ap.iter().map(|k| k.name().to_lowercase()).collect();
+                    let vista = VistaCamera::ler(&cena.estado, 1.0, tela_viva);
+                    e.tela = ponteiro_apertado && toque_na_tela;
+                    e.ponteiro = vista.para_mundo(ponteiro_tela);
                     e.toque =
                         toque.map(|p| VistaCamera::ler(&cena.estado, 1.0, tela_viva).para_mundo(p));
                 }

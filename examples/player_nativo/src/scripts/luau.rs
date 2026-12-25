@@ -1165,6 +1165,8 @@ impl UserData for Ent {
         for nome in ["entrada_y", "input_y"] {
             f.add_field_method_get(nome, |_, e| Ok(e.0.borrow().entrada.1));
         }
+        f.add_field_method_get("toque_x", |_, e| Ok(e.0.borrow().entrada_toda.ponteiro.0));
+        f.add_field_method_get("toque_y", |_, e| Ok(e.0.borrow().entrada_toda.ponteiro.1));
         for nome in ["acao", "action"] {
             f.add_field_method_get(nome, |_, e| Ok(e.0.borrow().acao));
         }
@@ -1360,6 +1362,14 @@ impl UserData for Ent {
                 (Rc::clone(&d.arvore), id)
             };
             objeto(lua, e, &a, id)
+        });
+        // Está apertada agora? (Para o instante em que aperta, `quando("tecla", ...)`.)
+        m.add_method("tecla", |_, e, Curto(n): Curto| {
+            let n = super::eventos::tecla(&n);
+            Ok(e.0.borrow().entrada_toda.teclas.contains(&n))
+        });
+        m.add_method("tela_apertada", |_, e, ()| {
+            Ok(e.0.borrow().entrada_toda.tela)
         });
         m.add_method("tocar", |_, e, (Curto(n), v): (Curto, Option<f64>)| {
             pedir_som(e, n, v, false);

@@ -162,6 +162,7 @@ fn botao_acao_tecla_e_aviso() {
         acoes: ["pular".to_string()].into(),
         teclas: ["space".to_string()].into(),
         toque: None,
+        ..EntradaScripts::default()
     };
     for _ in 0..3 {
         s.definir_entrada(apertado.clone());
@@ -591,4 +592,37 @@ fn variavel_de_objeto_segue_o_objeto_e_esvazia_quando_ele_some() {
     assert!(erros.is_empty(), "{erros:?}");
     assert_eq!(tintas.first().map(|t| t.0), Some(2), "piscou o lobo");
     assert_eq!(pontos(&mut c), 11.0);
+}
+
+#[test]
+fn tecla_e_tela_apertadas() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('tela', function(e) jogo.pontos += e.toque_x end)
+         quando('tela', 'soltou', function(e) jogo.pontos += 100 end)
+         quando('passo', function(e)
+            if e:tela_apertada() then jogo.pontos += 1 end
+            if e:tecla('espaco') then jogo.pontos += 1000 end
+         end)",
+        &c,
+    );
+    assert!(s.quer_entrada());
+    let mut passo = |toque: Option<(f64, f64)>, tela: bool, tecla: &str| {
+        s.definir_entrada(EntradaScripts {
+            toque,
+            tela,
+            ponteiro: (7.0, 8.0),
+            teclas: [tecla.to_string()].into(),
+            ..EntradaScripts::default()
+        });
+        let r = s.passo(&mut c, 0.1, &[], false);
+        assert!(r.erros.is_empty(), "{:?}", r.erros);
+        pontos(&mut c)
+    };
+    assert_eq!(passo(None, false, ""), 0.0);
+    assert_eq!(passo(Some((7.0, 8.0)), true, ""), 8.0);
+    assert_eq!(passo(None, true, "space"), 1009.0);
+    assert_eq!(passo(None, false, ""), 1109.0);
+    // Toque tão curto que começou e acabou no mesmo passo.
+    assert_eq!(passo(Some((7.0, 8.0)), false, ""), 1216.0);
 }

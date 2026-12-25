@@ -18,12 +18,14 @@ pub(super) enum Gancho {
     /// `(tecla, em minúsculas e com o nome do SDL; apertou?)`.
     Tecla(String, bool),
     Clicado,
+    /// Clique ou toque em qualquer lugar da tela que não seja da interface; `true` = apertou.
+    Tela(bool),
     Aviso(String),
     Evento(String),
     ACada(f64),
 }
 
-const TIPOS: &str = "comecar, passo, tocar, botao, acao, tecla, clicado, aviso, evento";
+const TIPOS: &str = "comecar, passo, tocar, botao, acao, tecla, clicado, tela, aviso, evento";
 
 impl Gancho {
     /// Lê os textos de `quando(tipo, nome, estado, f)`.
@@ -56,6 +58,15 @@ impl Gancho {
             "comecar" => sozinho(Gancho::Comecar),
             "passo" => sozinho(Gancho::Passo),
             "clicado" => sozinho(Gancho::Clicado),
+            "tela" => sem_estado(Gancho::Tela(match nome {
+                None | Some("apertou") => true,
+                Some("soltou") => false,
+                Some(x) => {
+                    return Err(format!(
+                        "quando(\"tela\"): \"{x}\" não existe (use apertou ou soltou)"
+                    ))
+                }
+            })),
             "tocar" => sem_estado(Gancho::Tocar(nome.unwrap_or_default().to_string())),
             "botao" => {
                 let t = match estado.unwrap_or("tocado") {
@@ -82,7 +93,7 @@ impl Gancho {
 }
 
 /// Nome da tecla como o SDL escreve, em minúsculas; aceita os nomes em português.
-fn tecla(n: &str) -> String {
+pub(super) fn tecla(n: &str) -> String {
     let n = n.trim().to_lowercase();
     match n.as_str() {
         "espaco" | "espaço" => "space",
@@ -108,6 +119,10 @@ pub struct EntradaScripts {
     pub teclas: HashSet<String>,
     /// Clique ou toque que começou agora, em posição do mundo.
     pub toque: Option<(f64, f64)>,
+    /// A tela está apertada agora (fora da interface)?
+    pub tela: bool,
+    /// Onde está o dedo ou o mouse, em posição do mundo.
+    pub ponteiro: (f64, f64),
 }
 
 /// O que aconteceu no passo, do jeito que os ganchos consultam.
@@ -123,6 +138,8 @@ pub(super) struct Passo {
     acoes: Vec<(String, bool)>,
     teclas: Vec<(String, bool)>,
     pub toque: Option<(f64, f64)>,
+    /// A tela foi apertada / solta neste passo.
+    tela: (bool, bool),
 }
 
 fn mudancas(antes: &HashSet<String>, agora: &HashSet<String>) -> Vec<(String, bool)> {
@@ -148,6 +165,10 @@ impl Passo {
             acoes: mudancas(&antes.acoes, &agora.acoes),
             teclas: mudancas(&antes.teclas, &agora.teclas),
             toque: agora.toque,
+            tela: (
+                agora.toque.is_some(),
+                !agora.tela && (antes.tela || agora.toque.is_some()),
+            ),
             ..Passo::default()
         };
         for (tipo, d) in eventos {
@@ -180,6 +201,7 @@ impl Passo {
                     .filter(|(a, b)| a == n && b == ap)
                     .count(),
             ),
+            Gancho::Tela(ap) => vezes(usize::from(if *ap { self.tela.0 } else { self.tela.1 })),
             Gancho::Aviso(n) => self
                 .avisos
                 .iter()

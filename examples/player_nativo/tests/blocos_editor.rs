@@ -1,6 +1,10 @@
 //! `tests/dados/blocos_todos.luau` sai do editor (test/blocos_test.dart, `BLOCOS_SAIDA`): usa todos os blocos da
 //! programação visual. Aqui ele roda no motor de verdade.
-use player_nativo::{pacote, scripts::Scripts, transicoes::Transicoes};
+use player_nativo::{
+    pacote,
+    scripts::{EntradaScripts, Scripts},
+    transicoes::Transicoes,
+};
 use serde_json::json;
 
 #[test]
@@ -9,7 +13,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     let mut cena = pacote::carregar_texto(&json!({
         "formato": 1,
         "estado": {
-            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0},
+            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
@@ -30,7 +34,13 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     let mut t = Transicoes::default();
     let mut pedidos = Vec::new();
     let (mut erros, mut criados) = (Vec::new(), 0);
-    for _ in 0..120 {
+    for i in 0..120 {
+        s.definir_entrada(EntradaScripts {
+            toque: (i == 3).then_some((500.0, 40.0)),
+            tela: i == 3,
+            ponteiro: (500.0, 40.0),
+            ..EntradaScripts::default()
+        });
         let saida = s.passo(&mut cena, 1.0 / 60.0, &[], false);
         erros.extend(saida.erros);
         criados += saida.criados.len();
@@ -61,6 +71,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     // Duas somas seguidas no mesmo passo.
     assert_eq!(cena.numero(2, "vida", "atual"), Some(80.0));
     assert!(cena.get(1).is_none(), "o alvo foi destruído");
+    assert_eq!(cena.var_ler("toque").unwrap().as_f64(), Some(540.0));
     assert_eq!(criados, 2);
     // dois bichos, cada um soma 2; a cópia veio depois
     assert_eq!(cena.var_ler("bichos").unwrap().as_f64(), Some(4.0));
