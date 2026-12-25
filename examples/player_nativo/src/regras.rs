@@ -715,7 +715,7 @@ fn acao(
                 pedido: Box::new(pedido),
             })
         }
-        "colorir" | "cobrir" | "arco_iris" | "mudar_ui" => {
+        "colorir" | "cobrir" | "arco_iris" | "mudar_ui" | "ligar" | "desligar" => {
             let m = corpo
                 .as_object()
                 .ok_or_else(|| format!("{onde}: {chave} precisa ser um objeto"))?;
@@ -724,7 +724,7 @@ fn acao(
                 Some("a") => Some(AlvoChamada::A),
                 Some("b") => Some(AlvoChamada::B),
                 Some(n) if !n.is_empty() => Some(AlvoChamada::Nome(n.to_string())),
-                _ if chave == "mudar_ui" => None,
+                _ if chave == "mudar_ui" || m.contains_key("id") => None,
                 _ => {
                     return Err(format!(
                         "{onde}: {chave} precisa de `alvo` (\"a\", \"b\" ou o nome de um objeto)"

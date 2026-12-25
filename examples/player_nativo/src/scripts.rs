@@ -726,6 +726,15 @@ fn criar_engine() -> (Engine, Foto) {
             atalho(e, nome, &[("cor", cor), ("duracao", dur)])
         });
     }
+    // `e.desligar("aparencia")` no objeto; `e.desligar("sombra", "botao")` num elemento da interface.
+    for nome in ["ligar", "desligar"] {
+        e.register_fn(nome, move |e: &mut Ent, o_que: Dynamic| {
+            atalho(e, nome, &[("o_que", o_que)])
+        });
+        e.register_fn(nome, move |e: &mut Ent, o_que: Dynamic, id: Dynamic| {
+            atalho(e, nome, &[("o_que", o_que), ("id", id)])
+        });
+    }
     e.register_fn("arco_iris", |e: &mut Ent, s: Dynamic| {
         atalho(e, "arco_iris", &[("segundos", s)])
     });
@@ -924,6 +933,10 @@ fn colorize(color, seconds) { this.colorir(color, seconds) }
 fn cover(color) { this.cobrir(color) }
 fn cover(color, seconds) { this.cobrir(color, seconds) }
 fn rainbow(seconds) { this.arco_iris(seconds) }
+fn enable(what) { this.ligar(what) }
+fn enable(what, id) { this.ligar(what, id) }
+fn disable(what) { this.desligar(what) }
+fn disable(what, id) { this.desligar(what, id) }
 fn set_ui(id, field, v) { this.mudar_ui(id, field, v) }
 fn set_ui(id, field, v, seconds) { this.mudar_ui(id, field, v, seconds) }
 fn speed(value, seconds) { this.velocidade(value, seconds) }

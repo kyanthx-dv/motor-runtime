@@ -91,6 +91,8 @@ pub struct Estilo {
     pub sombra: Option<Sombra>,
     /// Opacidade só do preenchimento (0 a 1): a borda, o texto e os filhos seguem inteiros (efeito vidro).
     pub alfa: Option<f32>,
+    /// Imagem com `ligado: false`: não se desenha, mas é carregada para poder ligar em jogo.
+    pub guardada: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,8 +102,21 @@ pub enum Alinhar {
     Dir,
 }
 
+/// Como um texto ocupa a caixa dele.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ModoTexto {
+    /// A caixa abraça o texto (ou o texto passa da caixa, se ela tem tamanho).
+    #[default]
+    Auto,
+    /// Uma linha só; o que não cabe em `w` termina em reticências.
+    Uma,
+    /// Desce para a linha de baixo ao chegar em `w`. Sem `h`, a caixa cresce com as linhas.
+    Quebrar,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextoUi {
+    pub modo: ModoTexto,
     partes: Vec<Parte>,
     pub fonte: Option<String>,
     pub tamanho: f32,
@@ -313,6 +328,7 @@ const CHAVES: &[&str] = &[
     "escala",
     "cor",
     "alinhar",
+    "modo",
     "valor",
     "max",
     "direcao",
@@ -346,7 +362,7 @@ fn imagem_de(v: &Value, onde: &str) -> Result<ImagemUi, String> {
         .as_object()
         .ok_or_else(|| format!("{onde}: precisa ser um objeto (arquivo, fatias)"))?;
     for k in m.keys() {
-        if !["arquivo", "fatias", "cor", "alfa", "canto"].contains(&k.as_str()) {
+        if !["arquivo", "fatias", "cor", "alfa", "canto", "ligado"].contains(&k.as_str()) {
             return Err(format!("{onde}: chave desconhecida \"{k}\""));
         }
     }
@@ -400,16 +416,15 @@ pub fn imagens_usadas(elementos: &[Elemento]) -> Vec<String> {
                 Tipo::Joystick(j) => j.bola.as_ref(),
                 _ => None,
             };
-            for i in estilos
-                .flatten()
-                .filter_map(|x| x.imagem.as_ref())
-                .chain(bola)
-            {
-                {
-                    if !v.contains(&i.arquivo) {
-                        v.push(i.arquivo.clone());
+            for x in estilos.flatten() {
+                for i in x.imagem.iter().map(|i| &i.arquivo).chain(&x.guardada) {
+                    if !v.contains(i) {
+                        v.push(i.clone());
                     }
                 }
+            }
+            if let Some(i) = bola.filter(|i| !v.contains(&i.arquivo)) {
+                v.push(i.arquivo.clone());
             }
             rec(&e.filhos, v);
         }
@@ -521,6 +536,15 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             return Err(format!("{onde}: chave desconhecida \"{k}\""));
         }
     }
+    // `ligado: false` guarda a parte na cena sem a desenhar.
+    let ligada = |k: &str| -> Result<bool, String> {
+        match m.get(k).and_then(|p| p.get("ligado")) {
+            None => Ok(true),
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| format!("{onde}.{k}: `ligado` é true ou false")),
+        }
+    };
     let mut e = Estilo::default();
     if let Some(i) = m.get("imagem") {
         e.imagem = Some(imagem_de(i, &format!("{onde}.imagem"))?);
@@ -557,7 +581,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             .as_object()
             .ok_or_else(|| format!("{onde}.borda: precisa ser um objeto (largura, cor)"))?;
         for k in bm.keys() {
-            if k != "largura" && k != "cor" {
+            if k != "largura" && k != "cor" && k != "ligado" {
                 return Err(format!("{onde}.borda: chave desconhecida \"{k}\""));
             }
         }
@@ -581,7 +605,7 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
             .ok_or_else(|| format!("{onde}.sombra: precisa ser um objeto"))?;
         let o = format!("{onde}.sombra");
         for k in sm.keys() {
-            if !["x", "y", "cor", "alfa", "suave"].contains(&k.as_str()) {
+            if !["x", "y", "cor", "alfa", "suave", "ligado"].contains(&k.as_str()) {
                 return Err(format!("{o}: chave desconhecida \"{k}\""));
             }
         }
@@ -600,6 +624,15 @@ fn estilo_de(v: &Value, onde: &str) -> Result<Estilo, String> {
                 .transpose()?
                 .unwrap_or(Cor(0, 0, 0)),
         });
+    }
+    if !ligada("imagem")? {
+        e.guardada = e.imagem.take().map(|i| i.arquivo);
+    }
+    if !ligada("borda")? {
+        e.borda = None;
+    }
+    if !ligada("sombra")? {
+        e.sombra = None;
     }
     Ok(e)
 }
@@ -973,7 +1006,17 @@ fn elemento(
                 Some(Some("dir")) => Alinhar::Dir,
                 _ => return Err(format!("{onde}: `alinhar` é esq, centro ou dir")),
             };
+            let modo = match m.get("modo").map(Value::as_str) {
+                None | Some(Some("auto")) => ModoTexto::Auto,
+                Some(Some("uma")) => ModoTexto::Uma,
+                Some(Some("quebrar")) => ModoTexto::Quebrar,
+                _ => return Err(format!("{onde}: `modo` do texto é auto, uma ou quebrar")),
+            };
+            if modo != ModoTexto::Auto && w.is_none() {
+                return Err(format!("{onde}: texto com `modo` uma ou quebrar precisa de `w`"));
+            }
             Tipo::Texto(TextoUi {
+                modo,
                 partes,
                 fonte,
                 tamanho: g("tamanho", 6.0, 200.0, 20.0)?,
@@ -1587,8 +1630,140 @@ fn valor(n: &Numero, estado: &Value) -> f64 {
     }
 }
 
-fn desenhar_texto(t: &TextoUi, caixa: RetF, opac: f32, ctx: &Contexto, saida: &mut Vec<Cmd>) {
+fn altura_da_linha(t: &TextoUi) -> f32 {
+    if t.fonte.is_some() {
+        t.tamanho * 1.3
+    } else {
+        (crate::fonte::ALTURA_LINHA * t.escala) as f32
+    }
+}
+
+/// Texto que não cabe em `max`: tira letras do fim até caber com reticências.
+fn encurtar(texto: &str, max: f32, medir: &dyn Fn(&str) -> f32, fim: &str, sempre: bool) -> String {
+    if !sempre && medir(texto) <= max {
+        return texto.to_string();
+    }
+    let mut livre = max - medir(fim);
+    let mut r = String::new();
+    for c in texto.chars() {
+        livre -= medir(c.encode_utf8(&mut [0; 4]));
+        if livre < 0.0 {
+            break;
+        }
+        r.push(c);
+    }
+    r.truncate(r.trim_end().len());
+    r + fim
+}
+
+/// Linhas de até `max` de largura, só entre palavras (palavra maior do que a linha é cortada). `\n` também desce.
+fn quebrar_linhas(texto: &str, max: f32, medir: &dyn Fn(&str) -> f32) -> Vec<String> {
+    let espaco = medir(" ");
+    let mut linhas = Vec::new();
+    for paragrafo in texto.split('\n') {
+        let (mut linha, mut usado) = (String::new(), 0.0);
+        for palavra in paragrafo.split_whitespace() {
+            let w = medir(palavra);
+            if !linha.is_empty() && usado + espaco + w > max {
+                linhas.push(std::mem::take(&mut linha));
+                usado = 0.0;
+            }
+            if !linha.is_empty() {
+                linha.push(' ');
+                usado += espaco;
+            }
+            if w <= max {
+                linha.push_str(palavra);
+                usado += w;
+                continue;
+            }
+            for c in palavra.chars() {
+                let l = medir(c.encode_utf8(&mut [0; 4]));
+                if !linha.is_empty() && usado + l > max {
+                    linhas.push(std::mem::take(&mut linha));
+                    usado = 0.0;
+                }
+                linha.push(c);
+                usado += l;
+            }
+        }
+        linhas.push(linha);
+    }
+    linhas
+}
+
+/// O texto já partido como vai para a tela. `altura` limita as linhas (a última que cabe ganha reticências).
+fn linhas_do_texto(t: &TextoUi, largura: f32, altura: Option<f32>, ctx: &Contexto) -> Vec<String> {
     let texto = hud_jogo::expandir(&t.partes, ctx.estado);
+    let fonte = match &t.fonte {
+        None => None,
+        Some(n) => match ctx.fontes.get(n) {
+            Some(f) => Some(f),
+            None => return vec![texto],
+        },
+    };
+    let medir = |s: &str| match fonte {
+        Some(f) => f.avanco(s, t.tamanho),
+        None => crate::fonte::largura(s, t.escala) as f32,
+    };
+    let fim = if fonte.is_some_and(|f| f.tem('…')) {
+        "…"
+    } else {
+        "..."
+    };
+    // Um fio de folga: a soma das letras arredonda.
+    let max = largura + 0.5;
+    match t.modo {
+        ModoTexto::Auto => vec![texto],
+        ModoTexto::Uma => vec![encurtar(&texto.replace('\n', " "), max, &medir, fim, false)],
+        ModoTexto::Quebrar => {
+            let mut l = quebrar_linhas(&texto, max, &medir);
+            if let Some(h) = altura {
+                let cabem = ((h / altura_da_linha(t) + 0.01) as usize).max(1);
+                if l.len() > cabem {
+                    l.truncate(cabem);
+                    let u = l.pop().unwrap_or_default();
+                    l.push(encurtar(&u, max, &medir, fim, true));
+                }
+            }
+            l
+        }
+    }
+}
+
+fn desenhar_texto(
+    t: &TextoUi,
+    h: Option<f32>,
+    caixa: RetF,
+    opac: f32,
+    ctx: &Contexto,
+    saida: &mut Vec<Cmd>,
+) {
+    let linhas = linhas_do_texto(t, caixa.w, h, ctx);
+    if t.modo != ModoTexto::Quebrar {
+        return linhas
+            .into_iter()
+            .for_each(|l| desenhar_linha(t, l, caixa, opac, ctx, saida));
+    }
+    let alt = altura_da_linha(t);
+    for (i, l) in linhas.into_iter().enumerate() {
+        let r = RetF {
+            y: caixa.y + alt * i as f32,
+            h: alt,
+            ..caixa
+        };
+        desenhar_linha(t, l, r, opac, ctx, saida);
+    }
+}
+
+fn desenhar_linha(
+    t: &TextoUi,
+    texto: String,
+    caixa: RetF,
+    opac: f32,
+    ctx: &Contexto,
+    saida: &mut Vec<Cmd>,
+) {
     if texto.is_empty() {
         return;
     }
@@ -1730,11 +1905,25 @@ fn sobrepor(base: &Estilo, o: &Estilo) -> Estilo {
         borda: o.borda.or(base.borda),
         sombra: o.sombra.clone().or_else(|| base.sombra.clone()),
         alfa: o.alfa.or(base.alfa),
+        guardada: None,
     }
 }
 
 /// Largura e altura de um elemento dentro de `pai` (sem `w`/`h`: o texto abraça o conteúdo, o resto enche o pai).
 fn dimensoes(e: &Elemento, pai: RetF, ctx: &Contexto) -> (f32, f32) {
+    if let Tipo::Texto(
+        t @ TextoUi {
+            modo: ModoTexto::Quebrar,
+            ..
+        },
+    ) = &e.tipo
+    {
+        let w = e.w.unwrap_or(pai.w);
+        let h = e.h.unwrap_or_else(|| {
+            altura_da_linha(t) * linhas_do_texto(t, w, None, ctx).len().max(1) as f32
+        });
+        return (w, h);
+    }
     let (altura_padrao, w_padrao) = match &e.tipo {
         // Texto sem `w`: a caixa abraça o texto, para a âncora posicionar o texto de verdade.
         Tipo::Texto(t) => (
@@ -1852,7 +2041,7 @@ fn percorrer(
         desenhar_forma(&estilo, caixa, opac, saida);
         match &e.tipo {
             Tipo::Painel => {}
-            Tipo::Texto(t) => desenhar_texto(t, caixa, opac, ctx, saida),
+            Tipo::Texto(t) => desenhar_texto(t, e.h, caixa, opac, ctx, saida),
             Tipo::Barra(b) => desenhar_barra(b, e, caixa, opac, ctx, saida),
             Tipo::Alternar(a) => {
                 let ligado = ctx
@@ -3759,6 +3948,15 @@ mod testes {
                 ..base
             }
         );
+        let e2 = l(json!({"id": "c", "tipo": "botao", "w": 9, "h": 9,
+            "estilo": {"cor": [1, 1, 1], "imagem": {"arquivo": "ui/x.png", "ligado": false}}}))
+        .unwrap();
+        assert!(e2[0].estilo.imagem.is_none());
+        assert_eq!(
+            imagens_usadas(&e2),
+            ["ui/x.png"],
+            "carregada para poder ligar"
+        );
         // Sem imagem no estilo não há o que herdar.
         assert!(l(json!({"id": "b", "tipo": "botao", "w": 9, "h": 9, "hover": {"imagem": {"cor": [9, 9, 9]}}})).is_err());
     }
@@ -3851,6 +4049,46 @@ mod testes {
             json!([{"tipo": "painel", "w": 5, "h": 5, "estilo": {"sombra": {"suave": 99}}}])
         ))
         .is_err());
+    }
+
+    #[test]
+    fn texto_quebra_encurta_e_a_caixa_cresce() {
+        let medir = |s: &str| s.chars().count() as f32;
+        assert_eq!(
+            quebrar_linhas("um dois tres quatro", 9.0, &medir),
+            ["um dois", "tres", "quatro"]
+        );
+        assert_eq!(
+            quebrar_linhas("abcdefghij kl", 4.0, &medir),
+            ["abcd", "efgh", "ij", "kl"]
+        );
+        assert_eq!(quebrar_linhas("a\n\nb", 4.0, &medir), ["a", "", "b"]);
+        assert_eq!(encurtar("abcdef", 5.0, &medir, "...", false), "ab...");
+        assert_eq!(encurtar("abc", 5.0, &medir, "...", false), "abc");
+        // Fonte de pixels: 7 de largura por letra, 14 por linha.
+        let texto = |h: Value| {
+            let mut t =
+                json!({"tipo": "texto", "texto": "um dois tres", "modo": "quebrar", "w": 50});
+            if h.is_number() {
+                t["h"] = h;
+            }
+            let e = estado(
+                json!([{"tipo": "painel", "w": 200, "h": 300, "layout": "coluna", "espaco": 0,
+                "filhos": [t, {"tipo": "painel", "w": 5, "h": 5, "estilo": {"cor": [7, 7, 7]}}]}]),
+            );
+            let m = montar_com(&e, Interacao::default());
+            m.cmds
+                .iter()
+                .find_map(|c| match c {
+                    Cmd::Ret(Cor(7, 7, 7), _, r) => Some(r.y),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert_eq!(texto(Value::Null), 28.0, "duas linhas empurram o de baixo");
+        assert_eq!(texto(json!(14)), 14.0);
+        let sem_w = json!([{"tipo": "texto", "texto": "a", "modo": "uma"}]);
+        assert!(ler(&estado(sem_w)).unwrap_err().contains("`w`"));
     }
 
     #[test]

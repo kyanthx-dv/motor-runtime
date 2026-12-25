@@ -112,6 +112,7 @@ pub enum Campo {
     Cobrir,
     Forca,
     ArcoIris,
+    Ligado,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -171,9 +172,10 @@ impl Caminho {
                 "alfa" => Campo::Alfa,
                 "rot" => Campo::Rot,
                 "escala" => Campo::Escala,
+                "ligado" => Campo::Ligado,
                 outro => {
                     return Err(format!(
-                        "{onde}: Aparencia.{outro} não existe (cor, cobrir, forca, arco_iris, alfa, rot ou escala)"
+                        "{onde}: Aparencia.{outro} não existe (cor, cobrir, forca, arco_iris, alfa, rot, escala ou ligado)"
                     ))
                 }
             }),
@@ -238,6 +240,9 @@ const LIMITE_NUM: f64 = 1e9;
 
 fn valor_de(v: &Value, cor: bool, onde: &str, campo: &str) -> Result<Valor, String> {
     if cor {
+        if let Some(c) = v.as_str().and_then(crate::aparencia::cor_hex) {
+            return Ok(Valor::Cor(c.map(f64::from)));
+        }
         let a = v
             .as_array()
             .filter(|a| a.len() == 3)
@@ -300,6 +305,11 @@ pub fn ler(m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
         .ok_or_else(|| format!("{onde}: interpolar precisa de `para`"))?;
     let para = match &caminho {
         Caminho::Ui(..) if !cor && !v.is_number() => Valor::Outro(v.clone()),
+        // Uma cor `#RRGGBB` cai no caso de baixo; `ligado` vira 0 ou 1.
+        Caminho::Visual(Campo::Ligado) => Valor::Num(f64::from(u8::from(
+            v.as_bool()
+                .ok_or_else(|| format!("{onde}: `ligado` é true ou false"))?,
+        ))),
         _ => valor_de(v, cor, onde, "para")?,
     };
     let de = m
@@ -313,7 +323,9 @@ pub fn ler(m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
             .filter(|d| d.is_finite() && (0.0..=DUR_MAX).contains(d))
             .ok_or_else(|| format!("{onde}: `duracao` vai de 0 a {DUR_MAX} segundos"))?,
     };
-    if duracao > 0.0 && matches!(para, Valor::Outro(_)) {
+    if duracao > 0.0
+        && (matches!(para, Valor::Outro(_)) || caminho == Caminho::Visual(Campo::Ligado))
+    {
         return Err(format!(
             "{onde}: só números e cores mudam aos poucos; tire a `duracao`"
         ));
@@ -378,6 +390,8 @@ pub struct Aparencia {
     pub forca: f64,
     /// Segundos por volta na roda de cores (0 = desligado).
     pub arco_iris: f64,
+    /// Desligada: guarda tudo, mas o objeto é desenhado como se não tivesse nada disto.
+    pub desligada: bool,
 }
 
 impl Default for Aparencia {
@@ -391,6 +405,7 @@ impl Default for Aparencia {
             cobrir: false,
             forca: 1.0,
             arco_iris: 0.0,
+            desligada: false,
         }
     }
 }
@@ -513,11 +528,13 @@ fn escrever_em(e: &mut Value, caminho: &[String], v: Value) -> Result<(), String
 }
 
 /// Atalhos de regra e de script: viram o mesmo pedido de `interpolar`.
-/// `colorir`/`cobrir`: `{cor, duracao}`; `arco_iris`: `{segundos}` (0 desliga); `mudar_ui`: `{id, campo, valor, duracao}`.
+/// `colorir`/`cobrir`: `{cor, duracao}`; `arco_iris`: `{segundos}` (0 desliga); `mudar_ui`: `{id, campo, valor, duracao}`;
+/// `ligar`/`desligar`: `{o_que}` do objeto, ou com `id`, de um elemento da interface.
 pub fn atalho(nome: &str, m: &Map<String, Value>, onde: &str) -> Result<Pedido, String> {
     let aceitas: &[&str] = match nome {
         "colorir" | "cobrir" => &["alvo", "cor", "duracao"],
         "arco_iris" => &["alvo", "segundos"],
+        "ligar" | "desligar" => &["alvo", "id", "o_que"],
         _ => &["id", "campo", "valor", "duracao"],
     };
     if let Some(k) = m.keys().find(|k| !aceitas.contains(&k.as_str())) {
@@ -529,6 +546,29 @@ pub fn atalho(nome: &str, m: &Map<String, Value>, onde: &str) -> Result<Pedido, 
             .filter(|s| !s.is_empty())
             .ok_or_else(|| format!("{onde}: {nome} precisa de `{k}`"))
     };
+    if let "ligar" | "desligar" = nome {
+        let parte = texto("o_que")?.to_ascii_lowercase();
+        let prop = match (m.get("id").and_then(Value::as_str), parte.as_str()) {
+            (None, "aparencia" | "appearance") => "Aparencia.ligado".to_string(),
+            (Some(id), "sombra" | "shadow") => format!("ui.{id}.estilo.sombra.ligado"),
+            (Some(id), "borda" | "border") => format!("ui.{id}.estilo.borda.ligado"),
+            (Some(id), "imagem" | "image") => format!("ui.{id}.estilo.imagem.ligado"),
+            (None, _) => {
+                return Err(format!(
+                    "{onde}: {nome} \"{parte}\" não existe num objeto (por enquanto só aparencia)"
+                ))
+            }
+            _ => {
+                return Err(format!(
+                    "{onde}: {nome} \"{parte}\" não existe na interface (sombra, borda ou imagem)"
+                ))
+            }
+        };
+        let mut c = Map::new();
+        c.insert("prop".into(), prop.into());
+        c.insert("para".into(), (nome == "ligar").into());
+        return ler(&c, onde);
+    }
     let (prop, chave) = match nome {
         "colorir" => ("Aparencia.cor".to_string(), "cor"),
         "cobrir" => ("Aparencia.cobrir".to_string(), "cor"),
@@ -585,7 +625,9 @@ impl Transicoes {
     }
 
     pub fn base(&self, id: u64) -> Option<&crate::aparencia::Base> {
-        self.bases.get(&id)
+        let b = self.bases.get(&id)?;
+        let agora = self.visual.get(&id).unwrap_or(&b.visual);
+        (!agora.desligada).then_some(b)
     }
 
     /// `trocar_sprite` num objeto sem `Sprite`: o `Retangulo` passa a mostrar esta imagem.
@@ -648,6 +690,7 @@ impl Transicoes {
         self.visual
             .get(&id)
             .or_else(|| self.bases.get(&id).map(|b| &b.visual))
+            .filter(|a| !a.desligada)
     }
 
     /// Valor de agora de uma propriedade (para o `de` automático e para testes).
@@ -668,6 +711,7 @@ impl Transicoes {
                     ),
                     Campo::Forca => Valor::Num(a.forca),
                     Campo::ArcoIris => Valor::Num(a.arco_iris),
+                    Campo::Ligado => Valor::Num(f64::from(u8::from(!a.desligada))),
                     Campo::Cor => Valor::Cor(a.cor),
                     Campo::Alfa => Valor::Num(a.alfa),
                     Campo::Rot => Valor::Num(a.rot),
@@ -720,6 +764,7 @@ impl Transicoes {
                     }
                     (Campo::Forca, Valor::Num(n)) => a.forca = n.clamp(0.0, 1.0),
                     (Campo::ArcoIris, Valor::Num(n)) => a.arco_iris = n.clamp(0.0, 600.0),
+                    (Campo::Ligado, Valor::Num(n)) => a.desligada = n < 0.5,
                     _ => return Err("tipo de valor errado para a propriedade".into()),
                 }
                 if *a == inicial {
@@ -1270,6 +1315,56 @@ mod testes {
             .unwrap();
         let a = *t.aparencia(id).unwrap();
         assert!(!a.cobrir && a.arco_iris == 0.0 && a.propria == Some([1.0, 2.0, 3.0]));
+    }
+
+    #[test]
+    fn desligar_guarda_tudo_e_ligar_traz_de_volta() {
+        let (mut c, id, mut t) = com_aparencia();
+        let ped = |n: &str, v: Value| atalho(n, v.as_object().unwrap(), "t").unwrap();
+        t.pedir(&mut c, Some(id), ped("colorir", json!({"cor": "#010203"})))
+            .unwrap();
+        t.pedir(
+            &mut c,
+            Some(id),
+            ped("desligar", json!({"o_que": "aparencia"})),
+        )
+        .unwrap();
+        assert!(t.aparencia(id).is_none() && t.base(id).is_none());
+        t.pedir(
+            &mut c,
+            Some(id),
+            ped("ligar", json!({"o_que": "aparencia"})),
+        )
+        .unwrap();
+        let a = t.aparencia(id).unwrap();
+        assert_eq!((a.propria, a.alfa), (Some([1.0, 2.0, 3.0]), 0.5));
+        t.pedir(
+            &mut c,
+            None,
+            ped(
+                "mudar_ui",
+                json!({"id": "b", "campo": "estilo.sombra.alfa", "valor": 0.3}),
+            ),
+        )
+        .unwrap();
+        t.pedir(
+            &mut c,
+            None,
+            ped("desligar", json!({"id": "b", "o_que": "sombra"})),
+        )
+        .unwrap();
+        assert_eq!(
+            c.estado["interfaces"]["loja"]["elementos"][0]["estilo"]["sombra"],
+            json!({"alfa": 0.3, "ligado": false})
+        );
+        let lido = crate::interfaces::ler(&c.estado).unwrap();
+        assert!(lido.nomeadas[0].elementos[0].estilo.sombra.is_none());
+        assert!(atalho(
+            "desligar",
+            json!({"o_que": "corpo"}).as_object().unwrap(),
+            "t"
+        )
+        .is_err());
     }
 
     #[test]

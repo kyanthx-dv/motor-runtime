@@ -123,6 +123,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
             e.column()
         )
     })?;
+    crate::aparencia::abrir_cores(&mut json);
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::props::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
