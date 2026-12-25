@@ -18,6 +18,10 @@ pub(super) enum Gancho {
     /// `(tecla, em minúsculas e com o nome do SDL; apertou?)`.
     Tecla(String, bool),
     Clicado,
+    /// Clique num objeto com este nome ou etiqueta.
+    ClicadoEm(String),
+    /// Um objeto com este nome ou etiqueta (vazio = qualquer um) apareceu (`true`) ou sumiu.
+    Vida(bool, String),
     /// Clique ou toque em qualquer lugar da tela que não seja da interface; `true` = apertou.
     Tela(bool),
     Aviso(String),
@@ -25,7 +29,8 @@ pub(super) enum Gancho {
     ACada(f64),
 }
 
-const TIPOS: &str = "comecar, passo, tocar, botao, acao, tecla, clicado, tela, aviso, evento";
+const TIPOS: &str =
+    "comecar, passo, tocar, botao, acao, tecla, clicado, criado, sumiu, tela, aviso, evento";
 
 impl Gancho {
     /// Lê os textos de `quando(tipo, nome, estado, f)`.
@@ -57,7 +62,14 @@ impl Gancho {
         match tipo {
             "comecar" => sozinho(Gancho::Comecar),
             "passo" => sozinho(Gancho::Passo),
-            "clicado" => sozinho(Gancho::Clicado),
+            "clicado" => sem_estado(match nome {
+                None | Some("") => Gancho::Clicado,
+                Some(n) => Gancho::ClicadoEm(n.to_string()),
+            }),
+            "criado" | "sumiu" => sem_estado(Gancho::Vida(
+                tipo == "criado",
+                nome.unwrap_or_default().to_string(),
+            )),
             "tela" => sem_estado(Gancho::Tela(match nome {
                 None | Some("apertou") => true,
                 Some("soltou") => false,
@@ -138,6 +150,8 @@ pub(super) struct Passo {
     acoes: Vec<(String, bool)>,
     teclas: Vec<(String, bool)>,
     pub toque: Option<(f64, f64)>,
+    /// `(apareceu?, dados do objeto)` de quem nasceu ou sumiu desde o passo anterior.
+    pub vida: Vec<(bool, Value)>,
     /// A tela foi apertada / solta neste passo.
     tela: (bool, bool),
 }
@@ -207,6 +221,12 @@ impl Passo {
                 .iter()
                 .filter(|(a, _)| a == n)
                 .map(|(_, v)| v.clone())
+                .collect(),
+            Gancho::Vida(nasceu, quem) => self
+                .vida
+                .iter()
+                .filter(|(n, o)| n == nasceu && super::eh(o, quem))
+                .map(|(_, o)| o.clone())
                 .collect(),
             Gancho::Evento(n) => self
                 .componentes

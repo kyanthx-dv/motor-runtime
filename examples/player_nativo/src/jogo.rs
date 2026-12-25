@@ -2698,6 +2698,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if !telas.vazio() {
                     scripts.definir_interfaces_abertas(telas.abertas());
                 }
+                if scripts.quer_visual() {
+                    scripts.definir_visual(trans.visuais());
+                }
                 let s = if so_interface {
                     scripts.passo_congelado(&mut cena, real.min(0.1), &evs)
                 } else {
@@ -3392,12 +3395,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             {
                 let vista = VistaCamera::ler(&cena.estado, alfa, tela_viva);
                 let area = (tela_viva.0 as f32, tela_viva.1 as f32);
-                for t in crate::texto_mapa::montar(&cena, &vista, &fontes, area) {
+                let opaco = |id| trans.aparencia(id).map_or(1.0, |a| a.alfa);
+                for (t, a) in crate::texto_mapa::montar(&cena, &vista, &fontes, area, opaco) {
                     let traco = t.traco.map(|_| t.cor);
                     for (h, r) in cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)? {
                         cmds_ui.push(match traco {
-                            Some(cor) => crate::render::CmdUi::Imagem(h, cor, 255, None, r),
-                            None => crate::render::CmdUi::Sprite(h, 255, r),
+                            Some(cor) => crate::render::CmdUi::Imagem(h, cor, a, None, r),
+                            None => crate::render::CmdUi::Sprite(h, a, r),
                         });
                     }
                 }

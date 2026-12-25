@@ -13,7 +13,8 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     let mut cena = pacote::carregar_texto(&json!({
         "formato": 1,
         "estado": {
-            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0, "tile": 0},
+            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0, "tile": 0,
+                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
@@ -44,6 +45,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
             ponteiro: (500.0, 40.0),
             ..EntradaScripts::default()
         });
+        s.definir_visual(t.visuais());
         let saida = s.passo(&mut cena, 1.0 / 60.0, &[], false);
         erros.extend(saida.erros);
         criados += saida.criados.len();
@@ -60,6 +62,11 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     // 8 + 3, até 15, meu bloco (+5) e a chance de 100% (+100).
     assert_eq!(cena.var_ler("pontos").unwrap().as_f64(), Some(120.0));
     assert_eq!(cena.var_ler("fim").unwrap().as_f64(), Some(1.0));
+    // 40% menos 10, lido de volta em %.
+    let mut perto = |n: &str, v: f64| (cena.var_ler(n).unwrap().as_f64().unwrap() - v).abs() < 1e-6;
+    assert!(perto("opaco", 30.0) && perto("opaco_ui", 30.0));
+    assert!(perto("nasceu", 1.0) && perto("morreu", 1.0));
+    assert_eq!(cena.var_ler("curto").unwrap(), json!("1.5K"));
     assert_eq!(cena.var_ler("meios").unwrap().as_f64(), Some(4.0));
     // chave + 30: 2 itens + 30, a "chave" vale 100 e a pergunta sem resposta soma 1000.
     assert_eq!(cena.var_ler("itens").unwrap().as_f64(), Some(1132.0));

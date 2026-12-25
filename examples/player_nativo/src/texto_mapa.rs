@@ -16,7 +16,9 @@ use std::sync::Arc;
 
 /// Tamanho máximo de um texto do mapa.
 pub const MAX_LETRAS: usize = 200;
-const CHAVES: &[&str] = &["texto", "tamanho", "cor", "fonte", "contorno", "dx", "dy"];
+const CHAVES: &[&str] = &[
+    "texto", "tamanho", "cor", "fonte", "contorno", "dx", "dy", "abreviar",
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextoMapa {
@@ -26,6 +28,8 @@ pub struct TextoMapa {
     pub fonte: String,
     pub contorno: Option<crate::contorno::Contorno>,
     pub desvio: (f64, f64),
+    /// 1000 aparece como 1K.
+    pub abreviar: bool,
 }
 
 pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
@@ -78,6 +82,12 @@ pub fn ler(v: &Value, onde: &str) -> Result<TextoMapa, String> {
             numero("dx", 0.0, -2000.0, 2000.0)?,
             numero("dy", 0.0, -2000.0, 2000.0)?,
         ),
+        abreviar: match m.get("abreviar") {
+            None => false,
+            Some(v) => v
+                .as_bool()
+                .ok_or_else(|| format!("{onde}: Texto.abreviar é true ou false"))?,
+        },
     })
 }
 
@@ -99,13 +109,15 @@ pub fn fontes(cena: &Cena) -> Result<Vec<String>, String> {
     Ok(v)
 }
 
-/// Os textos do quadro, em pixels da tela lógica. Cada letra do contorno vem antes da letra.
+/// Os textos do quadro, em pixels da tela lógica. Cada letra do contorno vem antes da letra. `opacidade` é a do objeto:
+/// o texto some junto com ele.
 pub fn montar(
     cena: &Cena,
     cam: &VistaCamera,
     fontes: &HashMap<String, Arc<Fonte>>,
     tela: (f32, f32),
-) -> Vec<TextoTtf> {
+    opacidade: impl Fn(u64) -> f64,
+) -> Vec<(TextoTtf, u8)> {
     let mut saida = Vec::new();
     for id in cena.query(&["Transform", "Texto"]) {
         let Some(t) = cena.get(id).and_then(|e| e.componente("Texto")) else {
@@ -119,6 +131,10 @@ pub fn montar(
         ) else {
             continue;
         };
+        let a = (opacidade(id).clamp(0.0, 1.0) * 255.0).round() as u8;
+        if a == 0 {
+            continue;
+        }
         let p = cam.retangulo(RetF {
             x: (x + t.desvio.0) as f32,
             y: (y + t.desvio.1) as f32,
@@ -127,7 +143,10 @@ pub fn montar(
         });
         // Meio ponto de cada vez: o zoom suave não cria uma textura de letra por quadro.
         let px = ((t.tamanho * p.w * 2.0).round() / 2.0).clamp(4.0, 300.0);
-        let texto = crate::hud_jogo::trocar_variaveis(&t.texto, &cena.estado);
+        let mut texto = crate::hud_jogo::trocar_variaveis(&t.texto, &cena.estado);
+        if t.abreviar {
+            texto = crate::hud_jogo::abreviar_texto(&texto);
+        }
         let largura = f.avanco(&texto, px);
         let (x, y) = (p.x - largura / 2.0, p.y - px * 0.6);
         if x > tela.0 || x + largura < 0.0 || y > tela.1 || y + px * 1.3 < 0.0 {
@@ -144,13 +163,14 @@ pub fn montar(
         };
         if let Some(c) = t.contorno {
             let n = |i: usize| c.cor[i].round().clamp(0.0, 255.0) as u8;
-            saida.push(TextoTtf {
+            let traco = TextoTtf {
                 cor: Cor(n(0), n(1), n(2)),
                 traco: Some((c.grossura as f32 * p.w, c.lado)),
                 ..letra.clone()
-            });
+            };
+            saida.push((traco, a));
         }
-        saida.push(letra);
+        saida.push((letra, a));
     }
     saida
 }
