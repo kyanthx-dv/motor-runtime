@@ -1,0 +1,287 @@
+{
+ "formato": 1,
+ "estado": {
+  "controles": [],
+  "scripts": [
+   "scripts/mapa.luau"
+  ],
+  "fundo": [
+   24,
+   30,
+   38
+  ],
+  "vars": {
+   "madeira": 0,
+   "ajuda": "Toque numa árvore e depois em Machado"
+  },
+  "interface": [
+   {
+    "id": "total",
+    "tipo": "texto",
+    "texto": "Madeira: {madeira}",
+    "ancora": "topo",
+    "y": 16,
+    "fonte": "motor/padrao.ttf",
+    "tamanho": 28
+   },
+   {
+    "id": "dica",
+    "tipo": "texto",
+    "texto": "{ajuda}",
+    "ancora": "topo",
+    "y": 56,
+    "fonte": "motor/padrao.ttf",
+    "tamanho": 17,
+    "cor": [
+     160,
+     170,
+     185
+    ]
+   },
+   {
+    "id": "machado",
+    "tipo": "botao",
+    "ancora": "base",
+    "x": 0,
+    "y": -24,
+    "w": 170,
+    "h": 54,
+    "texto": "Machado",
+    "fonte": "motor/padrao.ttf",
+    "tamanho": 20,
+    "estilo": {
+     "imagem": {
+      "arquivo": "motor/arredondado.png",
+      "fatias": 24,
+      "canto": 14,
+      "cor": [
+       58,
+       96,
+       190
+      ]
+     }
+    }
+   }
+  ]
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "chao",
+   "Transform": {
+    "x": 400,
+    "y": 345
+   },
+   "Retangulo": {
+    "w": 800,
+    "h": 100,
+    "cor": [
+     52,
+     70,
+     58
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "nome": "arvore",
+   "Etiquetas": [
+    "madeira"
+   ],
+   "Transform": {
+    "x": 200,
+    "y": 250
+   },
+   "Retangulo": {
+    "w": 26,
+    "h": 90,
+    "cor": [
+     128,
+     84,
+     52
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/arvore.luau"
+   }
+  },
+  {
+   "id": 11,
+   "nome": "copa",
+   "Pai": {
+    "id": 10,
+    "dx": 0,
+    "dy": -70
+   },
+   "Transform": {
+    "x": 200,
+    "y": 180
+   },
+   "Retangulo": {
+    "w": 100,
+    "h": 100,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png",
+    "cor": [
+     86,
+     150,
+     84
+    ]
+   }
+  },
+  {
+   "id": 20,
+   "nome": "arvore",
+   "Etiquetas": [
+    "madeira"
+   ],
+   "Transform": {
+    "x": 400,
+    "y": 250
+   },
+   "Retangulo": {
+    "w": 26,
+    "h": 90,
+    "cor": [
+     128,
+     84,
+     52
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/arvore.luau"
+   }
+  },
+  {
+   "id": 21,
+   "nome": "copa",
+   "Pai": {
+    "id": 20,
+    "dx": 0,
+    "dy": -70
+   },
+   "Transform": {
+    "x": 400,
+    "y": 180
+   },
+   "Retangulo": {
+    "w": 100,
+    "h": 100,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png",
+    "cor": [
+     86,
+     150,
+     84
+    ]
+   }
+  },
+  {
+   "id": 30,
+   "nome": "arvore",
+   "Etiquetas": [
+    "madeira"
+   ],
+   "Transform": {
+    "x": 600,
+    "y": 250
+   },
+   "Retangulo": {
+    "w": 26,
+    "h": 90,
+    "cor": [
+     128,
+     84,
+     52
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/arvore.luau"
+   }
+  },
+  {
+   "id": 31,
+   "nome": "copa",
+   "Pai": {
+    "id": 30,
+    "dx": 0,
+    "dy": -70
+   },
+   "Transform": {
+    "x": 600,
+    "y": 180
+   },
+   "Retangulo": {
+    "w": 100,
+    "h": 100,
+    "cor": [
+     255,
+     255,
+     255
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png",
+    "cor": [
+     86,
+     150,
+     84
+    ]
+   }
+  },
+  {
+   "id": 40,
+   "nome": "machado",
+   "Transform": {
+    "x": 345,
+    "y": 235
+   },
+   "Retangulo": {
+    "w": 10,
+    "h": 76,
+    "cor": [
+     190,
+     150,
+     100
+    ]
+   },
+   "Script": {
+    "arquivo": "scripts/machado.luau"
+   }
+  },
+  {
+   "id": 41,
+   "nome": "lamina",
+   "Pai": {
+    "id": 40,
+    "dx": 10,
+    "dy": -26
+   },
+   "Transform": {
+    "x": 357,
+    "y": 205
+   },
+   "Retangulo": {
+    "w": 26,
+    "h": 24,
+    "cor": [
+     205,
+     212,
+     222
+    ]
+   }
+  }
+ ]
+}

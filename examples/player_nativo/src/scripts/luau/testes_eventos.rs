@@ -1,0 +1,394 @@
+use super::testes::{cena, novo, var};
+use crate::scripts::{EntradaScripts, SaidaScripts, Scripts};
+use runtime_core::Cena;
+use serde_json::{json, Value};
+
+fn passos(s: &mut Scripts, c: &mut Cena, n: usize, dt: f64) -> Vec<String> {
+    let mut erros = Vec::new();
+    for _ in 0..n {
+        erros.extend(s.passo(c, dt, &[], false).erros);
+    }
+    erros
+}
+
+fn pontos(c: &mut Cena) -> f64 {
+    var(c, "pontos").as_f64().unwrap()
+}
+
+fn ui(tipo: &str) -> Vec<(String, Value)> {
+    vec![("ui".into(), json!({"nome": "atacar", "tipo": tipo}))]
+}
+
+fn com_botao() -> Cena {
+    let mut c = cena();
+    c.estado["interface"] = json!([
+        {"id": "atacar", "tipo": "botao", "texto": "x", "x": 10, "y": 10, "w": 50, "h": 20}
+    ]);
+    c
+}
+
+#[test]
+fn esperar_para_no_meio_e_guarda_as_variaveis_locais() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            local meu = 5
+            jogo.pontos = 1
+            esperar(1)
+            meu += 1
+            jogo.pontos += meu
+            esperar(1)
+            jogo.pontos += meu
+         end)",
+        &c,
+    );
+    assert!(passos(&mut s, &mut c, 4, 0.25).is_empty());
+    assert_eq!(pontos(&mut c), 1.0);
+    passos(&mut s, &mut c, 1, 0.25);
+    assert_eq!(pontos(&mut c), 7.0);
+    passos(&mut s, &mut c, 3, 0.25);
+    assert_eq!(pontos(&mut c), 7.0);
+    passos(&mut s, &mut c, 1, 0.25);
+    assert_eq!(pontos(&mut c), 13.0);
+}
+
+#[test]
+fn esperar_num_laco_nao_atrasa_e_laco_infinito_com_espera_nao_trava() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e) while true do esperar(0.1) jogo.pontos += 1 end end)
+         a_cada(0.5, function(e) jogo.r += 1 end)",
+        &c,
+    );
+    // 10 s a 60 Hz: 0,1 s não é múltiplo exato do passo, e mesmo assim são 100 voltas.
+    assert!(passos(&mut s, &mut c, 601, 1.0 / 60.0).is_empty());
+    let n = pontos(&mut c);
+    assert!((99.0..=100.0).contains(&n), "{n}");
+    let r = var(&mut c, "r").as_f64().unwrap();
+    assert!((19.0..=20.0).contains(&r), "{r}");
+}
+
+#[test]
+fn esperar_ate_e_esperar_quadro() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            local ok = esperar_ate(function() return jogo.r >= 3 end)
+            if ok then jogo.pontos = 10 end
+            if not esperar_ate(function() return false end, 1) then jogo.pontos = 20 end
+         end)
+         quando('passo', function(e, dt) jogo.r += 1 end)",
+        &c,
+    );
+    passos(&mut s, &mut c, 3, 0.25);
+    assert_eq!(pontos(&mut c), 0.0);
+    passos(&mut s, &mut c, 1, 0.25);
+    assert_eq!(pontos(&mut c), 10.0);
+    passos(&mut s, &mut c, 5, 0.25);
+    assert_eq!(pontos(&mut c), 20.0);
+}
+
+#[test]
+fn e_continua_valendo_depois_da_espera_com_os_valores_de_agora() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e) local x = e.x esperar(0.5) jogo.pontos = e.x - x e.y = 77 end)",
+        &c,
+    );
+    passos(&mut s, &mut c, 1, 0.25);
+    c.definir_numero(9, "Transform", "x", 40.0);
+    assert!(passos(&mut s, &mut c, 2, 0.25).is_empty());
+    assert_eq!(pontos(&mut c), 40.0);
+    assert_eq!(c.numero(9, "Transform", "y"), Some(77.0));
+}
+
+#[test]
+fn objeto_destruido_durante_a_espera_nao_continua() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e) e:destruir() esperar(0.1) jogo.pontos = 99 end)",
+        &c,
+    );
+    assert!(s.passo(&mut c, 0.2, &[], false).destruiu);
+    c.flush();
+    assert!(passos(&mut s, &mut c, 5, 0.2).is_empty());
+    assert_eq!(pontos(&mut c), 0.0);
+    assert!(s.tarefas.is_empty());
+}
+
+#[test]
+fn filho_guardado_continua_depois_da_espera_e_se_sumir_nao_da_erro() {
+    let mut c = cena();
+    c.create(&json!({"id": 20, "nome": "mao2", "Pai": {"id": 9}, "Transform": {"x": 3, "y": 0}}))
+        .unwrap();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            local f = e:filho('mao2')
+            esperar(0.5)
+            jogo.pontos = f.x
+            esperar(0.5)
+            jogo.nome = f.nome .. tostring(f.existe) .. f.x
+            f:destruir()
+         end)",
+        &c,
+    );
+    passos(&mut s, &mut c, 1, 0.25);
+    c.definir_numero(20, "Transform", "x", 8.0);
+    passos(&mut s, &mut c, 2, 0.25);
+    assert_eq!(pontos(&mut c), 8.0);
+    c.destroy(20);
+    c.flush();
+    assert!(passos(&mut s, &mut c, 3, 0.25).is_empty());
+    assert_eq!(var(&mut c, "nome"), json!("mao2false8"));
+}
+
+#[test]
+fn botao_acao_tecla_e_aviso() {
+    let mut c = com_botao();
+    let mut s = novo(
+        "quando('botao', 'atacar', function(e) jogo.pontos += 1 end)
+         quando('botao', 'atacar', 'segurou', function(e) jogo.pontos += 10 end)
+         quando('acao', 'pular', function(e) jogo.pontos += 100 end)
+         quando('tecla', 'espaco', 'soltou', function(e) e:avisar('oi', {n = 1000}) end)
+         quando('aviso', 'oi', function(e, v) jogo.pontos += v.n end)",
+        &c,
+    );
+    assert!(s.quer_entrada());
+    s.passo(&mut c, 0.1, &ui("clicou"), false);
+    assert_eq!(pontos(&mut c), 1.0);
+    s.passo(&mut c, 0.1, &ui("segurou"), false);
+    assert_eq!(pontos(&mut c), 11.0);
+    let apertado = EntradaScripts {
+        acoes: ["pular".to_string()].into(),
+        teclas: ["space".to_string()].into(),
+        toque: None,
+    };
+    for _ in 0..3 {
+        s.definir_entrada(apertado.clone());
+        s.passo(&mut c, 0.1, &[], false);
+    }
+    // Apertado por três passos: dispara uma vez só.
+    assert_eq!(pontos(&mut c), 111.0);
+    s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(pontos(&mut c), 111.0);
+    s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(pontos(&mut c), 1111.0);
+    s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(pontos(&mut c), 1111.0);
+}
+
+#[test]
+fn tocar_dispara_so_no_comeco_do_contato_e_filtra() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('tocar', 'moeda', function(e, o) jogo.pontos += 1 jogo.nome = o.nome end)
+         quando('tocar', 'outra', function(e, o) jogo.pontos += 100 end)",
+        &c,
+    );
+    let toque = vec![("gatilho".to_string(), json!({"para": 9, "outro": 2}))];
+    for _ in 0..20 {
+        s.passo(&mut c, 0.05, &toque, false);
+    }
+    assert_eq!(pontos(&mut c), 1.0);
+    assert_eq!(var(&mut c, "nome"), json!("modelo"));
+    passos(&mut s, &mut c, 5, 0.05);
+    s.passo(&mut c, 0.05, &toque, false);
+    assert_eq!(pontos(&mut c), 2.0);
+}
+
+#[test]
+fn clicado_so_quando_o_toque_e_em_cima_do_objeto() {
+    let mut c = cena();
+    let mut s = novo("quando('clicado', function(e, p) jogo.pontos += 1 end)", &c);
+    for (x, y) in [(5.0, -5.0), (300.0, 0.0)] {
+        s.definir_entrada(EntradaScripts {
+            toque: Some((x, y)),
+            ..Default::default()
+        });
+        s.passo(&mut c, 0.1, &[], false);
+    }
+    passos(&mut s, &mut c, 2, 0.1);
+    assert_eq!(pontos(&mut c), 1.0);
+}
+
+#[test]
+fn evento_de_componente_chega_so_ao_dono_e_a_cena() {
+    let mut c = cena();
+    let src = "quando('evento', 'vida.morreu', function(e, de) jogo.pontos += 1 end)";
+    let mut s = novo(src, &c);
+    let ev = |id: u64| {
+        vec![(
+            "componente".to_string(),
+            json!({"nome": "vida.morreu", "entidade": id}),
+        )]
+    };
+    s.passo(&mut c, 0.1, &ev(9), false);
+    s.passo(&mut c, 0.1, &ev(2), false);
+    assert_eq!(pontos(&mut c), 1.0);
+    c.estado["scripts"] = json!(["scripts/a.luau"]);
+    let mut s = novo(src, &c);
+    s.passo(&mut c, 0.1, &ev(2), false);
+    assert_eq!(pontos(&mut c), 2.0);
+}
+
+fn so_da_cena(src: &str) -> (Scripts, Cena) {
+    let mut c = com_botao();
+    c.destroy(9);
+    c.flush();
+    c.estado["scripts"] = json!(["scripts/a.luau"]);
+    (novo(src, &c), c)
+}
+
+#[test]
+fn script_da_cena_roda_sem_objeto_e_avisa_o_que_nao_existe_nele() {
+    let (mut s, mut c) = so_da_cena(
+        "quando('comecar', function(e) e.x = 5 e.vars.n = 2 esperar(0.1) jogo.pontos = e.vars.n + e.id e:clonar('modelo', 1, 2) end)
+         a_cada(1, function(e) e:destruir() e:colorir('#FF0000') end)",
+    );
+    assert!(!s.vazio());
+    assert!(passos(&mut s, &mut c, 1, 0.1).is_empty());
+    let saida: SaidaScripts = s.passo(&mut c, 0.1, &[], false);
+    assert_eq!((pontos(&mut c), saida.criados.len()), (2.0, 1));
+    let erros = passos(&mut s, &mut c, 9, 0.1);
+    assert_eq!(erros.len(), 2, "{erros:?}");
+    assert!(erros[0].contains("não existe no script da cena"));
+}
+
+#[test]
+fn interface_que_congela_o_jogo_ainda_ouve_botoes_e_espera() {
+    let (mut s, mut c) = so_da_cena(
+        "quando('botao', 'atacar', function(e) jogo.pontos += 1 esperar(0.2) jogo.pontos += 10 end)
+         quando('comecar', function(e) esperar(0.2) jogo.r = 1 end)
+         a_cada(0.1, function(e) jogo.nome = 'andou' end)",
+    );
+    passos(&mut s, &mut c, 1, 0.05);
+    assert!(!s.de_interface());
+    s.passo_congelado(&mut c, 0.05, &ui("clicou"));
+    assert!(s.de_interface());
+    for _ in 0..5 {
+        s.passo_congelado(&mut c, 0.05, &[]);
+    }
+    assert_eq!(pontos(&mut c), 11.0);
+    // O resto do jogo não andou.
+    assert_eq!(var(&mut c, "r"), json!(0));
+    assert_eq!(var(&mut c, "nome"), json!(""));
+    assert!(!s.de_interface());
+    passos(&mut s, &mut c, 4, 0.05);
+    assert_eq!(var(&mut c, "r"), json!(1.0));
+}
+
+#[test]
+fn jogo_mostra_o_que_acabou_de_escrever_e_ler_continua_com_o_valor_de_antes() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            e:somar('pontos', 5)
+            jogo.pontos += 1
+            if jogo.pontos == 6 and e:ler('pontos') == 0 then jogo.nome = 'ok' end
+         end)",
+        &c,
+    );
+    assert!(passos(&mut s, &mut c, 1, 0.1).is_empty());
+    assert_eq!((pontos(&mut c), var(&mut c, "nome")), (6.0, json!("ok")));
+}
+
+#[test]
+fn erros_desligam_so_o_script_e_dizem_o_que_fazer() {
+    for (src, parte) in [
+        ("function a_cada_passo(e, dt) esperar(1) end", "não funciona aqui"),
+        ("quando('passo', function(e) esperar(1) end)", "não funciona aqui"),
+        ("quando('comecar', function(e) esperar('a') end)", "de 0 a 86400"),
+        ("quando('comecar', function(e) esperar(0/0) end)", "de 0 a 86400"),
+        ("quando('comecar', function(e) quando('passo', function() end) end)", "fora das funções"),
+        ("quando('comecar', function(e) while true do end end)", "limite de operações"),
+        ("quando('comecar', function(e) esperar(0) while true do pcall(function() while true do end end) end end)", "limite de operações"),
+        ("quando('comecar', function(e) jogo.pontos = {} end)", "só cabe número"),
+        ("quando('comecar', function(e) esperar(0) local a = nil print(a.b) end)", "a.luau:1"),
+    ] {
+        let mut c = cena();
+        let mut s = novo(src, &c);
+        let erros = passos(&mut s, &mut c, 4, 0.1);
+        assert_eq!(erros.len(), 1, "{src}: {erros:?}");
+        assert!(erros[0].contains(parte), "{src}: {}", erros[0]);
+    }
+}
+
+#[test]
+fn quando_errado_impede_de_abrir_com_explicacao() {
+    let c = cena();
+    for (src, parte) in [
+        ("quando('toca', function() end)", "não existe (use comecar"),
+        ("quando('botao', function() end)", "falta o id"),
+        ("quando('botao', 'a', 'dobro', function() end)", "dobro"),
+        ("quando('comecar')", "falta a função"),
+        ("quando('comecar', 'x', function() end)", "sobra"),
+        ("a_cada(0, function() end)", "maior que 0"),
+        ("esperar(1)", "não funciona aqui"),
+    ] {
+        let e = Scripts::novo(&[("scripts/a.luau".into(), src.into())], &c)
+            .err()
+            .unwrap_or_else(|| panic!("abriu: {src}"));
+        assert!(e.contains(parte), "{src}: {e}");
+    }
+}
+
+#[test]
+fn botao_que_nao_existe_vira_aviso_e_nao_erro_fatal() {
+    let mut c = cena();
+    let mut s = novo("quando('botao', 'nada', function() end)", &c);
+    let e = passos(&mut s, &mut c, 3, 0.1);
+    assert_eq!(e.len(), 1);
+    assert!(e[0].contains("não existe elemento \"nada\""));
+}
+
+#[test]
+fn esperas_demais_sao_cortadas_e_objetos_guardados_nao_pedem_depois() {
+    let mut c = com_botao();
+    let mut s = novo(
+        "guardado = nil
+         quando('botao', 'atacar', function(e) guardado = e esperar(50) end)
+         quando('aviso', 'x', function(e) guardado:somar('pontos', 1) end)",
+        &c,
+    );
+    let mut erros = Vec::new();
+    for _ in 0..70 {
+        erros.extend(s.passo(&mut c, 0.01, &ui("clicou"), false).erros);
+    }
+    assert_eq!(s.tarefas.len(), 64);
+    assert_eq!(erros.len(), 6);
+}
+
+#[test]
+fn cada_copia_tem_as_suas_esperas() {
+    let mut c = cena();
+    for id in [30, 31] {
+        c.create(
+            &json!({"id": id, "nome": "n", "Transform": {"x": id, "y": 0},
+            "Script": {"arquivo": "scripts/a.luau"}}),
+        )
+        .unwrap();
+    }
+    let mut s = novo(
+        "quando('comecar', function(e) local x = e.x e.vars.k = x esperar(0.2) jogo.pontos += e.vars.k + e.x - x end)",
+        &c,
+    );
+    assert!(passos(&mut s, &mut c, 4, 0.1).is_empty());
+    assert_eq!(pontos(&mut c), 61.0);
+}
+
+#[test]
+fn clicar_no_filho_vale_para_o_pai() {
+    let mut c = cena();
+    c.create(
+        &json!({"id": 21, "nome": "copa", "Pai": {"id": 9}, "Transform": {"x": 0, "y": -200},
+        "Retangulo": {"w": 40, "h": 40, "cor": [1, 2, 3]}}),
+    )
+    .unwrap();
+    let mut s = novo("quando('clicado', function(e) jogo.pontos += 1 end)", &c);
+    s.definir_entrada(EntradaScripts {
+        toque: Some((5.0, -210.0)),
+        ..Default::default()
+    });
+    s.passo(&mut c, 0.1, &[], false);
+    assert_eq!(pontos(&mut c), 1.0);
+}

@@ -3,7 +3,7 @@ use crate::scripts::{SaidaScripts, Scripts};
 use runtime_core::Cena;
 use serde_json::{json, Value};
 
-fn cena() -> Cena {
+pub(super) fn cena() -> Cena {
     let texto = json!({
         "formato": 1,
         "estado": {"vars": {"pontos": 0, "nome": "", "r": 0}, "dados": {"placar": [10, 20], "loja": {"ouro": 5}}},
@@ -24,7 +24,7 @@ fn cena() -> Cena {
     c
 }
 
-fn novo(src: &str, c: &Cena) -> Scripts {
+pub(super) fn novo(src: &str, c: &Cena) -> Scripts {
     Scripts::novo(&[("scripts/a.luau".to_string(), src.to_string())], c).expect("script")
 }
 
@@ -35,7 +35,7 @@ fn rodar(src: &str) -> (Cena, SaidaScripts) {
     (c, saida)
 }
 
-fn var(c: &mut Cena, n: &str) -> Value {
+pub(super) fn var(c: &mut Cena, n: &str) -> Value {
     c.var_ler(n).unwrap_or(Value::Null)
 }
 

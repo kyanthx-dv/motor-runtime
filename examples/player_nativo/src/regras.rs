@@ -817,7 +817,7 @@ fn acao(
 
 /// Ids de todos os elementos de `estado.interface` e das nomeadas (qualquer nível, inclusive os gerados por listas). Interface
 /// inválida não derruba a leitura das regras: o erro dela aparece quando a interface é lida.
-fn ids_da_interface(estado: &Value) -> Vec<String> {
+pub(crate) fn ids_da_interface(estado: &Value) -> Vec<String> {
     crate::interfaces::ler(estado)
         .map(|c| c.listas().flat_map(crate::ui::ids).collect())
         .unwrap_or_default()

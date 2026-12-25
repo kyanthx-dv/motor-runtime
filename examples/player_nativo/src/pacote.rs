@@ -477,6 +477,17 @@ where
             caminhos.push(arq.to_string());
         }
     }
+    for arq in crate::scripts::scripts_da_cena(&pacote.cena.estado)? {
+        runtime_core::sprite::validar_caminho(&arq).map_err(|e| format!("estado.scripts: {e}"))?;
+        if !arq.ends_with(".rhai") && !arq.ends_with(".luau") {
+            return Err(format!(
+                "estado.scripts: \"{arq}\" precisa terminar em .rhai ou .luau"
+            ));
+        }
+        if !caminhos.contains(&arq) {
+            caminhos.push(arq);
+        }
+    }
     for arq in caminhos {
         let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
         if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {

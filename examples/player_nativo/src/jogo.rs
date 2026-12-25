@@ -1113,6 +1113,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut falar_tecla = false;
     let mut coletar_tecla = false;
     let mut falar_toque: Option<(f32, f32)> = None;
+    // Clique ou toque fora da interface, para o `quando("clicado")` dos scripts.
+    let mut toque_scripts: Option<(f32, f32)> = None;
     // Mouse/dedo para as variáveis `mouse_*` (só as que o jogo declara em `estado.vars`).
     let mut ponteiro_tela: (f32, f32) = (0.0, 0.0);
     let mut ponteiro_apertado = false;
@@ -1120,6 +1122,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut ponteiro_dedo: Option<i64> = None;
     let mut etiquetas = regras::Etiquetas::de_cena(&cena);
     let mut scripts = crate::scripts::Scripts::novo(&fontes_script, &cena)?;
+    conferir_teclas(&scripts)?;
     // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
     // As outras cenas são lidas e conferidas já aqui, para o erro aparecer na abertura e não no meio da partida.
     let cenas_extra = if modo_pacote {
@@ -1495,7 +1498,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             continue;
                         }
                         falar_toque = Some(p);
-                        ui_eventos.extend(ponteiro_ui.apertar(p));
+                        let ev = ponteiro_ui.apertar(p);
+                        if ev.is_empty() && !ponteiro_ui.sobre_algo() {
+                            toque_scripts = Some(p);
+                        }
+                        ui_eventos.extend(ev);
                     }
                     Event::MouseButtonUp {
                         mouse_btn: MouseButton::Left,
@@ -1525,7 +1532,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             continue;
                         }
                         falar_toque = Some(p);
-                        ui_eventos.extend(ponteiro_ui.apertar(p));
+                        let ev = ponteiro_ui.apertar(p);
+                        if ev.is_empty() && !ponteiro_ui.sobre_algo() {
+                            toque_scripts = Some(p);
+                        }
+                        ui_eventos.extend(ev);
                     }
                     Event::FingerMotion {
                         finger_id, x, y, ..
@@ -1983,6 +1994,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 defs_comp = crate::componentes::ler(&cena.estado)?;
                 fila_comp.clear();
                 scripts = crate::scripts::Scripts::novo(&pk.scripts, &cena)?;
+                conferir_teclas(&scripts)?;
+                toque_scripts = None;
                 visuais = vis.clone();
                 ids_visuais = cena.posicoes().map(|(id, _, _)| id).collect();
                 sprites_prontos = spr.clone();
@@ -2138,7 +2151,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 || !ponteiro_ui.ajustes.is_empty()
                 || !eventos_dialogo.is_empty()
                 || !fila_comp.is_empty()
-                || seq.de_interface());
+                || seq.de_interface()
+                || scripts.de_interface());
         if congelado {
             // Toque rápido num controle do jogo enquanto ele está parado não vale depois.
             controles_ui.passo_lido();
@@ -2215,6 +2229,24 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 *botoes_vars.entry(nome.clone()).or_insert(false) |= on;
             }
             juntar_toques_ui(&mut botoes_vars, apertados_ui, livre);
+            if scripts.quer_entrada() {
+                let mut e = crate::scripts::EntradaScripts::default();
+                let toque = toque_scripts.take();
+                if livre {
+                    e.acoes = botoes_vars
+                        .iter()
+                        .filter(|(_, on)| **on)
+                        .map(|(n, _)| n.clone())
+                        .collect();
+                    if entrada.acao() {
+                        e.acoes.insert("acao".to_string());
+                    }
+                    e.teclas = teclas_ap.iter().map(|k| k.name().to_lowercase()).collect();
+                    e.toque =
+                        toque.map(|p| VistaCamera::ler(&cena.estado, 1.0, tela_viva).para_mundo(p));
+                }
+                scripts.definir_entrada(e);
+            }
             for (nome, apertado) in botoes_vars {
                 if nome != "acao" {
                     let _ =
@@ -2541,11 +2573,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 }
             }
             // Scripts (Rhai) das entidades: depois da física e das regras do passo.
-            if !so_interface && !scripts.vazio() {
+            if !scripts.vazio() {
                 if !telas.vazio() {
                     scripts.definir_interfaces_abertas(telas.abertas());
                 }
-                let s = scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao());
+                let s = if so_interface {
+                    scripts.passo_congelado(&mut cena, real.min(0.1), &evs)
+                } else {
+                    scripts.passo(&mut cena, DT_CHAMADA, &evs, entrada.acao())
+                };
                 fila_comp.extend(s.chamadas.iter().cloned());
                 for p in &s.tempo {
                     tempo.aplicar(*p);
@@ -3486,6 +3522,18 @@ fn combinar_aparencia(
         crate::render::Cor(m(c.0, ap.cor[0]), m(c.1, ap.cor[1]), m(c.2, ap.cor[2])),
         (f64::from(a) * ap.alfa).round().clamp(0.0, 255.0) as u8,
     ))
+}
+
+/// Um nome de tecla errado num `quando("tecla", ...)` nunca dispararia: melhor avisar já na carga.
+fn conferir_teclas(scripts: &crate::scripts::Scripts) -> Result<(), String> {
+    for (arquivo, t) in scripts.teclas() {
+        if Keycode::from_name(&t).is_none() {
+            return Err(format!(
+                "script {arquivo}: quando(\"tecla\", \"{t}\"): não existe essa tecla"
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Botão de toque da interface (`entrada`) com o mesmo nome de uma ação de `estado.acoes` (ex.: ATACAR e a tecla J):
