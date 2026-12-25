@@ -47,6 +47,7 @@ fn main() {
             "--captura" => o.captura = a.next(),
             "--pasta-save" => o.pasta_save = a.next(),
             "--erros" => o.erros = a.next(),
+            "--ao-vivo" => o.ao_vivo = a.next(),
             "--teclas" => {
                 let txt = a.next().unwrap_or_default();
                 for par in txt.split(',').filter(|p| !p.is_empty()) {
