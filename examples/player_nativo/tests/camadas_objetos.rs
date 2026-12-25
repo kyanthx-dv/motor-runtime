@@ -1,6 +1,10 @@
 //! Objetos dentro das camadas: quem está em qual, imagem de fundo, vento e troca por script.
 use player_nativo::{
-    camadas, camera_vista::VistaCamera, pacote, render::ItemDesenho, scripts::Scripts,
+    camadas,
+    camera_vista::VistaCamera,
+    pacote,
+    render::{ItemDesenho, RetF, SpriteHandle},
+    scripts::Scripts,
 };
 use serde_json::{json, Value};
 
@@ -101,4 +105,30 @@ fn script_muda_de_camada() {
     };
     assert_eq!(passo(1), Some(0));
     assert_eq!(passo(10), None);
+}
+
+#[test]
+fn imagem_repetida_cobre_a_tela_do_celular_sem_buraco() {
+    let e = json!({"camadas": [{"id": "ceu", "fator": 0, "repetir": 300, "itens":
+        [{"forma": "imagem", "arquivo": "a.png", "x": 0, "y": 0, "w": 300, "h": 450}]}]});
+    let c = camadas::ler(&e).unwrap();
+    // Tela mais alta que a base: a imagem cresce por igual, e o passo cresce junto.
+    let tela = (800.0, 900.0);
+    let cam = VistaCamera::ler(&e, 0.0, (800.0, 900.0));
+    let p = camadas::desenhar(&c, &cam, tela, &e, 0.0, |_| Some(SpriteHandle(0)));
+    let mut l: Vec<RetF> = p[0]
+        .itens
+        .iter()
+        .map(|i| match i {
+            ItemDesenho::SpriteCor { destino, .. } => *destino,
+            _ => panic!("só imagens"),
+        })
+        .collect();
+    l.sort_by(|a, b| a.x.total_cmp(&b.x));
+    assert!(l[0].x <= 0.0 && l.last().map(|r| r.x + r.w).unwrap() >= 800.0);
+    assert!((l[0].w / l[0].h - 300.0 / 450.0).abs() < 1e-3, "não estica");
+    assert!(
+        l.windows(2).all(|w| (w[0].x + w[0].w - w[1].x).abs() < 0.1),
+        "{l:?}"
+    );
 }

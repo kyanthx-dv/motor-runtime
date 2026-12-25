@@ -419,10 +419,12 @@ pub fn desenhar(
                     ate_a_borda(&mut base.y, &mut base.h, (it.y, it.h), mundo.1, tela.1);
                 }
             }
+            let mut cresceu = 1.0;
             // Uma imagem cresce por igual (não fica esticada) até cobrir o que a tela ganhou.
             if matches!(it.forma, Forma::Imagem(_)) && antes.w > 0.0 && antes.h > 0.0 {
                 let k = (base.w / antes.w).max(base.h / antes.h);
                 let (w, h) = (antes.w * k, antes.h * k);
+                cresceu = k;
                 base = RetF {
                     x: base.x + (base.w - w) / 2.0,
                     y: base.y + (base.h - h) / 2.0,
@@ -442,7 +444,7 @@ pub fn desenhar(
                     w: 1.0,
                     h: 1.0,
                 });
-                (r2.x - px).max(1.0)
+                ((r2.x - antes.x) * cresceu).max(1.0)
             });
             let (k0, k1) = match periodo {
                 None => (0, 0),
