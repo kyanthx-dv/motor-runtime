@@ -9,7 +9,7 @@ meu-jogo/
 ├── cena.json
 └── assets/
     ├── sprites/   imagens PNG (e folhas de sprites)
-    ├── sons/      WAV (PCM 16 bits, até 30 s)
+    ├── sons/      WAV (PCM 16 bits) ou OGG (Vorbis), até 240 s
     ├── fontes/    TTF/OTF (a letra do HUD)
     └── scripts/   arquivos .rhai (o comportamento das entidades)
 ```

@@ -455,7 +455,10 @@ fn pedidos_do_jogo_saem_conferidos_e_na_ordem() {
     let r = s.passo(&mut c, 0.1, &[], false);
     assert_eq!(r.jogo.len(), 9, "{:?}", r.jogo);
     assert!(matches!(&r.jogo[2], Pedido::Particulas(n, ..) if n == "faisca"));
-    assert_eq!(r.jogo[3], Pedido::Particulas("faisca".into(), 7.0, 8.0));
+    assert_eq!(
+        r.jogo[3],
+        Pedido::Particulas("faisca".into(), 7.0, 8.0, None)
+    );
     assert!(matches!(&r.jogo[7], Pedido::IrPara(n, Some(_)) if n == "fase2"));
     assert_eq!(r.jogo[8], Pedido::Reiniciar);
     assert_eq!(r.erros.len(), 2, "{:?}", r.erros);
@@ -515,4 +518,77 @@ fn a_lista_ja_mostra_o_que_o_script_acabou_de_por() {
     assert!(passos(&mut s, &mut c, 2, 0.1).is_empty());
     assert_eq!(pontos(&mut c), 112.0);
     assert_eq!(c.estado["dados"]["mochila"], json!(["ouro", "chave"]));
+}
+
+fn com_inimigos() -> Cena {
+    let mut c = Cena::nova();
+    runtime_core::serializador::de_json(
+        &mut c,
+        &json!({"formato": 1, "estado": {"vars": {"pontos": 0}}, "entidades": [
+            {"id": 1, "nome": "heroi", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/a.luau"}},
+            {"id": 2, "nome": "lobo", "Etiquetas": ["inimigo"], "Transform": {"x": 90, "y": 0},
+             "Velocity": {"vx": 0, "vy": 0}, "vida": {"atual": 7}},
+            {"id": 3, "nome": "urso", "Etiquetas": ["inimigo"], "Transform": {"x": 0, "y": 40}},
+            {"id": 4, "nome": "pedra", "Transform": {"x": 1, "y": 1}}]}),
+    )
+    .unwrap();
+    c
+}
+
+#[test]
+fn procura_pelo_nome_ou_etiqueta() {
+    let mut c = com_inimigos();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            assert(e:perto('inimigo').nome == 'urso')
+            assert(e:perto('inimigo', 30) == nil)
+            assert(e:perto('inimigo', nil, 100, 0).nome == 'lobo')
+            assert(e:perto('heroi') == nil, 'nunca ele mesmo')
+            assert(e:contar('inimigo') == 2 and e:contar('') == 4 and e:contar('nada') == 0)
+            assert(e:sorteado('inimigo') and e:sorteado('nada') == nil)
+            for _, o in e:todos('inimigo') do jogo.pontos += o.id end
+         end)",
+        &c,
+    );
+    let erros = passos(&mut s, &mut c, 1, 0.1);
+    assert!(erros.is_empty(), "{erros:?}");
+    assert_eq!(pontos(&mut c), 5.0);
+}
+
+#[test]
+fn variavel_de_objeto_segue_o_objeto_e_esvazia_quando_ele_some() {
+    let mut c = com_inimigos();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            e:guardar('alvo', e:objeto('lobo'))
+            e:guardar('nada', nil)
+            local alvo = e:objeto('lobo').id
+            e.vars.alvo = alvo
+            esperar(0.1)
+            assert(e:guardado('alvo').nome == 'lobo' and e:guardado('nada') == nil)
+            assert(e:objeto(alvo):atributo('vida', 'atual') == 7)
+            e:guardado('alvo'):interpolar('Velocity.vx', 30, 0)
+            e:guardado('alvo'):desligar('contorno')
+            e:guardado('alvo'):piscar(0.2)
+            e:guardado('alvo'):destruir()
+            esperar(0.1)
+            assert(e:guardado('alvo') == nil and e:objeto(e.vars.alvo) == nil)
+            e:clonar('urso', 5, 6)
+            esperar_quadro()
+            local n = e:ultima_copia()
+            jogo.pontos = n.x + n.y
+         end)",
+        &c,
+    );
+    let mut erros = Vec::new();
+    let mut tintas = Vec::new();
+    for _ in 0..8 {
+        let r = s.passo(&mut c, 0.1, &[], false);
+        erros.extend(r.erros);
+        tintas.extend(r.tintas);
+        c.flush();
+    }
+    assert!(erros.is_empty(), "{erros:?}");
+    assert_eq!(tintas.first().map(|t| t.0), Some(2), "piscou o lobo");
+    assert_eq!(pontos(&mut c), 11.0);
 }

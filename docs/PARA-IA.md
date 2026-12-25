@@ -58,13 +58,13 @@ Fatos que importam:
 - `estado.tipo`: `"rpg"` (4 direções, sem gravidade) ou `"plataforma"` (gravidade, andar e pular nativos). O movimento nativo vale para a entidade com etiqueta/nome `jogador` **sem** `Script`.
 - `Body.massa: 0` = parado/sólido fixo. `sensor: true` só avisa (evento `gatilho`), não empurra. Colisão entre dois sólidos = evento `colisao`.
 - Formas sem arquivo: `"Aparencia": {"imagem": "motor/circulo.png", "cor": [r,g,b]}` junto de um `Retangulo` branco. Cor em jogo: `colorir`, `cobrir`, `arco_iris`; interface em jogo: `mudar_ui`. Exemplo: `jogos/exemplo-cores`.
-- Lógica que reage e espera: script `.luau` com `quando("botao"|"tocar"|"clicado"|"tecla"|"aviso"..., nome, function(e) ... end)`, `a_cada(s, f)` e `esperar(s)`; variáveis `jogo.x`, `e.vars.x`, `local`. Script sem objeto: `estado.scripts: ["scripts/mapa.luau"]`. Tabela em `docs/SCRIPT-API.md`; exemplo: `jogos/exemplo-lua-eventos`. Comandar o jogo: `falar`, `perguntar`, `e:ir_para`, `e:particulas` (prontas: faisca, explosao, fumaca, poeira, brilho, folhas, confete), `e:camera_seguir`, `e:camera_zoom`, `e:tremer`, `e:animar`; exemplo: `jogos/exemplo-lua-jogo`.
+- Lógica que reage e espera: script `.luau` com `quando("botao"|"tocar"|"clicado"|"tecla"|"aviso"..., nome, function(e) ... end)`, `a_cada(s, f)` e `esperar(s)`; variáveis `jogo.x`, `e.vars.x`, `local`. Script sem objeto: `estado.scripts: ["scripts/mapa.luau"]`. Tabela em `docs/SCRIPT-API.md`; exemplo: `jogos/exemplo-lua-eventos`. Comandar o jogo: `falar`, `perguntar`, `e:ir_para`, `e:particulas` (prontas: faisca, explosao, fumaca, poeira, brilho, folhas, confete), `e:camera_seguir`, `e:camera_zoom`, `e:tremer`, `e:animar`, `e:musica`; achar objetos: `e:perto`, `e:sorteado`, `e:todos`, `e:contar`, `e:guardar`/`e:guardado`; exemplo: `jogos/exemplo-lua-jogo`.
 - Contorno: `"Contorno": {"grossura": 3, "cor": "#000000"}` no objeto ou `estilo.contorno` na interface. Botão que se segura: `"segurar": 3` + regra `tipo: "segurou"`; recarga: `"espera": 2`.
 - Texto com acentos sem arquivo de fonte: `"fonte": "motor/padrao.ttf"`.
 - Jogo em pé (celular na vertical): `"tela": {"orientacao": "vertical"}`; a tela passa a ser 450 x 800. Exemplo: `jogos/chuva-de-estrelas`.
 - Para o mundo não ser infinito, cerque a tela com 4 paredes (`massa: 0`), como no modelo.
 - `Sprite {arquivo: "sprites/x.png"}` desenha PNG (RGB/RGBA 8 bits); sem imagem use `Retangulo`.
-- Sons: WAV PCM 16 bits, até 30 s, registrados em `estado.sons` e tocados pela ação `emitir`.
+- Sons: WAV PCM 16 bits ou OGG Vorbis, até 240 s, registrados em `estado.sons` e tocados pela ação `emitir`.
 - Controles padrão: setas/WASD movem, Espaço é a ação, `R` reinicia, `Esc` fecha. No celular: arrastar à esquerda, tocar à direita (ou joystick/botões da UI).
 
 ## 4. O que o runtime já tem (use, não reinvente)

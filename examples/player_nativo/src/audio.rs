@@ -6,7 +6,7 @@ use std::sync::Arc;
 pub const MAX_SONS: usize = 64;
 pub const MAX_VOZES: usize = 16;
 /// Limite de duração por arquivo (segundos): o jogo carrega tudo na memória antes do primeiro quadro.
-pub const MAX_SEGUNDOS: usize = 30;
+pub const MAX_SEGUNDOS: usize = 240;
 
 /// Som já decodificado: mono, 16 bits, na taxa original.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,6 +32,41 @@ fn u32_le(b: &[u8], i: usize) -> Option<u32> {
 }
 
 /// WAV PCM de 16 bits (1 ou 2 canais). Estéreo vira mono (média). Qualquer outra coisa é erro legível.
+/// WAV ou OGG (Vorbis), pelo conteúdo do arquivo.
+pub fn decodificar(b: &[u8]) -> Result<Som, String> {
+    if b.starts_with(b"OggS") {
+        decodificar_ogg(b)
+    } else {
+        decodificar_wav(b)
+    }
+}
+
+fn decodificar_ogg(b: &[u8]) -> Result<Som, String> {
+    let ruim = |e| format!("OGG inválido (precisa ser Vorbis): {e}");
+    let mut l = lewton::inside_ogg::OggStreamReader::new(std::io::Cursor::new(b)).map_err(ruim)?;
+    let (canais, taxa) = (
+        usize::from(l.ident_hdr.audio_channels),
+        l.ident_hdr.audio_sample_rate,
+    );
+    if !(1..=2).contains(&canais) || !(8_000..=96_000).contains(&taxa) {
+        return Err("OGG precisa ter 1 ou 2 canais e de 8000 a 96000 Hz".into());
+    }
+    let mut amostras: Vec<i16> = Vec::new();
+    while let Some(p) = l.read_dec_packet_itl().map_err(ruim)? {
+        amostras.extend(p.chunks_exact(canais).map(|q| {
+            let soma: i32 = q.iter().map(|a| i32::from(*a)).sum();
+            (soma / canais as i32) as i16
+        }));
+        if amostras.len() > taxa as usize * MAX_SEGUNDOS {
+            return Err(format!("OGG passa de {MAX_SEGUNDOS} s"));
+        }
+    }
+    if amostras.is_empty() {
+        return Err("OGG vazio".into());
+    }
+    Ok(Som { taxa, amostras })
+}
+
 pub fn decodificar_wav(b: &[u8]) -> Result<Som, String> {
     if b.len() < 12 || &b[0..4] != b"RIFF" || &b[8..12] != b"WAVE" {
         return Err("não é um arquivo WAV (RIFF/WAVE)".into());
@@ -126,6 +161,7 @@ struct Voz {
     pos: f64,
     /// Música de fundo: volta ao início quando acaba.
     repetir: bool,
+    volume: f32,
 }
 
 /// Mistura vozes na taxa do dispositivo. Vive dentro do callback de áudio do SDL.
@@ -153,7 +189,7 @@ impl Mixer {
 
     /// Começa a tocar do início. Com todas as vozes ocupadas, a mais antiga é cortada.
     pub fn tocar(&mut self, som: Arc<Som>) {
-        self.empurrar(som, false);
+        self.empurrar(som, false, 1.0);
     }
 
     /// Música de fundo: toca em laço até `parar_tudo`. Nunca é a voz cortada quando as vozes acabam.
@@ -162,10 +198,35 @@ impl Mixer {
         if som.amostras.is_empty() {
             return;
         }
-        self.empurrar(som, true);
+        self.empurrar(som, true, 1.0);
     }
 
-    fn empurrar(&mut self, som: Arc<Som>, repetir: bool) {
+    /// Um som com volume próprio (0 a 1).
+    pub fn tocar_com(&mut self, som: Arc<Som>, volume: f32) {
+        self.empurrar(som, false, volume);
+    }
+
+    /// Troca a música: pedir a que já toca só muda o volume, sem recomeçar.
+    pub fn musica(&mut self, som: Arc<Som>, volume: f32) {
+        if let Some(v) = self
+            .vozes
+            .iter_mut()
+            .find(|v| v.repetir && Arc::ptr_eq(&v.som, &som))
+        {
+            v.volume = volume;
+            return;
+        }
+        self.parar_musica();
+        if !som.amostras.is_empty() {
+            self.empurrar(som, true, volume);
+        }
+    }
+
+    pub fn parar_musica(&mut self) {
+        self.vozes.retain(|v| !v.repetir);
+    }
+
+    fn empurrar(&mut self, som: Arc<Som>, repetir: bool, volume: f32) {
         if self.vozes.len() >= MAX_VOZES {
             let p = self.vozes.iter().position(|v| !v.repetir).unwrap_or(0);
             self.vozes.remove(p);
@@ -174,6 +235,7 @@ impl Mixer {
             som,
             pos: 0.0,
             repetir,
+            volume,
         });
     }
 
@@ -189,8 +251,8 @@ impl Mixer {
     /// Preenche `saida` (mono) somando todas as vozes; vozes que acabaram saem.
     pub fn misturar(&mut self, saida: &mut [i16]) {
         saida.fill(0);
-        let vol = self.volume;
         for v in &mut self.vozes {
+            let vol = self.volume * v.volume;
             let passo = v.som.taxa as f64 / self.taxa;
             let n = v.som.amostras.len();
             for o in saida.iter_mut() {
@@ -367,5 +429,37 @@ mod testes {
             amostras: Vec::new(),
         }));
         assert_eq!(m.vozes(), 0);
+    }
+
+    #[test]
+    fn musica_troca_sem_recomecar_a_mesma_e_respeita_o_volume() {
+        let a = Arc::new(Som {
+            taxa: 100,
+            amostras: vec![1000; 50],
+        });
+        let b = Arc::new(Som {
+            taxa: 100,
+            amostras: vec![1000; 50],
+        });
+        let mut m = Mixer::novo(100);
+        m.musica(a.clone(), 0.5);
+        m.musica(a, 0.5);
+        assert_eq!(m.vozes(), 1);
+        let mut s = [0i16; 60];
+        m.misturar(&mut s);
+        assert_eq!((s[0], s[59]), (250, 250), "repete com metade do volume");
+        m.musica(b, 1.0);
+        assert_eq!(m.vozes(), 1);
+        m.parar_musica();
+        assert_eq!(m.vozes(), 0);
+    }
+
+    #[test]
+    fn ogg_estragado_da_erro_e_nao_derruba() {
+        assert!(decodificar(b"OggS").is_err());
+        assert!(decodificar(&[b"OggS".as_slice(), &[7; 200]].concat()).is_err());
+        let s = decodificar(include_bytes!("../tests/dados/toque.ogg")).unwrap();
+        assert_eq!(s.taxa, 22050);
+        assert!(s.amostras.len() > 4000 && s.amostras.iter().any(|a| a.abs() > 2000));
     }
 }
