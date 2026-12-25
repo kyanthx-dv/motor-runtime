@@ -88,6 +88,8 @@ pub struct Dialogos {
     som_letra: Option<String>,
     /// Linhas da caixa (3 na horizontal, 7 na vertical).
     max_linhas: usize,
+    /// Letras por linha.
+    colunas: usize,
 }
 
 /// Imagens usadas (`campo` = "retrato" ou "icone") em ordem alfabética, sem repetir: a posição + 1 vira o número da variável.
@@ -204,11 +206,14 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
     };
     let retratos = imagens(estado, "retrato");
     let icones = imagens(estado, "icone");
-    let falas = o
-        .get("falas")
-        .and_then(Value::as_object)
-        .filter(|f| !f.is_empty() && f.len() <= MAX_FALAS)
-        .ok_or("estado.dialogos.falas precisa ser um objeto com 1 a 64 diálogos")?;
+    // Sem `falas`, a caixa existe só para o `falar(...)` dos scripts.
+    let vazias = Map::new();
+    let falas = match o.get("falas") {
+        None => Some(&vazias),
+        Some(f) => f.as_object().filter(|f| !f.is_empty()),
+    }
+    .filter(|f| f.len() <= MAX_FALAS)
+    .ok_or("estado.dialogos.falas precisa ser um objeto com 1 a 64 diálogos")?;
     let mut saida = HashMap::new();
     let mut total = 0;
     for (nome, lista) in falas {
@@ -317,6 +322,7 @@ pub fn ler(estado: &Value) -> Result<Option<Dialogos>, String> {
         congela,
         som_letra,
         max_linhas,
+        colunas,
     }))
 }
 
@@ -346,9 +352,37 @@ const VARS: &[(&str, Inicial)] = &[
     ("dialogo_n", || json!(0)),
     ("dialogo_retrato", || json!(0)),
     ("dialogo_icone", || json!(0)),
+    ("dialogo_resposta", || json!(0)),
 ];
 
 /// Antes de ler a cena: declara as variáveis e, sem `"interface": "propria"`, põe a caixa padrão na interface.
+/// Nome interno das falas dos scripts (não é um nome que o jogo possa usar).
+const DO_SCRIPT: &str = "(script)";
+
+/// Um script usa `falar`/`perguntar` e o jogo não tem `estado.dialogos`: cria a caixa padrão, com fonte acentuada.
+pub fn preparar_para_scripts(estado: &mut Value) -> Result<(), String> {
+    if estado.get("dialogos").is_some() || !estado.is_object() {
+        return Ok(());
+    }
+    let mut json = json!({ "estado": estado.take() });
+    json["estado"]["dialogos"] = json!({ "fonte": crate::pacote::FONTE_PADRAO });
+    let r = preparar(&mut json);
+    *estado = json["estado"].take();
+    r
+}
+
+/// O texto do script abre a caixa de fala?
+pub fn script_fala(texto: &str) -> bool {
+    ["falar", "perguntar", "say", "ask"].iter().any(|f| {
+        texto.match_indices(f).any(|(i, _)| {
+            let antes = texto[..i].chars().next_back();
+            let depois = texto[i + f.len()..].trim_start();
+            !antes.is_some_and(|c| c.is_alphanumeric() || "_.:".contains(c))
+                && depois.starts_with(['(', '"', '\''])
+        })
+    })
+}
+
 pub fn preparar(json: &mut Value) -> Result<(), String> {
     let Some(estado) = json.get_mut("estado").and_then(Value::as_object_mut) else {
         return Ok(());
@@ -485,6 +519,9 @@ pub struct Controle {
     eventos: Vec<String>,
     sons: Vec<String>,
     mudou: bool,
+    /// Opção escolhida por último (0 = nenhuma) e falas de script à espera.
+    resposta: usize,
+    fila: std::collections::VecDeque<(String, String, Vec<String>)>,
 }
 
 impl Controle {
@@ -497,6 +534,8 @@ impl Controle {
             eventos: Vec::new(),
             sons: Vec::new(),
             mudou: true,
+            resposta: 0,
+            fila: Default::default(),
         }
     }
 
@@ -530,6 +569,50 @@ impl Controle {
         self.atual = Some((nome.to_string(), 0));
         self.entrar();
         Ok(())
+    }
+
+    /// Fala escrita num script: o texto é dividido em quantas caixas precisar e as opções ficam na última. Se já
+    /// houver uma caixa aberta, espera a vez.
+    pub fn falar(&mut self, quem: &str, texto: &str, opcoes: &[String]) {
+        if self.aberto() {
+            if self.fila.len() < MAX_FALAS {
+                self.fila
+                    .push_back((quem.to_string(), texto.to_string(), opcoes.to_vec()));
+            }
+            return;
+        }
+        let linhas = quebrar(texto, self.d.colunas);
+        let caixas: Vec<&[String]> = linhas.chunks(self.d.max_linhas).collect();
+        let ultima = caixas.len().saturating_sub(1);
+        let nos: Vec<No> = caixas
+            .iter()
+            .enumerate()
+            .map(|(i, l)| No {
+                quem: quem.to_string(),
+                linhas: l.to_vec(),
+                escolhas: opcoes
+                    .iter()
+                    .filter(|_| i == ultima)
+                    .map(|t| Escolha {
+                        texto: t.clone(),
+                        ir: Destino::Fim,
+                        emitir: None,
+                    })
+                    .collect(),
+                ir: Destino::Proxima,
+                emitir: None,
+                retrato: 0,
+                icone: 0,
+                som: None,
+            })
+            .collect();
+        if nos.is_empty() {
+            return;
+        }
+        self.d.falas.insert(DO_SCRIPT.to_string(), nos);
+        self.resposta = 0;
+        self.atual = Some((DO_SCRIPT.to_string(), 0));
+        self.entrar();
     }
 
     fn entrar(&mut self) {
@@ -567,6 +650,9 @@ impl Controle {
                 self.atual = None;
                 self.mudou = true;
                 self.eventos.push("dialogo.fim".to_string());
+                if let Some((q, t, o)) = self.fila.pop_front() {
+                    self.falar(&q, &t, &o);
+                }
             }
         }
     }
@@ -618,6 +704,7 @@ impl Controle {
         if let Some(x) = e.emitir {
             self.eventos.push(format!("dialogo.{x}"));
         }
+        self.resposta = n;
         self.ir(e.ir);
     }
 
@@ -683,6 +770,7 @@ impl Controle {
         v.push(("dialogo_retrato", json!(retrato)));
         v.push(("dialogo_icone", json!(icone)));
         v.push(("dialogo_sel", json!(self.sel + 1)));
+        v.push(("dialogo_resposta", json!(self.resposta)));
         v.push((
             "dialogo_n",
             json!(ops.iter().filter(|o| !o.is_empty()).count()),
@@ -924,5 +1012,34 @@ mod testes {
                 .count(),
             3
         );
+    }
+
+    #[test]
+    fn fala_de_script_divide_o_texto_faz_fila_e_guarda_a_resposta() {
+        let mut e = json!({"vars": {}});
+        preparar_para_scripts(&mut e).unwrap();
+        assert_eq!(e["interface"][0]["id"], "dialogo_caixa");
+        let mut c = Controle::novo(ler(&e).unwrap().unwrap());
+        c.falar("Ana", &"palavra ".repeat(30), &["Sim".into(), "Não".into()]);
+        c.falar("Bia", "Depois", &[]);
+        assert_eq!(var(&mut c, "dialogo_quem"), json!("Ana"));
+        c.confirmar();
+        assert_eq!(var(&mut c, "dialogo_n"), json!(0));
+        c.confirmar();
+        c.confirmar();
+        assert_eq!(var(&mut c, "dialogo_n"), json!(2), "opções na última caixa");
+        c.escolher(2);
+        assert_eq!(var(&mut c, "dialogo_quem"), json!("Bia"));
+        c.confirmar();
+        c.confirmar();
+        assert!(!c.aberto());
+    }
+
+    #[test]
+    fn descobre_scripts_que_falam() {
+        assert!(script_fala("quando('x', function(e) falar('a', 'b') end)"));
+        assert!(script_fala("local r = perguntar (\"a\", \"b\")"));
+        assert!(!script_fala("local mask = task(1)"));
+        assert!(!script_fala("e:falar()"));
     }
 }

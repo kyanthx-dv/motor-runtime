@@ -166,7 +166,30 @@ end)
 para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (`destruir`, `colorir`...) vira aviso em
 `erros`. `clicado` nele vale para qualquer ponto do mapa, e `evento` para qualquer objeto.
 
-Exemplo completo: `examples/player_nativo/jogos/exemplo-lua-eventos`.
+### Comandar o jogo (só em Luau)
+
+| Chamada | O que faz |
+|---|---|
+| `falar("Ana", "Oi!")` | abre a caixa de fala e espera ela fechar. Texto longo vira várias caixas |
+| `local r = perguntar("Ana", "Vamos?", "Sim", "Não")` | fala com 1 a 4 respostas; espera e devolve o número da escolhida |
+| `e:ir_para("caverna", "circulo", 0.5)` | troca de cena (`estado.cenas`, ou `"principal"`); efeito e segundos opcionais (`fade`, `seco`, `cortina_esq/dir/cima/baixo`, `circulo`) |
+| `e:reiniciar_cena()` | recomeça a cena |
+| `e:pausar()` | abre o menu de pausa |
+| `e:salvar_jogo()` | grava o progresso (`estado.persistir`, `id_jogo`) |
+| `e:dialogo("velho")` | abre um diálogo pronto de `estado.dialogos` |
+| `e:tremer(8, 0.4)` | treme a câmera (força, segundos) |
+| `e:efeito("flash", {cor = {255, 0, 0}, duracao = 0.2})` | efeito de tela: `flash`, `zoom`, `vinheta`, `tom`, `fade_saida`, `fade_entrada` |
+| `e:particulas("explosao")` / `e:particulas("explosao", x, y)` | solta partículas no objeto ou num ponto. Prontas: `faisca`, `explosao`, `fumaca`, `poeira`, `brilho`, `folhas`, `confete`; ou as de `estado.particulas` |
+| `e:camera_seguir("jogador")` / `e:camera_seguir()` | a câmera segue um objeto / para onde está |
+| `e:camera_zoom(2, 0.5)` | zoom de 0.1 a 10, com tempo opcional |
+| `e:animar("andar")` | toca uma animação do objeto (`"auto"` devolve ao automático) |
+
+`falar` e `perguntar` esperam: só funcionam dentro de `quando`, `a_cada` ou `ao_iniciar`. Se o jogo não tem
+`estado.dialogos`, a caixa padrão entra sozinha. Apelidos em inglês: `say`, `ask`, `go_to_scene`, `restart_scene`,
+`pause`, `save_game`, `dialogue`, `shake`, `effect`, `particles`, `camera_follow`, `animate`.
+
+Exemplos completos: `examples/player_nativo/jogos/exemplo-lua-eventos` e `jogos/exemplo-lua-jogo` (conversa, lista,
+câmera e duas cenas).
 
 ### Diferenças e limites
 

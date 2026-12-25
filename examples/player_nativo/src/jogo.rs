@@ -338,6 +338,25 @@ fn mouse_logico<R: Renderer>(
 }
 
 /// Cria os sprites (texturas) de uma cena, na ordem das entidades com Transform.
+/// Grava o progresso: na cena de destino quando o jogo vai trocar (voltar a ele recomeça nela), senão na atual.
+fn gravar_progresso(
+    dir: &std::path::Path,
+    id: &str,
+    destino: Option<&str>,
+    atual: Option<&str>,
+    cena: &Cena,
+    persistir: &[String],
+) {
+    let onde = destino.or(atual);
+    let sv = Save {
+        cena: onde.unwrap_or_default().to_string(),
+        vars: progresso::capturar(cena, persistir),
+    };
+    if let Err(e) = progresso::gravar(dir, id, &sv) {
+        eprintln!("player: não foi possível salvar: {e}");
+    }
+}
+
 /// Texturas das imagens da interface, por arquivo; ficam entre cenas (carrega uma vez só).
 type ImagensUi = HashMap<String, (crate::render::SpriteHandle, u32, u32)>;
 
@@ -1130,6 +1149,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         Vec::new()
     };
+    let principal = progresso::nome_da_principal(&cena.estado)?;
     let padroes = crate::padroes::ler(&cena.estado)?;
     let acoes_cfg = crate::acoes::ler(&cena.estado)?;
     let embutidas_res: Vec<Option<AcaoRes>> = crate::acoes::EMBUTIDAS
@@ -1169,7 +1189,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
         for d in destinos {
-            if d != "principal" && !cenas_extra.contains(&d) {
+            if d != principal && !cenas_extra.contains(&d) {
                 return Err(format!(
                     "regra ir_para: a cena \"{d}\" não está em estado.cenas"
                 ));
@@ -1939,7 +1959,6 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if let Some(e) = transicao_ao_entrar.take().and_then(|t| t.entrada()) {
                     fx.iniciar(e);
                 }
-                let alvo = alvo.filter(|n| n != "principal");
                 let pk = carregar_pacote(origem, alvo.as_deref())?;
                 let chave = alvo.clone().unwrap_or_default();
                 if !preparadas.contains_key(&chave) {
@@ -2512,18 +2531,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if saida.salvar || saida.ir_para.is_some() {
                     if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
                         // `ir_para` grava a cena de destino (voltar ao jogo recomeça nela); `salvar`, a atual.
-                        let onde = match &saida.ir_para {
-                            Some(n) if n != "principal" => n.clone(),
-                            Some(_) => String::new(),
-                            None => cena_atual.clone().unwrap_or_default(),
-                        };
-                        let sv = Save {
-                            cena: onde,
-                            vars: progresso::capturar(&cena, &persistir),
-                        };
-                        if let Err(e) = progresso::gravar(d, id, &sv) {
-                            eprintln!("player: não foi possível salvar: {e}");
-                        }
+                        let onde = saida.ir_para.as_deref();
+                        let onde = onde.map(|n| if n == principal { "" } else { n });
+                        gravar_progresso(d, id, onde, cena_atual.as_deref(), &cena, &persistir);
                     }
                 }
                 for e in &saida.efeitos {
@@ -2548,7 +2558,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                 }
                 if let Some(n) = &saida.ir_para {
-                    let n = if n == "principal" {
+                    let n = if *n == principal {
                         None
                     } else {
                         Some(n.clone())
@@ -2614,6 +2624,95 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                 eprintln!("player: {erro}");
                                 registro_erros.gravar();
                             }
+                        }
+                    }
+                }
+                for p in &s.jogo {
+                    use crate::pedidos::Pedido;
+                    let r = match p {
+                        Pedido::Reiniciar => {
+                            reiniciar = true;
+                            Ok(())
+                        }
+                        Pedido::Efeito(e) => {
+                            fx.iniciar(*e);
+                            Ok(())
+                        }
+                        Pedido::Particulas(n, x, y) => {
+                            match emissores.get(n).or_else(|| particulas::prontos().get(n)) {
+                                Some(e) => {
+                                    particulas.emitir(e, *x, *y);
+                                    Ok(())
+                                }
+                                None => Err(format!("script: particulas: não existe \"{n}\"")),
+                            }
+                        }
+                        Pedido::Pausar => {
+                            entrada.soltar_tudo();
+                            if let Some(m) = &mut menu {
+                                m.abrir_pausa();
+                            }
+                            Ok(())
+                        }
+                        Pedido::Dialogo(n) => match &mut dialogo {
+                            Some(d) => d.iniciar(n),
+                            None => Err("script: dialogo: o jogo não tem estado.dialogos".into()),
+                        },
+                        Pedido::Fala {
+                            quem,
+                            texto,
+                            opcoes,
+                        } => match &mut dialogo {
+                            Some(d) => {
+                                d.falar(quem, texto, opcoes);
+                                Ok(())
+                            }
+                            None => Err("script: falar: a caixa de fala não foi carregada".into()),
+                        },
+                        Pedido::Salvar => {
+                            if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
+                                let atual = cena_atual.as_deref();
+                                gravar_progresso(d, id, None, atual, &cena, &persistir);
+                            }
+                            Ok(())
+                        }
+                        // A primeira troca pedida vale; as outras do mesmo passo não.
+                        Pedido::IrPara(..) if destino.is_some() || troca_pendente.is_some() => {
+                            Ok(())
+                        }
+                        Pedido::IrPara(n, _) if *n != principal && !cenas_extra.contains(n) => Err(
+                            format!("script: ir_para: a cena \"{n}\" não está em estado.cenas"),
+                        ),
+                        Pedido::IrPara(n, t) => {
+                            let onde = if *n == principal { "" } else { n };
+                            if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
+                                gravar_progresso(d, id, Some(onde), None, &cena, &persistir);
+                            }
+                            let alvo = Destino::Cena((*n != principal).then(|| n.clone()));
+                            match t.and_then(|t| Some((t, t.saida()?))) {
+                                Some((t, cobrir)) => {
+                                    fx.iniciar(cobrir);
+                                    troca_pendente = Some((alvo, t.duracao, t));
+                                    entrada.soltar_tudo();
+                                }
+                                None => destino = Some(alvo),
+                            }
+                            Ok(())
+                        }
+                    };
+                    if matches!(p, Pedido::Dialogo(_) | Pedido::Fala { .. }) {
+                        if let Some(d) = &mut dialogo {
+                            entrada.soltar_tudo();
+                            for (nome, v) in d.variaveis() {
+                                let _ = cena.var_definir(nome, &v);
+                            }
+                        }
+                    }
+                    if let Err(erro) = r {
+                        let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                        if registro_erros.registrar(cena_nome, "script", &erro) {
+                            eprintln!("player: {erro}");
+                            registro_erros.gravar();
                         }
                     }
                 }
@@ -2708,7 +2807,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             // Fim de partida ou troca de cena: os passos que sobraram deste quadro não rodam.
             // O mesmo vale quando o passo abriu uma interface que congela o jogo.
-            if fim || destino.is_some() || troca_pendente.is_some() || telas.congela() {
+            if fim
+                || reiniciar
+                || destino.is_some()
+                || troca_pendente.is_some()
+                || telas.congela()
+                || dialogo.as_ref().is_some_and(|d| d.congela())
+            {
                 break;
             }
         }

@@ -116,6 +116,13 @@ enum Cmd {
     PropEm(u64, Box<crate::transicoes::Pedido>),
     DestruirEm(u64),
     Interface(crate::interfaces::Pedido),
+    /// Trocar de cena, falar, pausar, efeitos, salvar (ver `pedidos`).
+    Jogo(crate::pedidos::Pedido),
+    /// Partículas; sem posição, nascem no próprio objeto.
+    Particulas(String, Option<(f64, f64)>),
+    Camera(crate::pedidos::Camera),
+    /// Toca uma animação do próprio objeto.
+    Animar(String),
     ChamarEm(u64, String, serde_json::Map<String, Value>),
 }
 
@@ -1195,6 +1202,8 @@ pub struct SaidaScripts {
     pub props: Vec<(Option<u64>, crate::transicoes::Pedido)>,
     /// `abrir_interface` e companhia, na ordem pedida.
     pub interfaces: Vec<crate::interfaces::Pedido>,
+    /// `ir_para`, `falar`, `pausar`, `efeito`, `particulas`, `salvar_jogo`, na ordem pedida.
+    pub jogo: Vec<crate::pedidos::Pedido>,
 }
 
 pub struct Scripts {
@@ -1943,6 +1952,28 @@ impl Scripts {
                 }
                 Cmd::Parar => saida.parar = true,
                 Cmd::Interface(p) => saida.interfaces.push(p),
+                Cmd::Jogo(p) => saida.jogo.push(p),
+                Cmd::Particulas(nome, onde) => {
+                    let (x, y) = onde.unwrap_or_else(|| {
+                        let n = |c| cena.numero(id, "Transform", c).unwrap_or(0.0);
+                        (n("x"), n("y"))
+                    });
+                    saida
+                        .jogo
+                        .push(crate::pedidos::Pedido::Particulas(nome, x, y));
+                }
+                Cmd::Animar(n) => {
+                    if !crate::animacao_auto::forcar(cena, id, &n) && n != "auto" {
+                        saida.erros.push(format!(
+                            "script: animar: o objeto não tem a animação \"{n}\""
+                        ));
+                    }
+                }
+                Cmd::Camera(c) => match c.aplicar(cena) {
+                    Ok(Some(p)) => saida.props.push((None, p)),
+                    Ok(None) => {}
+                    Err(e) => saida.erros.push(e),
+                },
                 Cmd::Chamar {
                     alvo,
                     comando,

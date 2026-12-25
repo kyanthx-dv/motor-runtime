@@ -159,10 +159,17 @@ fn tamanho(v: &Value) -> usize {
 /// Aplica uma mudança em `estado.dados.<nome>`. Erro (e nada muda) se o tipo não combina, o índice não existe ou
 /// passaria dos limites.
 pub fn aplicar(cena: &mut Cena, nome: &str, op: &Op) -> Result<(), String> {
-    let atual = cena
-        .estado
-        .get("dados")
-        .and_then(|d| d.get(nome))
+    let nada = Value::Null;
+    let (dados, n) = calcular(cena.estado.get("dados").unwrap_or(&nada), nome, op)?;
+    cena.estado["dados"] = dados;
+    atualizar_tamanho(cena, nome, n);
+    Ok(())
+}
+
+/// `dados` depois da operação e o novo tamanho de `nome`, sem mexer na cena.
+pub fn calcular(todos: &Value, nome: &str, op: &Op) -> Result<(Value, usize), String> {
+    let atual = todos
+        .get(nome)
         .cloned()
         .ok_or_else(|| format!("dados: não existe \"{nome}\" em estado.dados"))?;
     let mut novo = atual.clone();
@@ -241,17 +248,15 @@ pub fn aplicar(cena: &mut Cena, nome: &str, op: &Op) -> Result<(), String> {
     }
     validar(&novo, &format!("dados.{nome}"))?;
     let n = tamanho(&novo);
-    let mut dados = cena.estado.get("dados").cloned().unwrap_or(Value::Null);
+    let mut dados = todos.clone();
     dados[nome] = novo;
     let bytes = |v: &Value| serde_json::to_string(v).map_or(usize::MAX, |s| s.len());
     // Passar do limite só barra quem faz crescer: encolher sempre vale (assim dá para sair de um excesso).
-    let antes = bytes(cena.estado.get("dados").unwrap_or(&Value::Null));
+    let antes = bytes(todos);
     if bytes(&dados) > MAX_BYTES && bytes(&dados) > antes {
         return Err(format!("dados: passaria de {} KB", MAX_BYTES / 1024));
     }
-    cena.estado["dados"] = dados;
-    atualizar_tamanho(cena, nome, n);
-    Ok(())
+    Ok((dados, n))
 }
 
 /// Mantém `<nome>_tamanho` (se a cena tem essa variável numérica).

@@ -403,6 +403,55 @@ where
     };
     let mut pacote = carregar_texto(texto)?;
     pacote.assets = carregar_assets(&pacote.cena, |caminho| ler(caminho))?;
+    let mut caminhos: Vec<String> = Vec::new();
+    for id in pacote.cena.ids() {
+        let Some(comp) = pacote.cena.get(id).and_then(|e| e.componente("Script")) else {
+            continue;
+        };
+        let arq = comp
+            .get("arquivo")
+            .and_then(Value::as_str)
+            .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo ausente"))?;
+        runtime_core::sprite::validar_caminho(arq)
+            .map_err(|e| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo: {e}"))?;
+        if !arq.ends_with(".rhai") && !arq.ends_with(".luau") {
+            return Err(format!(
+                "{ARQUIVO_CENA}: entidade {id}: Script.arquivo precisa terminar em .rhai ou .luau"
+            ));
+        }
+        if !caminhos.iter().any(|c| c == arq) {
+            caminhos.push(arq.to_string());
+        }
+    }
+    for arq in crate::scripts::scripts_da_cena(&pacote.cena.estado)? {
+        runtime_core::sprite::validar_caminho(&arq).map_err(|e| format!("estado.scripts: {e}"))?;
+        if !arq.ends_with(".rhai") && !arq.ends_with(".luau") {
+            return Err(format!(
+                "estado.scripts: \"{arq}\" precisa terminar em .rhai ou .luau"
+            ));
+        }
+        if !caminhos.contains(&arq) {
+            caminhos.push(arq);
+        }
+    }
+    for arq in caminhos {
+        let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
+        if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {
+            return Err(format!(
+                "script {arq}: passa de {} bytes",
+                crate::scripts::MAX_BYTES_SCRIPT
+            ));
+        }
+        let texto = String::from_utf8(bytes).map_err(|_| format!("script {arq}: não é UTF-8"))?;
+        pacote.scripts.push((arq, texto));
+    }
+    if pacote
+        .scripts
+        .iter()
+        .any(|(n, t)| n.ends_with(".luau") && crate::dialogo::script_fala(t))
+    {
+        crate::dialogo::preparar_para_scripts(&mut pacote.cena.estado)?;
+    }
     for (nome, arquivo) in crate::audio::ler_sons(&pacote.cena.estado)? {
         let bytes = ler(&arquivo).map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
         let som = crate::audio::decodificar_wav(&bytes)
@@ -456,48 +505,6 @@ where
                 pacote.cursores.push((arquivo.clone(), img));
             }
         }
-    }
-    let mut caminhos: Vec<String> = Vec::new();
-    for id in pacote.cena.ids() {
-        let Some(comp) = pacote.cena.get(id).and_then(|e| e.componente("Script")) else {
-            continue;
-        };
-        let arq = comp
-            .get("arquivo")
-            .and_then(Value::as_str)
-            .ok_or_else(|| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo ausente"))?;
-        runtime_core::sprite::validar_caminho(arq)
-            .map_err(|e| format!("{ARQUIVO_CENA}: entidade {id}: Script.arquivo: {e}"))?;
-        if !arq.ends_with(".rhai") && !arq.ends_with(".luau") {
-            return Err(format!(
-                "{ARQUIVO_CENA}: entidade {id}: Script.arquivo precisa terminar em .rhai ou .luau"
-            ));
-        }
-        if !caminhos.iter().any(|c| c == arq) {
-            caminhos.push(arq.to_string());
-        }
-    }
-    for arq in crate::scripts::scripts_da_cena(&pacote.cena.estado)? {
-        runtime_core::sprite::validar_caminho(&arq).map_err(|e| format!("estado.scripts: {e}"))?;
-        if !arq.ends_with(".rhai") && !arq.ends_with(".luau") {
-            return Err(format!(
-                "estado.scripts: \"{arq}\" precisa terminar em .rhai ou .luau"
-            ));
-        }
-        if !caminhos.contains(&arq) {
-            caminhos.push(arq);
-        }
-    }
-    for arq in caminhos {
-        let bytes = ler(&arq).map_err(|e| format!("script {arq}: {e}"))?;
-        if bytes.len() > crate::scripts::MAX_BYTES_SCRIPT {
-            return Err(format!(
-                "script {arq}: passa de {} bytes",
-                crate::scripts::MAX_BYTES_SCRIPT
-            ));
-        }
-        let texto = String::from_utf8(bytes).map_err(|_| format!("script {arq}: não é UTF-8"))?;
-        pacote.scripts.push((arq, texto));
     }
     Ok(pacote)
 }

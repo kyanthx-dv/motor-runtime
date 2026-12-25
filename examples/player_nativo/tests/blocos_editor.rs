@@ -9,7 +9,9 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     let mut cena = pacote::carregar_texto(&json!({
         "formato": 1,
         "estado": {
-            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0},
+            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0},
+            "dados": {"mochila": [], "gastos": [1]},
+            "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
             "interfaces": {"loja": {"elementos": []}}
         },
@@ -24,11 +26,13 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     .cena;
     let mut s = Scripts::novo(&[("scripts/a.luau".into(), texto.into())], &cena).unwrap();
     let mut t = Transicoes::default();
+    let mut pedidos = Vec::new();
     let (mut erros, mut criados) = (Vec::new(), 0);
     for _ in 0..120 {
         let saida = s.passo(&mut cena, 1.0 / 60.0, &[], false);
         erros.extend(saida.erros);
         criados += saida.criados.len();
+        pedidos.extend(saida.jogo);
         for (id, p) in saida.props {
             if let Err(e) = t.pedir(&mut cena, id, p) {
                 erros.push(e);
@@ -42,6 +46,14 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     assert_eq!(cena.var_ler("pontos").unwrap().as_f64(), Some(120.0));
     assert_eq!(cena.var_ler("fim").unwrap().as_f64(), Some(1.0));
     assert_eq!(cena.var_ler("meios").unwrap().as_f64(), Some(4.0));
+    // chave + 30: 2 itens + 30, a "chave" vale 100 e a pergunta sem resposta soma 1000.
+    assert_eq!(cena.var_ler("itens").unwrap().as_f64(), Some(1132.0));
+    assert_eq!(
+        cena.estado["dados"],
+        json!({"mochila": ["chave", 30], "gastos": []})
+    );
+    assert_eq!(cena.estado["camera"]["modo"], "fixo");
+    assert_eq!(pedidos.len(), 10, "{pedidos:?}");
     assert_eq!(cena.numero(2, "Transform", "x"), Some(300.0));
     assert_eq!(cena.numero(2, "Transform", "y"), Some(120.0));
     // Duas somas seguidas no mesmo passo.

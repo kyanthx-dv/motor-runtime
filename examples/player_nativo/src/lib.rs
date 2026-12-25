@@ -38,6 +38,7 @@ pub mod pacote;
 pub mod padroes;
 pub mod parentes;
 pub mod particulas;
+pub mod pedidos;
 pub mod progresso;
 pub mod props;
 pub mod quests;
