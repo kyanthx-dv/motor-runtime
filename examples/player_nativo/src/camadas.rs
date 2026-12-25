@@ -21,23 +21,34 @@
 //! - `opacidade` da camada (0 a 1) multiplica o `alfa` de cada item.
 //! - Itens: `forma` = `retangulo` (padrão: `x`, `y`, `w`, `h`), `arredondado` (idem + `raio`) ou `circulo`
 //!   (`x`, `y` = centro, `raio`); `cor` [r,g,b]; `alfa` (0 a 1). `raio` vai até 256.
-//! - Limites: 8 camadas, 64 itens por camada, 64 repetições visíveis por item.
+//! - Imagem: `{"forma": "imagem", "arquivo": "sprites/ceu.png", "x": 0, "y": 0, "w": 800, "h": 450}`. Com `repetir`
+//!   igual a `w`, encaixa sem fim.
+//! - `vento`: pixels por segundo que a camada anda sozinha para os lados (nuvens).
+//! - Objetos: `"Camada": {"nome": "montes"}` põe o objeto (e os filhos) na camada com esse `id`: ele desenha junto com
+//!   ela, por cima dos itens, com a mesma paralaxe e opacidade, e some quando ela some. Sem o componente, ou com um nome que não
+//!   existe, fica no mundo. A paralaxe só muda o desenho: a física continua na posição verdadeira. Uma camada só para
+//!   objetos não precisa de `itens`.
+//! - Limites: 32 camadas, 64 itens por camada, 64 repetições visíveis por item.
 use crate::camera_vista::VistaCamera;
 use crate::forma;
 use crate::regras::{self, Condicao};
-use crate::render::{Cor, ItemDesenho, RetF};
+use crate::render::{Cor, ItemDesenho, RetF, SpriteHandle};
+use runtime_core::Cena;
 use serde_json::Value;
+use std::collections::HashMap;
 
-pub const MAX_CAMADAS: usize = 8;
+pub const MAX_CAMADAS: usize = 32;
 pub const MAX_ITENS: usize = 64;
 const MAX_COPIAS: i64 = 64;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Forma {
     Retangulo,
     Arredondado(f32),
     /// Círculo: `w` e `h` são o diâmetro e (`x`, `y`) o canto da caixa.
     Circulo,
+    /// PNG de `assets/`.
+    Imagem(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -59,6 +70,9 @@ pub enum Fator {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Camada {
+    pub id: String,
+    /// Pixels por segundo que anda sozinha.
+    pub vento: f64,
     pub fator: (Fator, Fator),
     pub ativa: bool,
     pub paralaxe: bool,
@@ -94,7 +108,11 @@ fn item(v: &Value, onde: &str) -> Result<Item, String> {
         .as_object()
         .ok_or_else(|| format!("{onde}: precisa ser um objeto"))?;
     for k in m.keys() {
-        if !["forma", "x", "y", "w", "h", "raio", "cor", "alfa"].contains(&k.as_str()) {
+        if ![
+            "forma", "x", "y", "w", "h", "raio", "cor", "alfa", "arquivo",
+        ]
+        .contains(&k.as_str())
+        {
             return Err(format!("{onde}: chave desconhecida \"{k}\""));
         }
     }
@@ -129,11 +147,29 @@ fn item(v: &Value, onde: &str) -> Result<Item, String> {
                 .ok_or_else(|| format!("{onde}: círculo precisa de `raio` (1 a 256)"))?;
             (Forma::Circulo, x - r, y - r, 2.0 * r, 2.0 * r)
         }
+        Some(Some("imagem")) => {
+            let arq = m
+                .get("arquivo")
+                .and_then(Value::as_str)
+                .ok_or_else(|| format!("{onde}: imagem precisa de `arquivo`"))?;
+            runtime_core::sprite::validar_caminho(arq).map_err(|e| format!("{onde}: {e}"))?;
+            (
+                Forma::Imagem(arq.to_string()),
+                x,
+                y,
+                g("w", 1.0, 1.0e5)?.ok_or_else(|| format!("{onde}: falta `w`"))?,
+                g("h", 1.0, 1.0e5)?.ok_or_else(|| format!("{onde}: falta `h`"))?,
+            )
+        }
         _ => {
             return Err(format!(
-                "{onde}: `forma` é \"retangulo\", \"arredondado\" ou \"circulo\""
+                "{onde}: `forma` é \"retangulo\", \"arredondado\", \"circulo\" ou \"imagem\""
             ))
         }
+    };
+    let cor = match (&forma, m.get("cor")) {
+        (Forma::Imagem(_), None) => Cor(255, 255, 255),
+        (_, c) => cor(c.ok_or_else(|| format!("{onde}: falta `cor`"))?, onde)?,
     };
     Ok(Item {
         forma,
@@ -141,10 +177,7 @@ fn item(v: &Value, onde: &str) -> Result<Item, String> {
         y,
         w,
         h,
-        cor: cor(
-            m.get("cor").ok_or_else(|| format!("{onde}: falta `cor`"))?,
-            onde,
-        )?,
+        cor,
         alfa: g("alfa", 0.0, 1.0)?.unwrap_or(1.0),
     })
 }
@@ -178,6 +211,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Camada>, String> {
                 "ativa",
                 "paralaxe",
                 "se",
+                "vento",
             ]
             .contains(&k.as_str())
             {
@@ -213,16 +247,30 @@ pub fn ler(estado: &Value) -> Result<Vec<Camada>, String> {
                     .ok_or_else(|| format!("{onde}: `{k}` é true ou false")),
             }
         };
-        let itens = m
-            .get("itens")
-            .and_then(Value::as_array)
-            .filter(|l| !l.is_empty() && l.len() <= MAX_ITENS)
-            .ok_or_else(|| format!("{onde}: `itens` é uma lista de 1 a {MAX_ITENS} itens"))?
+        let nada = Vec::new();
+        let itens = match m.get("itens") {
+            None => &nada,
+            Some(v) => v
+                .as_array()
+                .filter(|l| l.len() <= MAX_ITENS)
+                .ok_or_else(|| format!("{onde}: `itens` é uma lista de até {MAX_ITENS} itens"))?,
+        };
+        let itens = itens
             .iter()
             .enumerate()
             .map(|(j, it)| item(it, &format!("{onde}.itens[{j}]")))
             .collect::<Result<Vec<_>, _>>()?;
         saida.push(Camada {
+            id: m
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+            vento: m
+                .get("vento")
+                .map(|v| numero(v, &onde, "vento", -2000.0, 2000.0))
+                .transpose()?
+                .unwrap_or(0.0),
             fator,
             ativa: booleano("ativa")?,
             paralaxe: booleano("paralaxe")?,
@@ -248,17 +296,76 @@ pub fn ler(estado: &Value) -> Result<Vec<Camada>, String> {
     Ok(saida)
 }
 
-/// Desenhos das camadas para a câmera de agora: (atrás do mundo, na frente do mundo).
+/// Imagens usadas pelas camadas.
+pub fn imagens(camadas: &[Camada]) -> Vec<String> {
+    let mut v: Vec<String> = camadas
+        .iter()
+        .flat_map(|c| &c.itens)
+        .filter_map(|i| match &i.forma {
+            Forma::Imagem(a) => Some(a.clone()),
+            _ => None,
+        })
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Em que camada está cada objeto que não está no mundo (o índice em `camadas`). Os filhos seguem o pai.
+pub fn dos_objetos(camadas: &[Camada], cena: &Cena) -> HashMap<u64, usize> {
+    let proprias: HashMap<u64, Option<usize>> = cena
+        .query(&["Camada"])
+        .into_iter()
+        .filter_map(|id| {
+            let nome = cena.get(id)?.componente("Camada")?;
+            let nome = nome.get("nome")?.as_str()?.to_string();
+            Some((
+                id,
+                camadas
+                    .iter()
+                    .position(|c| !nome.is_empty() && c.id == nome),
+            ))
+        })
+        .collect();
+    if proprias.values().all(Option::is_none) {
+        return HashMap::new();
+    }
+    cena.ids()
+        .into_iter()
+        .filter_map(|id| {
+            let mut quem = id;
+            for _ in 0..16 {
+                if let Some(c) = proprias.get(&quem) {
+                    return c.map(|c| (id, c));
+                }
+                quem = crate::parentes::pai(cena, quem)?;
+            }
+            None
+        })
+        .collect()
+}
+
+/// Uma camada pronta para o quadro.
+#[derive(Debug)]
+pub struct Pronta {
+    /// Por onde ela (e os objetos dela) são vistos.
+    pub vista: VistaCamera,
+    pub visivel: bool,
+    pub frente: bool,
+    pub itens: Vec<ItemDesenho>,
+}
+
+/// As camadas para a câmera de agora, na ordem da lista. `t` = segundos de jogo (vento); `textura` acha a imagem.
 pub fn desenhar(
     camadas: &[Camada],
     cam: &VistaCamera,
     tela: (f32, f32),
     estado: &Value,
-) -> (Vec<ItemDesenho>, Vec<ItemDesenho>) {
-    let (mut atras, mut frente) = (Vec::new(), Vec::new());
-    if estado.get("camadas_ativas").and_then(Value::as_bool) == Some(false) {
-        return (atras, frente);
-    }
+    t: f64,
+    textura: impl Fn(&str) -> Option<SpriteHandle>,
+) -> Vec<Pronta> {
+    let ligadas = estado.get("camadas_ativas").and_then(Value::as_bool) != Some(false);
+    let mut saida = Vec::with_capacity(camadas.len());
     let valor = |f: &Fator| match f {
         Fator::Fixo(n) => *n,
         Fator::Var(v) => estado
@@ -269,34 +376,59 @@ pub fn desenhar(
             .unwrap_or(1.0)
             .clamp(-10.0, 10.0),
     };
-    for c in camadas
-        .iter()
-        .filter(|c| c.ativa && regras::avaliar(&c.se, estado))
-    {
+    for c in camadas {
+        let visivel = ligadas && c.ativa && regras::avaliar(&c.se, estado);
         let (fx, fy) = if c.paralaxe {
             (valor(&c.fator.0), valor(&c.fator.1))
         } else {
             (1.0, 1.0)
         };
         let vista = cam.paralaxe(fx, fy);
+        let mut itens = Vec::new();
+        if !visivel {
+            saida.push(Pronta {
+                vista,
+                visivel,
+                frente: c.frente,
+                itens,
+            });
+            continue;
+        }
+        // Com `repetir`, uma volta inteira cai no mesmo lugar: o número não cresce sem fim.
+        let andou = match c.repetir {
+            Some(p) => (c.vento * t) % f64::from(p),
+            None => c.vento * t,
+        } as f32;
         // Fundo parado que cobre a base (céu) também cobre o que a tela ganhou no celular ou em `expandir`.
         let mundo = crate::tela::base_da_tela((f64::from(tela.0), f64::from(tela.1)));
         let (esticar_x, esticar_y) = (cam.parada() || fx == 0.0, cam.parada() || fy == 0.0);
-        let alvo = if c.frente { &mut frente } else { &mut atras };
+        let alvo = &mut itens;
         for it in &c.itens {
             let mut base = vista.retangulo(RetF {
-                x: it.x,
+                x: it.x + andou,
                 y: it.y,
                 w: it.w,
                 h: it.h,
             });
-            if matches!(it.forma, Forma::Retangulo) {
+            let antes = base;
+            if matches!(it.forma, Forma::Retangulo | Forma::Imagem(_)) {
                 if esticar_x && c.repetir.is_none() {
                     ate_a_borda(&mut base.x, &mut base.w, (it.x, it.w), mundo.0, tela.0);
                 }
                 if esticar_y {
                     ate_a_borda(&mut base.y, &mut base.h, (it.y, it.h), mundo.1, tela.1);
                 }
+            }
+            // Uma imagem cresce por igual (não fica esticada) até cobrir o que a tela ganhou.
+            if matches!(it.forma, Forma::Imagem(_)) && antes.w > 0.0 && antes.h > 0.0 {
+                let k = (base.w / antes.w).max(base.h / antes.h);
+                let (w, h) = (antes.w * k, antes.h * k);
+                base = RetF {
+                    x: base.x + (base.w - w) / 2.0,
+                    y: base.y + (base.h - h) / 2.0,
+                    w,
+                    h,
+                };
             }
             let (px, py, pw, ph) = (base.x, base.y, base.w, base.h);
             if !(pw >= 1.0 && ph >= 1.0) || py > tela.1 || py + ph < 0.0 {
@@ -305,7 +437,7 @@ pub fn desenhar(
             // Cópias na horizontal: o período na tela é `repetir` * zoom da camada.
             let periodo = c.repetir.map(|r| {
                 let r2 = vista.retangulo(RetF {
-                    x: it.x + r,
+                    x: it.x + andou + r,
                     y: it.y,
                     w: 1.0,
                     h: 1.0,
@@ -320,8 +452,8 @@ pub fn desenhar(
                     (k0, k1.min(k0 + MAX_COPIAS - 1))
                 }
             };
-            let raio = match it.forma {
-                Forma::Retangulo => 0.0,
+            let raio = match &it.forma {
+                Forma::Retangulo | Forma::Imagem(_) => 0.0,
                 Forma::Arredondado(r) => r * (pw / it.w),
                 Forma::Circulo => pw.min(ph) / 2.0,
             };
@@ -334,6 +466,32 @@ pub fn desenhar(
             } else {
                 Some(forma::preencher(pw, ph, raio, it.cor, None))
             };
+            if let Forma::Imagem(arq) = &it.forma {
+                let Some(handle) = textura(arq) else { continue };
+                for k in k0..=k1 {
+                    let dx = periodo.map_or(0.0, |p| p * k as f32);
+                    if px + dx > tela.0 || px + dx + pw < 0.0 {
+                        continue;
+                    }
+                    alvo.push(ItemDesenho::SpriteCor {
+                        cor: it.cor,
+                        alfa: a,
+                        capa: None,
+                        handle,
+                        recorte: None,
+                        destino: RetF {
+                            x: px + dx,
+                            y: py,
+                            w: pw,
+                            h: ph,
+                        },
+                        rotacao: 0.0,
+                        flip_x: false,
+                        flip_y: false,
+                    });
+                }
+                continue;
+            }
             for k in k0..=k1 {
                 let dx = periodo.map_or(0.0, |p| p * k as f32);
                 if px + dx > tela.0 || px + dx + pw < 0.0 {
@@ -367,8 +525,14 @@ pub fn desenhar(
                 }
             }
         }
+        saida.push(Pronta {
+            vista,
+            visivel,
+            frente: c.frente,
+            itens,
+        });
     }
-    (atras, frente)
+    saida
 }
 
 /// Leva cada ponta de um item até a borda da tela, se no jogo ela já encostava na borda da base.
@@ -397,6 +561,20 @@ mod testes {
     use serde_json::json;
 
     const TELA: (f64, f64) = (800.0, 450.0);
+
+    /// (atrás, na frente), como o jogo põe em volta do mundo.
+    fn desenhar(
+        c: &[Camada],
+        cam: &VistaCamera,
+        tela: (f32, f32),
+        e: &Value,
+    ) -> (Vec<ItemDesenho>, Vec<ItemDesenho>) {
+        let (mut atras, mut frente) = (Vec::new(), Vec::new());
+        for p in super::desenhar(c, cam, tela, e, 0.0, |_| None) {
+            if p.frente { &mut frente } else { &mut atras }.extend(p.itens);
+        }
+        (atras, frente)
+    }
 
     fn estado_cam(x: f64) -> Value {
         json!({"camera": {"x": x, "y": 225, "zoom": 1}})
@@ -545,7 +723,7 @@ mod testes {
         let ruim = |j: Value| ler(&json!({"camadas": j})).unwrap_err();
         let it = json!({"x":0,"y":0,"w":1,"h":1,"cor":[1,1,1]});
         assert!(ruim(json!(1)).contains("lista"));
-        assert!(ruim(json!([{"itens":[]}])).contains("itens"));
+        assert!(ruim(json!([{"itens":1}])).contains("itens"));
         assert!(ruim(json!([{"itens":[it.clone()],"fator":[1]}])).contains("fator"));
         assert!(ruim(json!([{"itens":[it.clone()],"fator":99}])).contains("fator"));
         assert!(ruim(json!([{"itens":[it.clone()],"x":1}])).contains("x"));
@@ -562,8 +740,12 @@ mod testes {
         assert!(
             ruim(json!([{"itens":[{"x":0,"y":0,"w":1,"h":1,"cor":[1,1,300]}]}])).contains("cor")
         );
-        let muitas: Vec<Value> = (0..9).map(|_| json!({"itens":[it.clone()]})).collect();
-        assert!(ruim(json!(muitas)).contains("8"));
+        assert!(
+            ruim(json!([{"itens":[{"forma":"imagem","x":0,"y":0,"w":1,"h":1}]}]))
+                .contains("arquivo")
+        );
+        let muitas: Vec<Value> = (0..33).map(|_| json!({"itens":[it.clone()]})).collect();
+        assert!(ruim(json!(muitas)).contains("32"));
     }
 
     #[test]

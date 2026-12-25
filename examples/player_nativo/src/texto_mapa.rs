@@ -109,11 +109,11 @@ pub fn fontes(cena: &Cena) -> Result<Vec<String>, String> {
     Ok(v)
 }
 
-/// Os textos do quadro, em pixels da tela lógica. Cada letra do contorno vem antes da letra. `opacidade` é a do objeto:
+/// Os textos do quadro, em pixels da tela lógica. Cada letra do contorno vem antes da letra. `vista` é a câmera da camada do objeto; `opacidade` é a do objeto:
 /// o texto some junto com ele.
 pub fn montar(
     cena: &Cena,
-    cam: &VistaCamera,
+    vista: impl Fn(u64) -> Option<VistaCamera>,
     fontes: &HashMap<String, Arc<Fonte>>,
     tela: (f32, f32),
     opacidade: impl Fn(u64) -> f64,
@@ -131,6 +131,8 @@ pub fn montar(
         ) else {
             continue;
         };
+        // Camada escondida: o texto some com ela.
+        let Some(cam) = vista(id) else { continue };
         let a = (opacidade(id).clamp(0.0, 1.0) * 255.0).round() as u8;
         if a == 0 {
             continue;

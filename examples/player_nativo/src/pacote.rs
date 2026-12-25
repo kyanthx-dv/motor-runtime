@@ -688,6 +688,16 @@ where
             .map_err(|e| format!("Aparencia.imagem ({caminho}): {e}"))?;
         cache.png.insert(caminho, (info, Arc::new(bytes)));
     }
+    // Imagens das camadas; erro de `estado.camadas` aparece depois, ao ler.
+    for caminho in crate::camadas::imagens(&crate::camadas::ler(&cena.estado).unwrap_or_default()) {
+        if cache.png.contains_key(&caminho) {
+            continue;
+        }
+        let bytes = ler(&caminho).map_err(|e| format!("estado.camadas ({caminho}): {e}"))?;
+        let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+            .map_err(|e| format!("estado.camadas ({caminho}): {e}"))?;
+        cache.png.insert(caminho, (info, Arc::new(bytes)));
+    }
     // Imagens da interface (`estilo.imagem`): carregadas junto; erro de `estado.interface` aparece depois, ao ler.
     if let Ok(conjunto) = crate::interfaces::ler(&cena.estado) {
         for caminho in conjunto.listas().flat_map(crate::ui::imagens_usadas) {
