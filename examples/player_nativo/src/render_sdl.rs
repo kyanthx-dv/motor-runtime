@@ -199,8 +199,13 @@ impl RendererSdl {
         let sem_tela = std::env::var("SDL_VIDEODRIVER")
             .map(|v| v == "dummy")
             .unwrap_or(false);
+        let pedido = cfg.renderer.as_deref().filter(|n| *n != "auto");
+        if let Some(n) = pedido.filter(|n| *n != "software") {
+            // Só uma dica: o SDL usa outro quando este não existe ou não abre no aparelho.
+            sdl2::hint::set("SDL_RENDER_DRIVER", n);
+        }
         let b = janela.into_canvas();
-        let b = if cfg.software || sem_tela {
+        let b = if cfg.software || sem_tela || pedido == Some("software") {
             b.software()
         } else {
             b.accelerated().present_vsync()
@@ -211,6 +216,12 @@ impl RendererSdl {
             .map_err(|e| e.to_string())?;
         let info = canvas.info();
         let vsync = info.flags & 4 != 0;
+        if let Some(n) = pedido.filter(|n| !sem_tela && *n != info.name) {
+            println!(
+                "player: \"{n}\" não está disponível aqui; usando {}",
+                info.name
+            );
+        }
         let descricao = format!(
             "SDL {} | video {} | renderer {} (vsync {})",
             sdl2::version::version(),

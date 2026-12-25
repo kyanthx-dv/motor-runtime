@@ -200,6 +200,23 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | `e:guardar("alvo", objeto)` e `e:guardado("alvo")` | variável de objeto do jogo inteiro; `nil` esvazia; some ao trocar de cena |
 | `e:ultima_copia()` | a cópia feita pelo último `e:clonar`, a partir do passo seguinte (`esperar_quadro()`) |
 
+Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("alvo")` (ou `e:lembrado(id)`, depois de
+`e:lembrar(objeto)`) devolve o objeto ou, se ele já não existe, como ele era (`a.existe` é `false`; `x`, `y`, `nome` e
+`atributo` valem). `e:clonar(a, x, y)` faz uma cópia dele mesmo assim. O jogo lembra até 256 objetos.
+
+### Criar objetos e pintar tiles (só em Luau)
+
+| Chamada | O que faz |
+|---|---|
+| `e:criar{forma = "circulo", x = 10, y = 20, w = 16, h = 16, cor = {255, 0, 0}}` | objeto novo, sem original. Opções: `nome`, `x`, `y`, `w`, `h`, `cor`, `forma` (`retangulo`, `circulo`, `arredondado`) ou `imagem = "sprites/a.png"`, `vx`, `vy`, `etiqueta`, `corpo` (`true`/`"solido"`, `"parado"`, `"sensor"`), `script`, `vida`, `texto` |
+| `e:clonar("arvore", x, y)` | se não há objeto com esse nome no mapa, usa o modelo de `estado.modelos` (com os filhos) |
+| `e:pintar("chao", x, y, tile)` | tile no ponto do mundo; 0 apaga |
+| `e:pintar_celula("chao", coluna, linha, tile)` | o mesmo por coluna e linha, a partir de 1 |
+| `local c, l = e:tamanho_do_mapa("chao")` | colunas e linhas |
+
+Escreva o caminho das imagens e dos scripts inteiro, entre aspas: é assim que o jogo sabe que precisa carregá-los. Até 64
+objetos novos por passo. Mundo gerado por semente: `jogos/exemplo-mundo` (`math.noise` + `pintar_celula`).
+
 Para guardar numa variável comum, guarde o `id` e use `e:objeto(id)`: volta `nil` se o objeto sumiu. Nos objetos dos
 outros valem também `animar`, `trocar_sprite`, `piscar`, `ligar` e `desligar`.
 

@@ -850,6 +850,26 @@ fn pedir(e: &Ent, c: Cmd) {
     if d.cmds.len() > MAX_PEDIDOS || d.peso > MAX_PESO {
         return;
     }
+    // Tiles seguidos do mesmo mapa viram um pedido só: um mundo inteiro cabe numa chamada.
+    if let (
+        Some(Cmd::Pintar {
+            mapa,
+            celula,
+            itens,
+        }),
+        Cmd::Pintar {
+            mapa: m2,
+            celula: c2,
+            itens: i2,
+        },
+    ) = (d.cmds.last_mut(), &c)
+    {
+        if mapa == m2 && *celula == *c2 {
+            itens.extend(i2);
+            d.peso += 16;
+            return;
+        }
+    }
     d.peso += peso(&c);
     if d.cmds.len() == MAX_PEDIDOS || d.peso > MAX_PESO {
         d.peso = MAX_PESO + 1;
@@ -892,6 +912,8 @@ fn peso(c: &Cmd) -> usize {
         Cmd::Particulas(n, _, m) => n.len() + m.as_ref().map_or(0, mapa),
         Cmd::Animar(n) => n.len(),
         Cmd::Em(_, c) => peso(c),
+        Cmd::Criar(v) => valor(v),
+        Cmd::Pintar { mapa, itens, .. } => mapa.len() + 24 * itens.len(),
         Cmd::Dados(n, op) => {
             n.len()
                 + match op {
@@ -987,23 +1009,29 @@ impl Objeto {
 
 fn objeto(lua: &Lua, dono: &Ent, arvore: &super::Arvore, id: Option<u64>) -> mlua::Result<L> {
     match id.and_then(|i| arvore.get(&i).map(|n| (i, n))) {
-        Some((id, no)) => {
-            let o = lua.create_userdata(Objeto {
+        Some((id, no)) => entregar(
+            lua,
+            Objeto {
                 dono: dono.clone(),
                 id,
                 nome: no.nome.clone(),
                 visto: Cell::new((no.x, no.y)),
-            })?;
-            if let Some(mut v) = lua.app_data_mut::<Vivos>() {
-                if v.0.len() >= MAX_NOS {
-                    return Err(mlua::Error::runtime("pais e filhos demais numa só chamada"));
-                }
-                v.0.push(o.clone());
-            }
-            Ok(L::UserData(o))
-        }
+            },
+        ),
         None => Ok(L::Nil),
     }
+}
+
+/// Dá o objeto ao script e anota que ele morre com a chamada.
+fn entregar(lua: &Lua, o: Objeto) -> mlua::Result<L> {
+    let o = lua.create_userdata(o)?;
+    if let Some(mut v) = lua.app_data_mut::<Vivos>() {
+        if v.0.len() >= MAX_NOS {
+            return Err(mlua::Error::runtime("pais e filhos demais numa só chamada"));
+        }
+        v.0.push(o.clone());
+    }
+    Ok(L::UserData(o))
 }
 
 /// `pai`, `filhos` e `filho` (por nome ou posição, começando em 1), iguais para `e` e para os parentes.
@@ -1072,7 +1100,14 @@ impl UserData for Objeto {
                     if let Some(v) = escrito(&d, o.id, &comp, &attr) {
                         return Ok(L::Number(v));
                     }
-                    let v = atributo(d.arvore.get(&o.id).and_then(|n| n.comps.get(&comp)), &attr);
+                    let v = match d.arvore.get(&o.id) {
+                        Some(n) => atributo(n.comps.get(&comp), &attr),
+                        // Já não existe: valem os últimos dados, se foi guardado.
+                        None => atributo(
+                            d.lembrados.borrow().get(&o.id).and_then(|v| v.get(&comp)),
+                            &attr,
+                        ),
+                    };
                     para_lua(lua, &v.unwrap_or(Value::Null), 0)
                 },
             );
@@ -1328,6 +1363,75 @@ impl UserData for Ent {
         m.add_method("contar", |_, e, Curto(quem): Curto| {
             Ok(achados(e, &quem).len() as f64)
         });
+        // Últimos dados: `lembrar` começa a guardar; `lembrado` devolve o objeto, ou como ele era quando sumiu.
+        m.add_method("lembrar", |_, e, v: L| {
+            if let Some(id) = id_de(&v) {
+                pedir(e, Cmd::Lembrar(id));
+            }
+            Ok(())
+        });
+        m.add_method("lembrado", |lua, e, v: L| {
+            let (a, id) = {
+                let d = e.0.borrow();
+                let id = match &v {
+                    L::String(n) => d.guardados.borrow().get(&*n.to_str()?).copied(),
+                    v => id_de(v),
+                };
+                (Rc::clone(&d.arvore), id)
+            };
+            let Some(id) = id else { return Ok(L::Nil) };
+            if a.contains_key(&id) {
+                return objeto(lua, e, &a, Some(id));
+            }
+            let l = Rc::clone(&e.0.borrow().lembrados);
+            let l = l.borrow();
+            let Some(v) = l.get(&id) else {
+                return Ok(L::Nil);
+            };
+            let n = |k: &str| v["Transform"][k].as_f64().unwrap_or(0.0);
+            entregar(
+                lua,
+                Objeto {
+                    dono: e.clone(),
+                    id,
+                    nome: v["nome"].as_str().unwrap_or_default().to_string(),
+                    visto: Cell::new((n("x"), n("y"))),
+                },
+            )
+        });
+        // Objeto novo, sem original: `e:criar{forma = "circulo", x = 10, y = 20, cor = {255, 0, 0}}`.
+        metodo!(m, ["create", "criar"], |_, e, t: Table| {
+            let mut o = Map::new();
+            for par in t.pairs::<Curto, L>().take(32) {
+                let (Curto(k), v) = par?;
+                let v = completo(&v)
+                    .ok_or_else(|| mlua::Error::runtime(format!("criar: `{k}` inválido")))?;
+                o.insert(k, v);
+            }
+            let r = crate::nascer::objeto(&o);
+            pedir(e, r.map_or_else(Cmd::Erro, |v| Cmd::Criar(Box::new(v))));
+            Ok(())
+        });
+        for (nome, celula) in [("pintar", false), ("pintar_celula", true)] {
+            m.add_method(
+                nome,
+                move |_, e, (Curto(mapa), x, y, k): (Curto, f64, f64, f64)| {
+                    let itens = vec![(x, y, k)];
+                    pedir(
+                        e,
+                        Cmd::Pintar {
+                            mapa,
+                            celula,
+                            itens,
+                        },
+                    );
+                    Ok(())
+                },
+            );
+        }
+        m.add_method("tamanho_do_mapa", |_, e, Curto(mapa): Curto| {
+            Ok(e.0.borrow().mapas.get(&mapa).copied().unwrap_or((0.0, 0.0)))
+        });
         // Variável do jogo que guarda um objeto; `nil` esvazia.
         m.add_method("guardar", |_, e, (Curto(nome), v): (Curto, L)| {
             let g = Rc::clone(&e.0.borrow().guardados);
@@ -1335,6 +1439,7 @@ impl UserData for Ent {
             match id_de(&v) {
                 Some(id) if g.len() < MAX_NOS || g.contains_key(&nome) => {
                     g.insert(nome, id);
+                    pedir(e, Cmd::Lembrar(id));
                 }
                 _ => {
                     g.remove(&nome);
@@ -1429,17 +1534,30 @@ impl UserData for Ent {
             let u = (x.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11) as f64 / (1u64 << 53) as f64;
             Ok(a + (b - a) * u)
         });
-        metodo!(m, ["clone", "clonar"], |_,
+        metodo!(m, ["clone", "clonar"], |lua,
                                          e,
-                                         (Curto(modelo), x, y, vx, vy): (
-            Curto,
+                                         (modelo, x, y, vx, vy): (
+            L,
             f64,
             f64,
             Option<f64>,
             Option<f64>
         )| {
             let vel = vx.zip(vy);
-            pedir(e, Cmd::Clonar { modelo, x, y, vel });
+            match &modelo {
+                L::String(n) => {
+                    let modelo = Curto::from_lua(L::String(n.clone()), lua)?.0;
+                    pedir(e, Cmd::Clonar { modelo, x, y, vel });
+                }
+                v => match id_de(v) {
+                    Some(id) => pedir(e, Cmd::ClonarDe { id, x, y, vel }),
+                    None => {
+                        return Err(mlua::Error::runtime(
+                            "clonar(o quê, x, y): use o nome, um modelo ou um objeto guardado",
+                        ))
+                    }
+                },
+            }
             Ok(())
         });
         metodo!(

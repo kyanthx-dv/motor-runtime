@@ -83,6 +83,8 @@ pub struct Opcoes {
     pub auto_sair: Option<f64>,
     /// Renderer por software (também escolhido se `SDL_VIDEODRIVER=dummy`).
     pub software: bool,
+    /// `--renderer NOME`: vence o `estado.tela.renderer`.
+    pub renderer: Option<String>,
     /// Pacote de jogo: no computador, a pasta com `cena.json`; no Android, o nome da pasta dentro dos assets do APK.
     /// Sem pacote, roda a carga sintética de teste (1.000/5.000/10.000).
     pub pacote: Option<String>,
@@ -114,6 +116,7 @@ impl Opcoes {
             carga: 1000,
             auto_sair: None,
             software: false,
+            renderer: None,
             pacote: None,
             hud: None,
             hitboxes: false,
@@ -738,6 +741,35 @@ fn trocar_sprite(
     })
 }
 
+/// Desenho de um objeto que nasceu sem original (modelo, `criar` ou últimos dados).
+fn desenho_do_nascido(
+    render: &mut RendererSdl,
+    cena: &Cena,
+    id: u64,
+    assets: &pacote::AssetCache,
+    texturas: &mut HashMap<String, SpriteHandle>,
+    trans: &mut crate::transicoes::Transicoes,
+) -> Result<(pacote::Visual, Option<SpritePronto>), String> {
+    let e = cena.get(id).ok_or("script: o objeto novo sumiu")?;
+    let v = pacote::visual_da_entidade(id, e)?;
+    let sprite = pacote::sprite_visual_de(id, e)?;
+    if let Some(s) = &sprite {
+        if assets.obter(&s.arquivo).is_none() {
+            return Err(format!(
+                "script: criar: a imagem \"{}\" não foi carregada (escreva o caminho inteiro entre aspas no script ou ponha em estado.sprites_extra)",
+                s.arquivo
+            ));
+        }
+    }
+    let pronto = preparar_sprites(render, &[sprite], assets)?.pop().flatten();
+    if let Some(b) = crate::aparencia::base_de(cena, id)? {
+        let um = HashMap::from([(id, b.clone())]);
+        carregar_aparencias(render, &um, assets, texturas)?;
+        trans.definir_base(id, b);
+    }
+    Ok((v, pronto))
+}
+
 fn preparar_sprites(
     render: &mut RendererSdl,
     sprites: &[Option<pacote::SpriteVisual>],
@@ -939,6 +971,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             largura,
             altura,
             software: op.software,
+            renderer: op.renderer.clone().or(cfg_tela.renderer.clone()),
         },
     )?;
     println!("player: {}", render.descricao());
@@ -2821,6 +2854,36 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         registro_erros.gravar();
                     }
                 }
+                for id in &s.nascidos {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    let r = desenho_do_nascido(
+                        &mut render,
+                        &cena,
+                        *id,
+                        &assets_vivos,
+                        &mut texturas_troca,
+                        &mut trans,
+                    );
+                    match r {
+                        Ok((v, sp)) => {
+                            visuais.push(v);
+                            sprites_prontos.push(sp);
+                            ids_visuais.push(*id);
+                        }
+                        Err(e) => {
+                            cena.destroy(*id);
+                            if registro_erros.registrar(cena_nome, "script", &e) {
+                                eprintln!("player: {e}");
+                                registro_erros.gravar();
+                            }
+                        }
+                    }
+                }
+                if !s.nascidos.is_empty() {
+                    cena.flush();
+                    etiquetas = regras::Etiquetas::de_cena(&cena);
+                    anterior.limpar();
+                }
                 if !s.criados.is_empty() {
                     // Entidades novas entram no fim da cena (ids crescentes): o visual é o do modelo.
                     let mut orfao = false;
@@ -3273,6 +3336,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             // Interface: sem menu aberto (o menu cobre o jogo). Letras TTF viram texturas uma a uma, para o
             // recorte e a ordem de desenho valerem também para o texto.
             let mut cmds_ui: Vec<crate::render::CmdUi> = Vec::new();
+            // Textos do mapa: por cima do mundo e por baixo da interface.
+            {
+                let vista = VistaCamera::ler(&cena.estado, alfa, tela_viva);
+                let area = (tela_viva.0 as f32, tela_viva.1 as f32);
+                for t in crate::texto_mapa::montar(&cena, &vista, &fontes, area) {
+                    let traco = t.traco.map(|_| t.cor);
+                    for (h, r) in cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)? {
+                        cmds_ui.push(match traco {
+                            Some(cor) => crate::render::CmdUi::Imagem(h, cor, 255, None, r),
+                            None => crate::render::CmdUi::Sprite(h, 255, r),
+                        });
+                    }
+                }
+            }
             if menu_aberto(&menu) {
                 ui_eventos.extend(ponteiro_ui.limpar());
                 controles_ui.solta_tudo();

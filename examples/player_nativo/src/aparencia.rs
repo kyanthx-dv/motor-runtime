@@ -95,27 +95,36 @@ pub fn ler(v: &Value, onde: &str) -> Result<Base, String> {
 pub fn bases(cena: &Cena) -> Result<HashMap<u64, Base>, String> {
     let mut r = HashMap::new();
     for id in cena.ids() {
-        let Some(e) = cena.get(id) else { continue };
-        let (ap, traco) = (
-            e.componente(COMPONENTE),
-            e.componente(crate::contorno::COMPONENTE),
-        );
-        if ap.is_none() && traco.is_none() {
-            continue;
+        if let Some(b) = base_de(cena, id)? {
+            r.insert(id, b);
         }
-        let mut b = match ap {
-            Some(v) => ler(&v, &format!("entidade {id}"))?,
-            None => Base::default(),
-        };
-        if let Some(t) = traco {
-            b.visual.traco = Some(crate::contorno::ler(
-                &t,
-                &format!("entidade {id}: Contorno"),
-            )?);
-        }
-        r.insert(id, b);
     }
     Ok(r)
+}
+
+/// A `Aparencia` e o `Contorno` de um objeto só.
+pub fn base_de(cena: &Cena, id: u64) -> Result<Option<Base>, String> {
+    let Some(e) = cena.get(id) else {
+        return Ok(None);
+    };
+    let (ap, traco) = (
+        e.componente(COMPONENTE),
+        e.componente(crate::contorno::COMPONENTE),
+    );
+    if ap.is_none() && traco.is_none() {
+        return Ok(None);
+    }
+    let mut b = match ap {
+        Some(v) => ler(&v, &format!("entidade {id}"))?,
+        None => Base::default(),
+    };
+    if let Some(t) = traco {
+        b.visual.traco = Some(crate::contorno::ler(
+            &t,
+            &format!("entidade {id}: Contorno"),
+        )?);
+    }
+    Ok(Some(b))
 }
 
 /// `"#3A60BE"` -> `[58, 96, 190]`.

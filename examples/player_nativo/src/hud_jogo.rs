@@ -226,6 +226,14 @@ impl ElementoHud {
     }
 }
 
+/// `{variavel}` trocada pelo valor; texto com chaves mal fechadas sai como foi escrito.
+pub(crate) fn trocar_variaveis(t: &str, estado: &Value) -> String {
+    if !t.contains('{') {
+        return t.to_string();
+    }
+    analisar_texto(t).map_or_else(|_| t.to_string(), |p| expandir(&p, estado))
+}
+
 /// Troca os `{variavel}` pelos valores de `estado.vars` (`?` se a variável não existe).
 pub(crate) fn expandir(partes: &[Parte], estado: &Value) -> String {
     let vars = estado.get("vars");
