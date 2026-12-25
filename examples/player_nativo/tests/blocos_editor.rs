@@ -13,13 +13,16 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     let mut cena = pacote::carregar_texto(&json!({
         "formato": 1,
         "estado": {
-            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0},
+            "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0, "tile": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
             "interfaces": {"loja": {"elementos": []}}
         },
         "entidades": [
+            {"id": 8, "nome": "some", "Transform": {"x": 70, "y": 9}},
+            {"id": 7, "nome": "chao", "Transform": {"x": 0, "y": 0},
+             "Tiles": {"tamanho": 10, "colunas": 30, "linhas": 20, "paleta": [{"cor": [1, 2, 3]}, {"cor": [4, 5, 6]}], "dados": vec![0; 600]}},
             {"id": 5, "nome": "urso", "Etiquetas": ["bicho"], "Transform": {"x": 9, "y": 9}, "Velocity": {"vx": 1, "vy": 0}},
             {"id": 6, "nome": "bicho", "Transform": {"x": 900, "y": 900}, "Velocity": {"vx": 0, "vy": 0}},
             {"id": 1, "nome": "alvo", "Transform": {"x": 50, "y": 5}, "Retangulo": {"w": 8, "h": 8, "cor": [1, 2, 3]}},
@@ -73,6 +76,18 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     assert!(cena.get(1).is_none(), "o alvo foi destruído");
     assert_eq!(cena.var_ler("toque").unwrap().as_f64(), Some(540.0));
     assert_eq!(criados, 2);
+    // Últimos dados, objeto novo e mapa pintado tile a tile.
+    let volta = cena.find("some").unwrap().id;
+    assert_eq!(cena.numero(volta, "Transform", "x"), Some(75.0));
+    let bola = cena.find("bola").unwrap().id;
+    assert_eq!(cena.numero(bola, "Transform", "y"), Some(44.0));
+    assert_eq!(cena.var_ler("tile").unwrap().as_f64(), Some(3.0));
+    let tiles = cena.get(7).unwrap().componente("Tiles").unwrap()["dados"].clone();
+    assert!(tiles
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|t| t.as_f64() >= Some(1.0)));
     // dois bichos, cada um soma 2; a cópia veio depois
     assert_eq!(cena.var_ler("bichos").unwrap().as_f64(), Some(4.0));
 }

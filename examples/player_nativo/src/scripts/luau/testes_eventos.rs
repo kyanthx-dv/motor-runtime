@@ -683,6 +683,9 @@ fn cria_do_zero_por_modelo_e_pinta_tiles() {
             e:pintar('chao', 15, 5, 2)
             e:criar{forma = 'estrela'}
             esperar_quadro()
+            local _, _, lado, x, y = e:tamanho_do_mapa('chao')
+            assert(lado == 10 and x == 0 and y == 0)
+            assert(e:tile_em('chao', 15, 5) == 2 and e:tile_em('chao', 5, 5) == 1 and e:tile_em('chao', -1, 0) == 0)
             e:pintar('chao', 5, 5, 9)
             e:pintar('nada', 5, 5, 1)
          end)",

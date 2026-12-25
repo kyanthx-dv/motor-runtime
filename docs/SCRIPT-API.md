@@ -212,7 +212,8 @@ Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("
 | `e:clonar("arvore", x, y)` | com um modelo em `estado.modelos`, nasce do modelo (com os filhos); senão, copia o objeto do mapa |
 | `e:pintar("chao", x, y, tile)` | tile no ponto do mundo; 0 apaga |
 | `e:pintar_celula("chao", coluna, linha, tile)` | o mesmo por coluna e linha, a partir de 1 |
-| `local c, l = e:tamanho_do_mapa("chao")` | colunas e linhas |
+| `local c, l, lado, x, y = e:tamanho_do_mapa("chao")` | colunas, linhas, tamanho do tile e o canto de cima do mapa |
+| `e:tile_em("chao", x, y)` | o tile no ponto do mundo no começo do passo (0 = vazio) |
 
 Escreva o caminho das imagens e dos scripts inteiro, entre aspas: é assim que o jogo sabe que precisa carregá-los. Até 64
 objetos novos por passo. Mundo gerado por semente: `jogos/exemplo-mundo` (`math.noise` + `pintar_celula`).

@@ -149,6 +149,31 @@ enum Cmd {
     ChamarEm(u64, String, serde_json::Map<String, Value>),
 }
 
+/// Um mapa de tiles como o script o vê; `tiles` só com `tile_em` no jogo.
+#[derive(Default)]
+struct MapaVisto {
+    colunas: f64,
+    linhas: f64,
+    tamanho: f64,
+    x: f64,
+    y: f64,
+    tiles: Vec<u16>,
+}
+
+impl MapaVisto {
+    fn tile_em(&self, x: f64, y: f64) -> u16 {
+        let (c, l) = (
+            ((x - self.x) / self.tamanho).floor(),
+            ((y - self.y) / self.tamanho).floor(),
+        );
+        if !(c >= 0.0 && l >= 0.0 && c < self.colunas && l < self.linhas) {
+            return 0;
+        }
+        let i = (l * self.colunas + c) as usize;
+        self.tiles.get(i).copied().unwrap_or(0)
+    }
+}
+
 /// Um objeto da hierarquia como o script o vê (valores do começo do passo).
 struct No {
     nome: String,
@@ -444,7 +469,7 @@ struct Dados {
     guardados: Guardados,
     lembrados: Lembrados,
     /// `(colunas, linhas)` de cada mapa de tiles, pelo nome.
-    mapas: Rc<HashMap<String, (f64, f64)>>,
+    mapas: Rc<HashMap<String, MapaVisto>>,
     entrada_toda: Rc<EntradaScripts>,
 }
 
@@ -1284,7 +1309,8 @@ pub struct Scripts {
     guardados: Guardados,
     lembrados: Lembrados,
     usa_mapas: bool,
-    mapas: Rc<HashMap<String, (f64, f64)>>,
+    usa_tiles: bool,
+    mapas: Rc<HashMap<String, MapaVisto>>,
     arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -1441,7 +1467,10 @@ impl Scripts {
             escritas: Escritas::default(),
             guardados: Guardados::default(),
             lembrados: Lembrados::default(),
-            usa_mapas: fontes.iter().any(|(_, t)| t.contains(":tamanho_do_mapa(")),
+            usa_mapas: fontes
+                .iter()
+                .any(|(_, t)| t.contains(":tamanho_do_mapa(") || t.contains(":tile_em(")),
+            usa_tiles: fontes.iter().any(|(_, t)| t.contains(":tile_em(")),
             mapas: Rc::default(),
             arvore: Rc::new(HashMap::new()),
             usa_outros,
@@ -1574,7 +1603,23 @@ impl Scripts {
                     .into_iter()
                     .filter_map(|id| {
                         let nome = cena.get(id)?.nome.clone();
-                        Some((nome, (lado(id, "colunas"), lado(id, "linhas"))))
+                        let tiles = match cena.get(id)?.componente("Tiles") {
+                            Some(t) if self.usa_tiles => t["dados"]
+                                .as_array()?
+                                .iter()
+                                .map(|n| n.as_f64().unwrap_or(0.0) as u16)
+                                .collect(),
+                            _ => Vec::new(),
+                        };
+                        let m = MapaVisto {
+                            colunas: lado(id, "colunas"),
+                            linhas: lado(id, "linhas"),
+                            tamanho: lado(id, "tamanho"),
+                            x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
+                            y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
+                            tiles,
+                        };
+                        Some((nome, m))
                     })
                     .collect(),
             );

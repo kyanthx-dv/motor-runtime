@@ -1430,7 +1430,19 @@ impl UserData for Ent {
             );
         }
         m.add_method("tamanho_do_mapa", |_, e, Curto(mapa): Curto| {
-            Ok(e.0.borrow().mapas.get(&mapa).copied().unwrap_or((0.0, 0.0)))
+            // colunas, linhas, tamanho do tile e o canto de cima do mapa
+            Ok(e.0
+                .borrow()
+                .mapas
+                .get(&mapa)
+                .map_or((0.0, 0.0, 0.0, 0.0, 0.0), |m| {
+                    (m.colunas, m.linhas, m.tamanho, m.x, m.y)
+                }))
+        });
+        // O tile no ponto do mundo, como estava no começo do passo (0 = vazio ou fora do mapa).
+        m.add_method("tile_em", |_, e, (Curto(mapa), x, y): (Curto, f64, f64)| {
+            let d = e.0.borrow();
+            Ok(d.mapas.get(&mapa).map_or(0, |m| m.tile_em(x, y)))
         });
         // Variável do jogo que guarda um objeto; `nil` esvazia.
         m.add_method("guardar", |_, e, (Curto(nome), v): (Curto, L)| {
