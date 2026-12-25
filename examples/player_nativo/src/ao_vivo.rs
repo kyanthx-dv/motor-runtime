@@ -80,8 +80,24 @@ fn aplicar(cena: &mut Cena, antes: &Value, depois: &Value) -> Mudou {
         let (Some(velho), Some(comps)) = (velhos.get(&id), novo.as_object()) else {
             continue;
         };
+        // Trocar de camada põe ou tira o componente inteiro.
+        let (antes, agora) = (
+            velho["Camada"]["nome"].as_str(),
+            novo["Camada"]["nome"].as_str(),
+        );
+        if antes != agora {
+            let n = serde_json::json!(agora.unwrap_or_default());
+            if cena.definir_livre(id, "Camada", "nome", n.clone())
+                || cena.anexar(id, "Camada", serde_json::json!({ "nome": n }))
+            {
+                r.total += 1;
+            }
+        }
         for (c, v) in comps {
-            if matches!(c.as_str(), "id" | "nome" | "Pai") || velho.get(c) == Some(v) {
+            if c == "Camada"
+                || matches!(c.as_str(), "id" | "nome" | "Pai")
+                || velho.get(c) == Some(v)
+            {
                 continue;
             }
             let (Some(Value::Object(a)), Value::Object(b)) = (velho.get(c), v) else {

@@ -384,15 +384,24 @@ fn carregar_aparencias(
 ) -> Result<(), String> {
     let mut lista = crate::aparencia::imagens(bases);
     lista.push(crate::recursos::QUADRADO.to_string());
+    carregar_texturas(render, &lista, assets, mapa)
+}
+
+fn carregar_texturas(
+    render: &mut RendererSdl,
+    lista: &[String],
+    assets: &pacote::AssetCache,
+    mapa: &mut HashMap<String, SpriteHandle>,
+) -> Result<(), String> {
     for arq in lista {
-        if mapa.contains_key(&arq) {
+        if mapa.contains_key(arq) {
             continue;
         }
         let (_, bytes) = assets
-            .obter(&arq)
-            .ok_or_else(|| format!("Aparencia: imagem ausente {arq}"))?;
-        let h = textura(render, &arq, bytes)?;
-        mapa.insert(arq, h);
+            .obter(arq)
+            .ok_or_else(|| format!("imagem ausente {arq}"))?;
+        let h = textura(render, arq, bytes)?;
+        mapa.insert(arq.clone(), h);
     }
     Ok(())
 }
@@ -1123,7 +1132,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         Vec::new()
     };
     let mut camadas_fundo = if modo_pacote {
-        crate::camadas::ler(&cena.estado)?
+        let c = crate::camadas::ler(&cena.estado)?;
+        let l = crate::camadas::imagens(&c);
+        carregar_texturas(&mut render, &l, &assets, &mut texturas_troca)?;
+        c
     } else {
         Vec::new()
     };
@@ -2058,6 +2070,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 trans.definir_bases(bases);
                 trans.definir_imagens(pk.assets.png.keys().cloned().collect());
                 camadas_fundo = crate::camadas::ler(&cena.estado)?;
+                let l = crate::camadas::imagens(&camadas_fundo);
+                carregar_texturas(&mut render, &l, &pk.assets, &mut texturas_troca)?;
                 ui_eventos.clear();
                 interruptores.clear();
                 ponteiro_ui.cena_nova();
@@ -3086,12 +3100,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 &mut texturas_troca,
                 &assets_vivos,
             );
-            let (camadas_atras, camadas_frente) = crate::camadas::desenhar(
+            let mut prontas = crate::camadas::desenhar(
                 &camadas_fundo,
                 &cam,
                 (tela_viva.0 as f32, tela_viva.1 as f32),
                 &cena.estado,
+                total_passos as f64 * DT_FIXO,
+                |n| texturas_troca.get(n).copied(),
             );
+            let nas_camadas = crate::camadas::dos_objetos(&camadas_fundo, &cena);
             let hitboxes: Vec<ItemDesenho> = if mostrar_hitboxes {
                 cena.posicoes()
                     .flat_map(|(id, x, y)| {
@@ -3169,9 +3186,20 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         if sprite.is_none() && v.w == 0 {
                             return None; // mapa de tiles ou colisor `_tile`: não tem desenho próprio
                         }
+                        let na = nas_camadas.get(&id).copied();
+                        let cam = match na.map(|c| &prontas[c]) {
+                            Some(p) if !p.visivel => return None,
+                            Some(p) => &p.vista,
+                            None => &cam,
+                        };
                         let (x, y) = anterior.posicao(i, (x, y), alfa);
                         let ap = trans.aparencia(id).copied();
-                        let tinta = combinar_aparencia(tintas.de(id), ap.as_ref());
+                        let mut tinta = combinar_aparencia(tintas.de(id), ap.as_ref());
+                        if let Some(o) = na.map(|c| camadas_fundo[c].opacidade).filter(|o| *o < 1.0)
+                        {
+                            let (c, a) = tinta.unwrap_or((Cor(255, 255, 255), 255));
+                            tinta = Some((c, (f32::from(a) * o).round() as u8));
+                        }
                         let item = if let Some(s) = sprite {
                             let esc = ap.map_or(1.0, |a| a.escala as f32);
                             let w = s.largura * s.escala * esc;
@@ -3312,12 +3340,19 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     .collect()
             };
             let mut mundo: Vec<(f64, ItemDesenho)> = Vec::with_capacity(desenhados.len());
+            let mut nas: Vec<Vec<(f64, ItemDesenho)>> = vec![Vec::new(); prontas.len()];
             for (id, y, item) in desenhados {
+                let na = nas_camadas.get(&id).copied();
+                let zoom = na.map_or(cam.zoom(), |c| prontas[c].vista.zoom());
+                let mundo = match na {
+                    Some(c) => &mut nas[c],
+                    None => &mut mundo,
+                };
                 let Some(c) = trans.contorno(id) else {
                     mundo.push((y, item));
                     continue;
                 };
-                let traco = contorno_do_item(&mut render, &item, &c, cam.zoom() as f32)?;
+                let traco = contorno_do_item(&mut render, &item, &c, zoom as f32)?;
                 if c.lado == crate::contorno::Lado::Externo {
                     mundo.extend(traco.map(|t| (y, t)));
                     mundo.push((y, item));
@@ -3328,7 +3363,23 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             if ordenar_y {
                 // Estável: objetos na mesma altura mantêm a ordem da cena.
-                mundo.sort_by(|a, b| a.0.total_cmp(&b.0));
+                for l in nas.iter_mut().chain([&mut mundo]) {
+                    l.sort_by(|a, b| a.0.total_cmp(&b.0));
+                }
+            }
+            let vistas: Vec<Option<VistaCamera>> = prontas
+                .iter()
+                .map(|p| p.visivel.then_some(p.vista))
+                .collect();
+            let (mut camadas_atras, mut camadas_frente) = (Vec::new(), Vec::new());
+            for (p, objetos) in prontas.iter_mut().zip(nas) {
+                let alvo = if p.frente {
+                    &mut camadas_frente
+                } else {
+                    &mut camadas_atras
+                };
+                alvo.append(&mut p.itens);
+                alvo.extend(objetos.into_iter().map(|(_, i)| i));
             }
             let itens = camadas_atras
                 .into_iter()
@@ -3395,8 +3446,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             {
                 let vista = VistaCamera::ler(&cena.estado, alfa, tela_viva);
                 let area = (tela_viva.0 as f32, tela_viva.1 as f32);
-                let opaco = |id| trans.aparencia(id).map_or(1.0, |a| a.alfa);
-                for (t, a) in crate::texto_mapa::montar(&cena, &vista, &fontes, area, opaco) {
+                let opaco = |id| {
+                    let da_camada = nas_camadas
+                        .get(&id)
+                        .map_or(1.0, |c| f64::from(camadas_fundo[*c].opacidade));
+                    trans.aparencia(id).map_or(1.0, |a| a.alfa) * da_camada
+                };
+                // O texto acompanha a camada do objeto dele.
+                let vista_de = |id: u64| match nas_camadas.get(&id) {
+                    Some(c) => vistas.get(*c).copied().flatten(),
+                    None => Some(vista),
+                };
+                for (t, a) in crate::texto_mapa::montar(&cena, vista_de, &fontes, area, opaco) {
                     let traco = t.traco.map(|_| t.cor);
                     for (h, r) in cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)? {
                         cmds_ui.push(match traco {

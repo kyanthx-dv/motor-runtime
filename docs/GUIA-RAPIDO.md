@@ -432,6 +432,11 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 
 ## Camadas com paralaxe (`estado.camadas`)
 
+- **Objetos numa camada:** `"Camada": {"nome": "montes"}` no objeto põe-no (com os filhos) na camada de `id` `montes`: mesma paralaxe, opacidade e ordem dela, e some quando ela está com `ativa: false`. Sem o componente, fica no mundo. A paralaxe só muda o **desenho**: a física continua na posição verdadeira, por isso use `fator` 1 em camadas com objetos que colidem. Uma camada só de objetos dispensa `itens`.
+- **Imagem:** item `{"forma": "imagem", "arquivo": "sprites/ceu.png", "x": 0, "y": 0, "w": 800, "h": 450}`; com `repetir` igual a `w`, repete sem fim.
+- **`vento`:** pixels por segundo que a camada anda sozinha (nuvens). Até 32 camadas.
+- Por script: `objeto:mudar_camada("frente")`; sem nome, volta ao mundo.
+
 ```json
 "camadas": [
   {"id": "ceu", "fator": 0, "itens": [{"x":0,"y":0,"w":800,"h":450,"cor":[20,24,60]}]},

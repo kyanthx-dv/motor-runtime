@@ -1157,6 +1157,10 @@ impl UserData for Objeto {
                 Ok(())
             });
         }
+        m.add_method("mudar_camada", |_, o, n: Option<Curto>| {
+            em(o, Cmd::MudarCamada(n.map(|n| n.0).unwrap_or_default()));
+            Ok(())
+        });
         m.add_method("piscar", |_, o, dur: f64| {
             if dur.is_finite() {
                 em(
@@ -1403,6 +1407,10 @@ impl UserData for Ent {
                 Ok(())
             });
         }
+        m.add_method("mudar_camada", |_, e, n: Option<Curto>| {
+            pedir(e, Cmd::MudarCamada(n.map(|n| n.0).unwrap_or_default()));
+            Ok(())
+        });
         // Últimos dados: `lembrar` começa a guardar; `lembrado` devolve o objeto, ou como ele era quando sumiu.
         m.add_method("lembrar", |_, e, v: L| {
             if let Some(id) = id_de(&v) {
