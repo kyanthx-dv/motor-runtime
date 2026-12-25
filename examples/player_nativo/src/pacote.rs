@@ -513,7 +513,22 @@ where
             .map_err(|m| format!("hud \"{}\" ({arq}): {m}", e.id))?;
         pacote.fontes.push((arq, Arc::new(fonte)));
     }
-    for arq in crate::texto_mapa::fontes(&pacote.cena)? {
+    let mut do_mapa = crate::texto_mapa::fontes(&pacote.cena)?;
+    // Um script pode escrever num objeto que ainda não tem texto.
+    let escreve = |t: &str| {
+        ["escrever(", "write(", "texto"]
+            .iter()
+            .any(|p| t.contains(p))
+    };
+    if !do_mapa.iter().any(|f| f == FONTE_PADRAO)
+        && pacote
+            .scripts
+            .iter()
+            .any(|(n, t)| n.ends_with(".luau") && escreve(t))
+    {
+        do_mapa.push(FONTE_PADRAO.to_string());
+    }
+    for arq in do_mapa {
         if !vistas.insert(arq.clone()) {
             continue;
         }
