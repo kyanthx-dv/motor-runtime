@@ -12,7 +12,8 @@
 //! **Caminho de propriedade** (`prop`):
 //! - `Sprite.cor` (multiplica o desenho, `[r, g, b]` 0 a 255, padrão branco), `Sprite.alfa` (0 a 1), `Sprite.rot` (giro
 //!   extra em radianos) e `Sprite.escala` (multiplicador, 1 = normal): vão direto para o desenho, em qualquer objeto
-//!   (o giro e a escala valem para objetos com imagem).
+//!   (o giro e a escala valem para objetos com imagem). `Sprite.largura` e `Sprite.altura` são o tamanho do desenho em
+//!   pixels, cada um por si; a hitbox não muda.
 //! - `Componente.campo` (ex. `Transform.x`, `vida.atual`, `Body.raio`): um número que o objeto já tem.
 //! - `estado.caminho.até.o.numero` (ex. `estado.camera.zoom`): um número que já existe em `estado`.
 //! - Qualquer outro nome (com ou sem `vars.` na frente) é uma variável do jogo.
@@ -32,6 +33,7 @@ use std::collections::HashMap;
 
 pub const DUR_MAX: f64 = 600.0;
 const MAX_ATIVAS: usize = 512;
+const LADO_MAX: f64 = 10_000.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Curva {
@@ -106,6 +108,9 @@ pub enum Campo {
     Alfa,
     Rot,
     Escala,
+    /// `Sprite.largura` e `Sprite.altura`: tamanho do desenho em pixels (a hitbox fica).
+    Largura,
+    Altura,
     /// `Aparencia.cor`: a cor do objeto (modo `pintar`).
     Propria,
     /// `Aparencia.cobrir`: a cor que cobre o desenho (modo `cobrir`).
@@ -166,6 +171,8 @@ impl Caminho {
             ["Sprite", "alfa"] => Self::Visual(Campo::Alfa),
             ["Sprite", "rot"] => Self::Visual(Campo::Rot),
             ["Sprite", "escala"] => Self::Visual(Campo::Escala),
+            ["Sprite", "largura"] => Self::Visual(Campo::Largura),
+            ["Sprite", "altura"] => Self::Visual(Campo::Altura),
             ["Transform", "escala"] => {
                 return Err(format!(
                     "{onde}: Transform.escala o núcleo não deixa mudar ao vivo; use Sprite.escala"
@@ -212,7 +219,7 @@ impl Caminho {
             }
             ["Sprite", outro] => {
                 return Err(format!(
-                    "{onde}: Sprite.{outro} não existe (cor, alfa, rot ou escala)"
+                    "{onde}: Sprite.{outro} não existe (cor, alfa, rot, escala, largura ou altura)"
                 ))
             }
             ["estado", resto @ ..] if !resto.is_empty() => {
@@ -403,6 +410,8 @@ pub struct Aparencia {
     pub alfa: f64,
     pub rot: f64,
     pub escala: f64,
+    /// Largura e altura do desenho em pixels; `None` = a do objeto. `escala` multiplica por cima.
+    pub lados: [Option<f64>; 2],
     /// Cor própria (`Aparencia.cor`); `None` = a do desenho.
     pub propria: Option<[f64; 3]>,
     /// A cor própria cobre o desenho em vez de o multiplicar.
@@ -423,6 +432,7 @@ impl Default for Aparencia {
             alfa: 1.0,
             rot: 0.0,
             escala: 1.0,
+            lados: [None; 2],
             propria: None,
             cobrir: false,
             forca: 1.0,
@@ -434,6 +444,13 @@ impl Default for Aparencia {
 }
 
 impl Aparencia {
+    /// Tamanho do desenho, dado o do objeto.
+    pub fn tamanho(&self, w: f32, h: f32) -> (f32, f32) {
+        let k = self.escala as f32;
+        let lado = |i: usize, n: f32| self.lados[i].map_or(n, |x| x as f32) * k;
+        (lado(0, w), lado(1, h))
+    }
+
     /// Cor própria no instante `t` (o arco-íris anda com o tempo).
     pub fn cor_agora(&self, t: f64) -> Option<[f64; 3]> {
         if self.arco_iris > 0.0 {
@@ -458,6 +475,8 @@ pub struct Transicoes {
     visual: HashMap<u64, Aparencia>,
     /// Componente `Aparencia` de cada objeto: o ponto de partida, quando nada mudou em jogo.
     bases: HashMap<u64, crate::aparencia::Base>,
+    /// Tamanho sem mudanças de quem mudou `Sprite.largura` ou `Sprite.altura`.
+    naturais: HashMap<u64, [f64; 2]>,
     /// Interface antes das mudanças deste quadro, para desfazer se o resultado não valer.
     ui_antes: Option<(Option<Value>, Option<Value>)>,
     /// Imagens que o jogo tem, para recusar na hora uma que não existe (`None` = não confere).
@@ -618,6 +637,7 @@ impl Transicoes {
     pub fn limpar(&mut self) {
         self.ativas.clear();
         self.visual.clear();
+        self.naturais.clear();
         self.fim.clear();
         self.ui_antes = None;
     }
@@ -722,14 +742,38 @@ impl Transicoes {
             .filter(|a| !a.desligada)
     }
 
-    /// `[opacidade, tamanho, giro]` de quem não está no normal (1, 1, 0), para os scripts lerem.
-    pub fn visuais(&self) -> HashMap<u64, [f64; 3]> {
-        self.bases
+    /// Tamanho em pixels do desenho do objeto sem mudanças: de onde parte uma transição de `Sprite.largura`/`altura`.
+    pub fn definir_natural(&mut self, id: u64, w: f32, h: f32) {
+        self.naturais.insert(id, [f64::from(w), f64::from(h)]);
+    }
+
+    /// `[opacidade, tamanho, giro, largura, altura]`, para os scripts lerem: quem não está no normal (1, 1, 0) e
+    /// quem tem o tamanho em `naturais`.
+    pub fn visuais(
+        &self,
+        naturais: impl Iterator<Item = (u64, f32, f32)>,
+    ) -> HashMap<u64, [f64; 5]> {
+        let mut v: HashMap<u64, [f64; 5]> = self
+            .bases
             .iter()
             .map(|(id, b)| (id, &b.visual))
             .chain(&self.visual)
-            .map(|(id, a)| (*id, [a.alfa, a.escala, a.rot]))
-            .collect()
+            .map(|(id, a)| {
+                let [w, h] = a.lados.map(|l| l.unwrap_or(0.0));
+                (*id, [a.alfa, a.escala, a.rot, w, h])
+            })
+            .collect();
+        for (id, w, h) in naturais {
+            let e = v.entry(id).or_insert([1.0, 1.0, 0.0, 0.0, 0.0]);
+            let lados = self
+                .visual
+                .get(&id)
+                .or_else(|| self.bases.get(&id).map(|b| &b.visual))
+                .map_or([None; 2], |a| a.lados);
+            e[3] = lados[0].unwrap_or(f64::from(w));
+            e[4] = lados[1].unwrap_or(f64::from(h));
+        }
+        v
     }
 
     /// Contorno do objeto, se tem um ligado.
@@ -769,6 +813,10 @@ impl Transicoes {
                     Campo::Alfa => Valor::Num(a.alfa),
                     Campo::Rot => Valor::Num(a.rot),
                     Campo::Escala => Valor::Num(a.escala),
+                    Campo::Largura | Campo::Altura => {
+                        let i = usize::from(*campo == Campo::Altura);
+                        Valor::Num(a.lados[i].or_else(|| Some(self.naturais.get(&id?)?[i]))?)
+                    }
                 })
             }
             Caminho::Comp(comp, campo) => cena.numero(id?, comp, campo).map(Valor::Num),
@@ -809,6 +857,8 @@ impl Transicoes {
                     (Campo::Alfa, Valor::Num(n)) => a.alfa = n.clamp(0.0, 1.0),
                     (Campo::Rot, Valor::Num(n)) => a.rot = n,
                     (Campo::Escala, Valor::Num(n)) => a.escala = n.clamp(0.0, 100.0),
+                    (Campo::Largura, Valor::Num(n)) => a.lados[0] = Some(n.clamp(0.0, LADO_MAX)),
+                    (Campo::Altura, Valor::Num(n)) => a.lados[1] = Some(n.clamp(0.0, LADO_MAX)),
                     (Campo::Propria, Valor::Cor(c)) => {
                         (a.propria, a.cobrir, a.arco_iris) = (Some(c), false, 0.0)
                     }
@@ -1191,6 +1241,44 @@ mod testes {
         assert_eq!(ev.len(), 1);
         assert_eq!(ev[0].1["nome"], "transicao.pronto");
         assert_eq!(ev[0].1["entidade"], id);
+    }
+
+    #[test]
+    fn largura_e_altura_partem_do_tamanho_do_objeto_e_mudam_cada_uma_por_si() {
+        let (mut c, id) = cena();
+        let mut t = Transicoes::default();
+        t.definir_natural(id, 40.0, 20.0);
+        t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Sprite.largura", "para": 100, "duracao": 1, "curva": "linear"})),
+        )
+        .unwrap();
+        rodar(&mut t, &mut c, 0.5);
+        let (w, h) = t.aparencia(id).unwrap().tamanho(40.0, 20.0);
+        assert!((w - 70.0).abs() < 1e-3, "{w}");
+        assert_eq!(h, 20.0);
+        rodar(&mut t, &mut c, 0.6);
+        t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Sprite.altura", "para": 5})),
+        )
+        .unwrap();
+        t.pedir(
+            &mut c,
+            Some(id),
+            pedido(json!({"prop": "Sprite.escala", "para": 2})),
+        )
+        .unwrap();
+        assert_eq!(
+            t.aparencia(id).unwrap().tamanho(40.0, 20.0),
+            (200.0, 10.0),
+            "a escala multiplica por cima"
+        );
+        let v = t.visuais([(id, 40.0, 20.0), (99, 8.0, 9.0)].into_iter());
+        assert_eq!(v[&id], [1.0, 2.0, 0.0, 100.0, 5.0]);
+        assert_eq!(v[&99], [1.0, 1.0, 0.0, 8.0, 9.0]);
     }
 
     #[test]

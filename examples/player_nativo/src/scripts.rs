@@ -563,6 +563,8 @@ struct Dados {
     cmds: Vec<Cmd>,
     /// Interfaces nomeadas abertas no começo do passo (`interface_aberta`).
     abertas: Rc<HashSet<String>>,
+    /// Há progresso salvo (`tem_jogo_salvo`).
+    tem_save: bool,
     /// Bytes já pedidos nesta chamada (só o Luau limita por aqui).
     peso: usize,
     /// Variáveis do jogo escritas nesta chamada (`jogo.x` já as mostra; `e.ler` continua com o valor de antes).
@@ -1347,7 +1349,7 @@ impl Instancia {
 /// O que os scripts leem do desenho: `[opacidade, tamanho, giro]` dos objetos e os elementos da interface.
 #[derive(Debug, Default)]
 struct Visto {
-    visual: HashMap<u64, [f64; 3]>,
+    visual: HashMap<u64, [f64; 5]>,
     ui: HashMap<String, Value>,
 }
 
@@ -1428,8 +1430,10 @@ pub struct Scripts {
     usa_tiles: bool,
     mapas: Rc<HashMap<String, MapaVisto>>,
     usa_visual: bool,
+    usa_tamanho: bool,
+    usa_save: bool,
     usa_ui: bool,
-    visual: HashMap<u64, [f64; 3]>,
+    visual: HashMap<u64, [f64; 5]>,
     visto: Rc<Visto>,
     /// Objetos que existiam no passo anterior, com os dados deles (só com `quando("criado")`/`quando("sumiu")`).
     vivos: Option<HashMap<u64, Value>>,
@@ -1444,6 +1448,8 @@ pub struct Scripts {
     acao: bool,
     tempo: f64,
     abertas: Rc<HashSet<String>>,
+    /// Há progresso salvo (`tem_jogo_salvo`).
+    tem_save: bool,
     tarefas: Vec<Tarefa>,
     avisos: Vec<(String, Value)>,
     entrada: EntradaScripts,
@@ -1595,10 +1601,15 @@ impl Scripts {
                 .any(|(_, t)| t.contains(":tamanho_do_mapa(") || t.contains(":tile_em(")),
             usa_tiles: fontes.iter().any(|(_, t)| t.contains(":tile_em(")),
             usa_visual: fontes.iter().any(|(_, t)| {
-                [".opacidade", ".tamanho", ".giro"]
+                [".opacidade", ".tamanho", ".giro", ".largura", ".altura"]
                     .iter()
                     .any(|p| t.contains(p))
+                    || t.contains("\"largura\"")
+                    || t.contains("\"altura\"")
             }),
+            usa_tamanho: fontes
+                .iter()
+                .any(|(_, t)| t.contains("largura") || t.contains("altura")),
             usa_ui: fontes.iter().any(|(_, t)| t.contains("ler_ui(")),
             visual: HashMap::new(),
             visto: Rc::default(),
@@ -1624,6 +1635,10 @@ impl Scripts {
             acao: false,
             tempo: 0.0,
             abertas: Rc::new(HashSet::new()),
+            tem_save: false,
+            usa_save: fontes
+                .iter()
+                .any(|(_, t)| t.contains("tem_jogo_salvo") || t.contains("has_saved_game")),
             tarefas: Vec::new(),
             avisos: Vec::new(),
             entrada: EntradaScripts::default(),
@@ -1647,13 +1662,27 @@ impl Scripts {
         self.abertas = Rc::new(abertas);
     }
 
+    /// Algum script pergunta se há jogo salvo?
+    pub fn quer_save(&self) -> bool {
+        self.usa_save
+    }
+
+    pub fn definir_tem_save(&mut self, tem: bool) {
+        self.tem_save = tem;
+    }
+
     /// Algum script lê opacidade, tamanho ou giro?
     pub fn quer_visual(&self) -> bool {
         self.usa_visual
     }
 
+    /// Algum script lê a largura ou a altura do desenho?
+    pub fn quer_tamanho(&self) -> bool {
+        self.usa_tamanho
+    }
+
     /// Como cada objeto está desenhado agora (`Transicoes::visuais`).
-    pub fn definir_visual(&mut self, v: HashMap<u64, [f64; 3]>) {
+    pub fn definir_visual(&mut self, v: HashMap<u64, [f64; 5]>) {
         self.visual = v;
     }
 
@@ -2112,6 +2141,7 @@ impl Scripts {
             arvore: Rc::clone(&self.arvore),
             cmds: Vec::new(),
             abertas: Rc::clone(&self.abertas),
+            tem_save: self.tem_save,
             peso: 0,
             novas: serde_json::Map::new(),
             morto: false,

@@ -22,6 +22,10 @@ pub enum Pedido {
     },
     Pausar,
     Salvar,
+    /// Volta ao progresso salvo; sem nenhum, não faz nada.
+    Carregar,
+    /// Apaga o progresso salvo e volta à cena principal, com as variáveis do começo.
+    NovoJogo,
     Efeito(Efeito),
     /// (emissor, x, y) no mundo, com mudanças opcionais só para esta vez.
     Particulas(String, f64, f64, Option<Map<String, Value>>),

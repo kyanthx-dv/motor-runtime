@@ -25,7 +25,7 @@ fn rodar(script: &str, ents: Value, estado: Value, passos: usize) -> Value {
             toque: (passo == 3).then_some((50.0, 50.0)),
             ..Default::default()
         });
-        sc.definir_visual(tr.visuais());
+        sc.definir_visual(tr.visuais(std::iter::empty()));
         let r = sc.passo(&mut p.cena, 1.0 / 60.0, &[], false);
         assert!(r.erros.is_empty(), "{:?}", r.erros);
         for (id, x) in r.props {

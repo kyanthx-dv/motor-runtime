@@ -1,6 +1,8 @@
 //! Player nativo (computador). Uso: `player [--jogo PASTA] [--carga N] [--auto-sair SEGUNDOS] [--software] [--console] [--hud|--sem-hud] [--celular LxA]`
 //! Jogo em arquivo único: `player --empacotar PASTA jogo.motor` (abre com `--jogo jogo.motor`) ou
 //! `player --empacotar-exe PASTA jogo.exe` (o .exe já abre o jogo sozinho).
+//! Android: `player --empacotar-apk PASTA jogo.apk --base base.apk --chave assinatura.pem --pacote com.veyra.jogo
+//! --nome "Meu jogo" --versao 1.0 --codigo 1` (ver `apk`).
 //! ou `player --jogo PASTA --despejar PASSOS` (sem janela: imprime os retângulos de desenho após N passos fixos).
 use player_nativo::{executar, Opcoes};
 
@@ -105,6 +107,17 @@ fn main() {
                     std::process::exit(2);
                 }
             },
+            "--empacotar-apk" => {
+                let resto: Vec<String> = a.collect();
+                match empacotar_apk(&resto) {
+                    Ok(t) => println!("player: {t}"),
+                    Err(e) => {
+                        eprintln!("player: erro: {e}");
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             "--empacotar" | "--empacotar-exe" => {
                 let (Some(pasta), Some(saida)) = (a.next(), a.next()) else {
                     eprintln!("{arg} precisa de PASTA e SAIDA");
@@ -166,4 +179,34 @@ fn main() {
     if executar(o).is_err() {
         std::process::exit(1);
     }
+}
+
+fn empacotar_apk(args: &[String]) -> Result<String, String> {
+    use player_nativo::apk;
+    let (Some(pasta), Some(saida)) = (args.first(), args.get(1)) else {
+        return Err("--empacotar-apk precisa de PASTA e SAIDA".into());
+    };
+    let opcao = |n: &str| {
+        args.iter()
+            .position(|a| a == n)
+            .and_then(|i| args.get(i + 1))
+            .ok_or_else(|| format!("--empacotar-apk precisa de {n}"))
+    };
+    let base = opcao("--base")?;
+    let dados = apk::Dados {
+        nome: opcao("--nome")?.clone(),
+        pacote: opcao("--pacote")?.clone(),
+        versao: opcao("--versao")?.clone(),
+        codigo: opcao("--codigo")?
+            .parse()
+            .map_err(|_| "--codigo precisa ser um número".to_string())?,
+    };
+    let base = std::fs::read(base).map_err(|e| format!("{base}: {e}"))?;
+    let chave = apk::chave(std::path::Path::new(opcao("--chave")?))?;
+    let (bytes, aviso) = apk::montar(&base, std::path::Path::new(pasta), &dados, &chave)?;
+    if let Some(a) = aviso {
+        eprintln!("player: aviso: {a}");
+    }
+    std::fs::write(saida, bytes).map_err(|e| format!("não foi possível escrever {saida}: {e}"))?;
+    Ok(format!("criado {saida}"))
 }

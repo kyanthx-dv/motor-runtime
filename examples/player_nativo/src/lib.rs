@@ -6,6 +6,8 @@ pub mod animacao_auto;
 pub mod animacao_sprite;
 pub mod ao_vivo;
 pub mod aparencia;
+#[cfg(not(target_os = "android"))]
+pub mod apk;
 pub mod armas;
 pub mod audio;
 pub mod brilho;
