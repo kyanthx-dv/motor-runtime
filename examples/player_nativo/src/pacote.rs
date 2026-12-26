@@ -131,11 +131,17 @@ fn ler_json(texto: &str) -> Result<Value, String> {
     })
 }
 
-type Remendar<'a> = &'a mut dyn FnMut(&mut Value) -> Vec<String>;
+/// Chamado antes dos preparos (`true`) e depois deles (`false`).
+type Remendar<'a> = &'a mut dyn FnMut(&mut Value, bool) -> Vec<String>;
 
-/// `remendar` corre depois dos preparos e conserta a cena em vez de a recusar; devolve os avisos.
+/// `remendar` conserta a cena em vez de a recusar; devolve os avisos.
 fn montar_cena(mut json: Value, remendar: Option<Remendar>) -> Result<Pacote, String> {
     crate::aparencia::abrir_cores(&mut json);
+    let mut remendar = remendar;
+    let mut avisos = remendar
+        .as_mut()
+        .map(|f| f(&mut json, true))
+        .unwrap_or_default();
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::props::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
@@ -146,7 +152,9 @@ fn montar_cena(mut json: Value, remendar: Option<Remendar>) -> Result<Pacote, St
     preparar_modelos(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     garantir_velocity_do_jogador(&mut json);
     garantir_velocity_da_ia(&mut json);
-    let avisos = remendar.map(|f| f(&mut json)).unwrap_or_default();
+    if let Some(f) = remendar {
+        avisos.extend(f(&mut json, false));
+    }
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
@@ -476,7 +484,10 @@ where
         crate::remendos::Leitor::novo(|caminho: &str| com_embutidos(&mut ler, caminho));
     let pacote = montar_cena(
         ler_json(texto)?,
-        Some(&mut |json: &mut Value| {
+        Some(&mut |json: &mut Value, antes: bool| {
+            if antes {
+                return crate::remendos::antes(json);
+            }
             leitor.sprites(json);
             crate::remendos::referencias(json)
         }),

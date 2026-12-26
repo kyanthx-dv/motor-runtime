@@ -1051,7 +1051,9 @@ O que está quebrado sai ou ganha um substituto, e cada caso entra no registro c
 - Regra de um botão ou interface que não existe, ação sobre uma interface que não existe e regra sem ações: ignoradas.
 - `ir_para` para uma cena fora de `estado.cenas`: o jogo continua na cena atual. Uma cena extra que não abre fica de fora.
 
-Um valor inválido (cor vazia, tamanho 0, tipo desconhecido) continua a ser erro na carga, com o lugar exato.
+- `Falar` de um diálogo que não existe: o objeto não fala. Cor incompleta volta à padrão e tamanho 0 vira o menor que vale.
+
+Um tipo ou uma chave desconhecida continua a ser erro na carga, com o lugar exato.
 
 ## Modo celular no computador
 
