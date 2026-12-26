@@ -1110,14 +1110,14 @@ fn campos(nome: &str, t: &L) -> mlua::Result<serde_json::Map<String, Value>> {
     }
 }
 
-/// Opacidade (0 a 1), tamanho (1 = normal) e giro (radianos) como estavam no começo do passo.
-const VISUAIS: [&str; 3] = ["opacidade", "tamanho", "giro"];
+/// Opacidade (0 a 1), tamanho (1 = normal), giro (radianos), largura e altura (pixels) como estavam no começo do passo.
+const VISUAIS: [&str; 5] = ["opacidade", "tamanho", "giro", "largura", "altura"];
 
 fn visual(d: &Dados, id: u64, qual: usize) -> f64 {
     d.visto
         .visual
         .get(&id)
-        .map_or([1.0, 1.0, 0.0][qual], |v| v[qual])
+        .map_or([1.0, 1.0, 0.0, 0.0, 0.0][qual], |v| v[qual])
 }
 
 impl UserData for Objeto {
@@ -1839,6 +1839,18 @@ impl UserData for Ent {
             pedir(e, Cmd::Jogo(pedidos::Pedido::Salvar));
             Ok(())
         });
+        metodo!(m, ["load_game", "carregar_jogo"], |_, e, ()| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::Carregar));
+            Ok(())
+        });
+        metodo!(m, ["new_game", "novo_jogo"], |_, e, ()| {
+            pedir(e, Cmd::Jogo(pedidos::Pedido::NovoJogo));
+            Ok(())
+        });
+        metodo!(m, ["has_saved_game", "tem_jogo_salvo"], |_, e, ()| Ok(e
+            .0
+            .borrow()
+            .tem_save));
         metodo!(m, ["shake", "tremer"], |_,
                                          e,
                                          (forca, dur): (

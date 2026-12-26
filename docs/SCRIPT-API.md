@@ -176,6 +176,9 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | `e:reiniciar_cena()` | recomeça a cena |
 | `e:pausar()` | abre o menu de pausa |
 | `e:salvar_jogo()` | grava o progresso (`estado.persistir`, `id_jogo`) |
+| `e:carregar_jogo()` | volta ao progresso gravado (cena e variáveis); sem nenhum, não faz nada |
+| `e:novo_jogo()` | apaga o progresso e volta à cena principal com as variáveis do começo |
+| `e:tem_jogo_salvo()` | há progresso gravado? |
 | `e:dialogo("velho")` | abre um diálogo pronto de `estado.dialogos` |
 | `e:tremer(8, 0.4)` | treme a câmera (força, segundos) |
 | `e:efeito("flash", {cor = {255, 0, 0}, duracao = 0.2})` | efeito de tela: `flash`, `zoom`, `vinheta`, `tom`, `fade_saida`, `fade_entrada` |
@@ -214,7 +217,7 @@ Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("
 | `e:mudar_camada("frente")` ou `objeto:mudar_camada("frente")` | passa o objeto (e os filhos) para outra camada de `estado.camadas`; sem nome, volta ao mundo |
 | `e:escurecer(0.9, 2)` | a cena escurece até 90% em 2 segundos (0 = dia) |
 | `objeto:mudar_luz{raio = 200, cor = {255, 200, 120}}`, `objeto:mudar_brilho{tamanho = 20}` | muda só os campos escritos; se o objeto não tem, passa a ter. Apagar: `{ligada = false}` / `{ligado = false}` |
-| `e.opacidade`, `e.tamanho`, `e.giro` (e em qualquer objeto) | como o objeto está desenhado: 0 a 1, 1 = normal, radianos. Para mudar: `e:interpolar("Sprite.alfa", 0.5, 0.3)`, `"Sprite.escala"`, `"Sprite.rot"` |
+| `e.opacidade`, `e.tamanho`, `e.giro`, `e.largura`, `e.altura` (e em qualquer objeto) | como o objeto está desenhado: 0 a 1, 1 = normal, radianos, pixels (sem contar o `tamanho`). Para mudar: `e:interpolar("Sprite.alfa", 0.5, 0.3)`, `"Sprite.escala"`, `"Sprite.rot"`, `"Sprite.largura"`, `"Sprite.altura"` |
 | `e:ler_ui("id", "opacidade")` | um campo de um elemento da interface; `nil` se o elemento não existe |
 | `e:abreviar(1540)` | texto curto: `1.5K`, `2M`, `3B`, `5T` |
 | `quando("criado", "moeda", function(e, outro) ... end)`, `quando("sumiu", ...)`, `quando("clicado", "moeda", ...)` | um objeto com esse nome ou etiqueta apareceu (também no começo da cena), sumiu ou foi clicado; sem nome, `criado`/`sumiu` valem para todos e `clicado` é o próprio objeto |

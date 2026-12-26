@@ -14,6 +14,8 @@
 //! - `persistir`: variáveis (de `estado.vars`) que passam de uma cena para a próxima e vão para o save.
 //!   Cena nova começa com as variáveis dela, e as persistidas recebem o valor que tinham.
 //! - `id_jogo`: nome da pasta do save (letras, números, `_` e `-`). Sem ele o jogo não grava nada.
+//! - `salvar_ao_trocar: false`: `ir_para` deixa de gravar sozinho; só `salvar` (regra ou script) grava. Serve a jogos
+//!   com cena de menu, em que ir do menu para a fase 1 apagaria o progresso antes de o jogador o carregar.
 //! - Só a cena principal define `tela`, `controles`, `menus`, `sons`, `botao_acao`, `cursor`, `cenas`, `persistir` e `id_jogo`:
 //!   as outras cenas com essas chaves são recusadas (uma configuração só, sem surpresas).
 //! - Save: `{"cena":"fase2","vars":{"pontos":12}}`; a cena vazia é a principal. Arquivo ilegível ou de outro jogo é
@@ -36,6 +38,7 @@ const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "cenas",
     "persistir",
     "id_jogo",
+    "salvar_ao_trocar",
     "cursor",
     "acoes",
     "pausa_padrao",
@@ -280,13 +283,16 @@ impl Save {
         serde_json::json!({"cena": self.cena, "vars": self.vars}).to_string()
     }
 
-    /// Lê o save; qualquer problema vira `None`. `cenas` são as cenas que o jogo conhece hoje.
+    /// Lê o save; qualquer problema vira `None`. `cenas` são as cenas que o jogo conhece hoje: se uma atualização
+    /// tirou a cena onde o jogador estava, ele volta à principal sem perder as variáveis.
     pub fn de_json(texto: &str, cenas: &[String]) -> Option<Save> {
         let v: Value = serde_json::from_str(texto).ok()?;
-        let cena = v.get("cena")?.as_str()?.to_string();
-        if !cena.is_empty() && !cenas.contains(&cena) {
-            return None;
-        }
+        let cena = v.get("cena")?.as_str()?;
+        let cena = if cenas.iter().any(|c| c == cena) {
+            cena.to_string()
+        } else {
+            String::new()
+        };
         let vars = v.get("vars")?.as_object()?.clone();
         Some(Save { cena, vars })
     }
@@ -322,6 +328,20 @@ pub fn ler_save(dir: &Path, id: &str, cenas: &[String]) -> Option<Save> {
         return None;
     }
     Save::de_json(&std::fs::read_to_string(caminho).ok()?, cenas)
+}
+
+pub fn existe(dir: &Path, id: &str) -> bool {
+    arquivo(dir, id).is_file()
+}
+
+/// `estado.salvar_ao_trocar` (padrão: `true`).
+pub fn ler_salvar_ao_trocar(estado: &Value) -> Result<bool, String> {
+    match estado.get("salvar_ao_trocar") {
+        None => Ok(true),
+        Some(v) => v
+            .as_bool()
+            .ok_or_else(|| "estado.salvar_ao_trocar: use true ou false".into()),
+    }
 }
 
 pub fn apagar(dir: &Path, id: &str) {
@@ -470,7 +490,9 @@ mod testes {
         let cenas = vec!["fase2".to_string()];
         assert!(Save::de_json("não é json", &cenas).is_none());
         assert!(Save::de_json("{}", &cenas).is_none());
-        assert!(Save::de_json(r#"{"cena":"fase9","vars":{}}"#, &cenas).is_none());
+        // Uma atualização tirou a cena do save: volta à principal com as variáveis.
+        let s = Save::de_json(r#"{"cena":"fase9","vars":{"moedas":7}}"#, &cenas).unwrap();
+        assert_eq!((s.cena.as_str(), &s.vars["moedas"]), ("", &json!(7)));
         assert!(Save::de_json(r#"{"cena":"fase2","vars":[]}"#, &cenas).is_none());
         assert!(Save::de_json(r#"{"cena":"","vars":{"a":1}}"#, &cenas).is_some());
         let d = temp("estragado");

@@ -14,10 +14,10 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         "formato": 1,
         "estado": {
             "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0, "tile": 0,
-                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0},
+                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0, "largo": 0, "largo_ui": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
-            "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 90, "h": 30}],
+            "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 60, "h": 30}],
             "interfaces": {"loja": {"elementos": []}}
         },
         "entidades": [
@@ -36,6 +36,8 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     .cena;
     let mut s = Scripts::novo(&[("scripts/a.luau".into(), texto.into())], &cena).unwrap();
     let mut t = Transicoes::default();
+    t.definir_natural(2, 20.0, 10.0);
+    s.definir_tem_save(true);
     let mut pedidos = Vec::new();
     let (mut erros, mut criados) = (Vec::new(), 0);
     for i in 0..120 {
@@ -45,7 +47,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
             ponteiro: (500.0, 40.0),
             ..EntradaScripts::default()
         });
-        s.definir_visual(t.visuais());
+        s.definir_visual(t.visuais(std::iter::empty()));
         let saida = s.passo(&mut cena, 1.0 / 60.0, &[], false);
         erros.extend(saida.erros);
         criados += saida.criados.len();
@@ -65,9 +67,16 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     // 40% menos 10, lido de volta em %.
     let mut perto = |n: &str, v: f64| (cena.var_ler(n).unwrap().as_f64().unwrap() - v).abs() < 1e-6;
     assert!(perto("opaco", 30.0) && perto("opaco_ui", 30.0));
+    assert!(perto("largo", 64.0) && perto("largo_ui", 90.0));
+    assert_eq!(
+        t.aparencia(2).unwrap().lados,
+        [Some(64.0), Some(12.0)],
+        "só o desenho"
+    );
     assert!(perto("nasceu", 1.0) && perto("morreu", 1.0));
     assert_eq!(cena.var_ler("curto").unwrap(), json!("1.5K"));
-    assert_eq!(cena.var_ler("meios").unwrap().as_f64(), Some(4.0));
+    // A cada meio segundo, em 2 s; o bloco "ritmo" pôs este objeto a metade da velocidade pelo caminho.
+    assert_eq!(cena.var_ler("meios").unwrap().as_f64(), Some(2.0));
     // chave + 30: 2 itens + 30, a "chave" vale 100 e a pergunta sem resposta soma 1000.
     assert_eq!(cena.var_ler("itens").unwrap().as_f64(), Some(1132.0));
     assert_eq!(
@@ -87,7 +96,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         (&json!(false), &json!(10))
     );
     assert_eq!(cena.estado["luz"]["escuro"].as_f64(), Some(0.8));
-    assert_eq!(pedidos.len(), 16, "{pedidos:?}");
+    assert_eq!(pedidos.len(), 19, "{pedidos:?}");
     assert_eq!(cena.numero(2, "Transform", "x"), Some(300.0));
     assert_eq!(cena.numero(2, "Transform", "y"), Some(120.0));
     // Duas somas seguidas no mesmo passo.

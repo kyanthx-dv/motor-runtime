@@ -33,5 +33,10 @@ rhai = "1"
 mlua = { version = "0.11", features = ["luau"] }
 sdl2 = { version = "0.37", default-features = false, optional = true }
 
+# Exportar APK (só no computador): assinatura e compressão.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rsa = { version = "0.9", features = ["sha2", "pem"] }
+flate2 = "1"
+
 [profile.release]
 opt-level = 3

@@ -1236,6 +1236,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut tempo = crate::tempo::Tempo::default();
     let persistir = progresso::ler_persistir(&cena.estado)?;
     let id_jogo = progresso::ler_id(&cena.estado)?;
+    let salvar_ao_trocar = progresso::ler_salvar_ao_trocar(&cena.estado)?;
     let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
     if id_jogo.is_some() && dir_save.is_none() {
         eprintln!("player: sem pasta para salvar o progresso; o jogo segue sem save");
@@ -2723,7 +2724,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         }
                     }
                 }
-                if saida.salvar || saida.ir_para.is_some() {
+                if saida.salvar || (salvar_ao_trocar && saida.ir_para.is_some()) {
                     if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
                         // `ir_para` grava a cena de destino (voltar ao jogo recomeça nela); `salvar`, a atual.
                         let onde = saida.ir_para.as_deref();
@@ -2738,6 +2739,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     tintas.pedir(*id, *p);
                 }
                 for (id, p) in &saida.props {
+                    medir_para(&mut trans, *id, p, &ids_visuais, &visuais, &sprites_prontos);
                     if let Err(erro) = trans.pedir(&mut cena, *id, p.clone()) {
                         let erro = format!("interpolar: {erro}");
                         let cena_nome = cena_atual.as_deref().unwrap_or("principal");
@@ -2787,8 +2789,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if !telas.vazio() {
                     scripts.definir_interfaces_abertas(telas.abertas());
                 }
+                if scripts.quer_save() {
+                    let tem = dir_save.as_ref().zip(id_jogo.as_ref());
+                    scripts.definir_tem_save(tem.is_some_and(|(d, id)| progresso::existe(d, id)));
+                }
                 if scripts.quer_visual() {
-                    scripts.definir_visual(trans.visuais());
+                    let mede = scripts.quer_tamanho();
+                    let naturais = ids_visuais
+                        .iter()
+                        .filter(|_| mede)
+                        .zip(visuais.iter().zip(&sprites_prontos))
+                        .map(|(id, (v, s))| {
+                            let (w, h) = natural(v, s.as_ref());
+                            (*id, w, h)
+                        });
+                    scripts.definir_visual(trans.visuais(naturais));
                 }
                 let s = if so_interface {
                     scripts.passo_congelado(&mut cena, real.min(0.1), &evs)
@@ -2902,6 +2917,23 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             }
                             Ok(())
                         }
+                        Pedido::Carregar | Pedido::NovoJogo
+                            if destino.is_some() || troca_pendente.is_some() =>
+                        {
+                            Ok(())
+                        }
+                        Pedido::Carregar => {
+                            if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
+                                if progresso::existe(d, id) {
+                                    destino = Some(Destino::Salvo);
+                                }
+                            }
+                            Ok(())
+                        }
+                        Pedido::NovoJogo => {
+                            destino = Some(Destino::Novo);
+                            Ok(())
+                        }
                         // A primeira troca pedida vale; as outras do mesmo passo não.
                         Pedido::IrPara(..) if destino.is_some() || troca_pendente.is_some() => {
                             Ok(())
@@ -2911,7 +2943,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         ),
                         Pedido::IrPara(n, t) => {
                             let onde = if *n == principal { "" } else { n };
-                            if let (Some(d), Some(id)) = (&dir_save, &id_jogo) {
+                            let grava = dir_save.as_ref().filter(|_| salvar_ao_trocar);
+                            if let (Some(d), Some(id)) = (grava, &id_jogo) {
                                 gravar_progresso(d, id, Some(onde), None, &cena, &persistir);
                             }
                             let alvo = Destino::Cena((*n != principal).then(|| n.clone()));
@@ -2946,6 +2979,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     tintas.pedir(*id, *p);
                 }
                 for (id, p) in &s.props {
+                    medir_para(&mut trans, *id, p, &ids_visuais, &visuais, &sprites_prontos);
                     if let Err(erro) = trans.pedir(&mut cena, *id, p.clone()) {
                         let erro = format!("interpolar: {erro}");
                         let cena_nome = cena_atual.as_deref().unwrap_or("principal");
@@ -3276,9 +3310,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             tinta = Some((c, (f32::from(a) * o).round() as u8));
                         }
                         let item = if let Some(s) = sprite {
-                            let esc = ap.map_or(1.0, |a| a.escala as f32);
-                            let w = s.largura * s.escala * esc;
-                            let h = s.altura * s.escala * esc;
+                            let (w, h) = natural(v, Some(s));
+                            let (w, h) = ap.map_or((w, h), |a| a.tamanho(w, h));
                             let recorte = s.folha.map(|f| {
                                 let (coluna, linha) = cena
                                     .get(id)
@@ -3365,8 +3398,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                         .and_then(|x| x.cor_agora(tempo_jogo))
                                         .map_or(v.cor, cor_de_f64);
                                     let cor = multiplicar(fundo, c);
-                                    let (rot, esc) =
-                                        ap.map_or((0.0, 1.0), |x| (x.rot, x.escala as f32));
+                                    let rot = ap.map_or(0.0, |x| x.rot);
+                                    let (nw, nh) = ap.map_or((w, h), |x| x.tamanho(w, h));
+                                    let r = cam.retangulo(RetF {
+                                        x: rx + (w - nw) / 2.0,
+                                        y: ry + (h - nh) / 2.0,
+                                        w: nw,
+                                        h: nh,
+                                    });
                                     if imagem.is_none() && rot == 0.0 {
                                         // Quadrado reto: um retângulo cheio, com a capa já misturada na cor.
                                         let cor = match ap.as_ref().filter(|x| x.cobrir) {
@@ -3377,7 +3416,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                             ),
                                             None => cor,
                                         };
-                                        ItemDesenho::CorAlfa(cor, a, em_escala(r, esc))
+                                        ItemDesenho::CorAlfa(cor, a, r)
                                     } else {
                                         let capa = ap.as_ref().and_then(|x| {
                                             let h = capas.get(&id).copied().or_else(|| {
@@ -3400,7 +3439,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                                                 })
                                                 .copied()?,
                                             recorte: None,
-                                            destino: em_escala(r, esc),
+                                            destino: r,
                                             rotacao: rot,
                                             flip_x: false,
                                             flip_y: false,
@@ -4041,13 +4080,30 @@ fn halo_do_item(
     Ok(Some((halo, foco)))
 }
 
-/// Cresce ou encolhe em volta do centro.
-fn em_escala(r: RetF, k: f32) -> RetF {
-    RetF {
-        x: r.x + r.w * (1.0 - k) / 2.0,
-        y: r.y + r.h * (1.0 - k) / 2.0,
-        w: r.w * k,
-        h: r.h * k,
+/// Largura e altura do desenho do objeto, sem mudanças de aparência.
+fn natural(v: &pacote::Visual, s: Option<&SpritePronto>) -> (f32, f32) {
+    match s {
+        Some(s) => (s.largura * s.escala, s.altura * s.escala),
+        None => (v.w as f32, v.h as f32),
+    }
+}
+
+/// Antes de mudar a largura ou a altura aos poucos: diz às transições de que tamanho o objeto parte.
+fn medir_para(
+    trans: &mut crate::transicoes::Transicoes,
+    id: Option<u64>,
+    p: &crate::transicoes::Pedido,
+    ids: &[u64],
+    visuais: &[pacote::Visual],
+    sprites: &[Option<SpritePronto>],
+) {
+    use crate::transicoes::{Caminho, Campo};
+    if !matches!(p.caminho, Caminho::Visual(Campo::Largura | Campo::Altura)) {
+        return;
+    }
+    if let Some((id, i)) = id.and_then(|id| Some((id, ids.iter().position(|x| *x == id)?))) {
+        let (w, h) = natural(&visuais[i], sprites[i].as_ref());
+        trans.definir_natural(id, w, h);
     }
 }
 

@@ -21,6 +21,7 @@ meu-jogo/
 | Windows | `player.exe --jogo meu-jogo` (ou o `JOGAR.bat` do artefato) |
 | Arquivo único | `player --empacotar meu-jogo jogo.motor` e depois `player --jogo jogo.motor` |
 | `.exe` único (Windows) | `player --empacotar-exe meu-jogo MeuJogo.exe`: o `.exe` abre o jogo sozinho; o ícone é `assets/icone.png` (quadrado, 256 ou mais) ou o padrão |
+| APK (Android 7 ou mais novo) | `player --empacotar-apk meu-jogo MeuJogo.apk --base base.apk --chave assinatura.pem --pacote com.veyra.meu_jogo --nome "Meu jogo" --versao 1.0 --codigo 1`. O `base.apk` sai de `android/base.sh` (CI). A chave é criada na primeira vez: **guarde-a**. Uma atualização instala por cima, sem perder o progresso, se tiver o mesmo `--pacote`, a mesma chave e um `--codigo` maior |
 | Ver erros | acrescente `--console` (no Windows o console fica escondido por padrão) |
 
 Controles: setas ou WASD movem; **Espaço** é o botão de ação (no pacote ele não pausa; a pausa é o `P`); `R` reinicia;
@@ -263,9 +264,9 @@ Para voltar ao `cena.json`, o nome é `principal` (ou o que estiver em `estado.n
 - **`cenas`** (no `cena.json`): os nomes das outras cenas (`a-z`, `0-9`, `_`, `-`, até 40; `principal` é reservado). O player lê e confere todas ao abrir o jogo, então um erro numa fase aparece na hora.
 - **Trocar de cena**, numa regra: `{"ir_para":{"cena":"fase2"}}`. Para voltar à primeira, `"cena":"principal"`. Depois do `ir_para` o resto da regra não roda.
 - **`persistir`**: variáveis de `estado.vars` que passam de uma cena para a outra (a cena nova começa com as variáveis dela, e essas recebem o valor que tinham). Reiniciar a cena (R ou menu) volta a esses valores de quando a cena começou.
-- **Salvar**: com `id_jogo`, o player grava `{cena, variáveis persistidas}` sozinho a cada `ir_para`, e também quando uma regra tem `{"salvar":{}}`. O arquivo fica na pasta de dados do usuário do sistema (no celular, a pasta privada do app). Save ilegível ou de cena que não existe mais é ignorado.
+- **Salvar**: com `id_jogo`, o player grava `{cena, variáveis persistidas}` sozinho a cada `ir_para`, e também quando uma regra tem `{"salvar":{}}`. O arquivo fica na pasta de dados do usuário do sistema (no celular, a pasta privada do app). Save ilegível é ignorado; se a cena dele já não existe (uma atualização tirou-a), o jogo volta à principal com as variáveis guardadas. `"salvar_ao_trocar": false` desliga a gravação do `ir_para`: só `salvar` grava.
 - **Menus**: `carregar` volta ao progresso salvo (sem save, começa um jogo novo) e `novo_jogo` apaga o save e volta à primeira cena. `reiniciar` recomeça a cena atual.
-- **Só o `cena.json` principal** define `tela`, `controles`, `acoes`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir`, `id_jogo`, `pausa_padrao`, `esc` e `pausa_congela`. As outras cenas trazem entidades, `vars`, `regras`, `hud`, `camera`, `musica` e `gravidade`, e usam os sons e as fontes do jogo (fontes de HUD novas são carregadas com a cena).
+- **Só o `cena.json` principal** define `tela`, `controles`, `acoes`, `menus`, `sons`, `botao_acao`, `cenas`, `persistir`, `id_jogo`, `salvar_ao_trocar`, `pausa_padrao`, `esc` e `pausa_congela`. As outras cenas trazem entidades, `vars`, `regras`, `hud`, `camera`, `musica` e `gravidade`, e usam os sons e as fontes do jogo (fontes de HUD novas são carregadas com a cena).
 - Teste sem mão humana: `--pasta-save PASTA` troca a pasta do save.
 
 Exemplo pronto: o Pulo das Moedas tem duas fases (10 moedas levam à fase 2, e mais 8 vencem), com "Continuar" e "Novo jogo" na tela de início.
@@ -765,7 +766,7 @@ Uma forma só de mudar, aos poucos ou de uma vez, quase qualquer valor do jogo. 
 Script: `e.interpolar("Sprite.alfa", 0.0, 0.5)` ou `e.interpolar("Sprite.cor", [255, 60, 60], 0.3, #{vai_e_volta: true, curva: "quica", alvo: "outro_objeto"})`.
 
 - **`prop` (o que muda):**
-  - `Sprite.cor` (`[r, g, b]` 0 a 255, multiplica o desenho, padrão branco), `Sprite.alfa` (0 a 1), `Sprite.rot` (giro extra, em radianos) e `Sprite.escala` (multiplicador, 1 = normal). Valem em qualquer objeto; giro e escala só em objetos com imagem. Somam-se ao que `tingir`/`piscar` fazem.
+  - `Sprite.cor` (`[r, g, b]` 0 a 255, multiplica o desenho, padrão branco), `Sprite.alfa` (0 a 1), `Sprite.rot` (giro extra, em radianos) `Sprite.escala` (multiplicador, 1 = normal), `Sprite.largura` e `Sprite.altura` (tamanho do desenho em pixels, cada um por si; a hitbox não muda). Valem em qualquer objeto; giro e escala só em objetos com imagem. Somam-se ao que `tingir`/`piscar` fazem.
   - `Componente.campo` (ex. `Transform.x`, `vida.atual`, `Body.raio`): um número que o objeto já tem. `Transform.escala` o núcleo não deixa mudar ao vivo: use `Sprite.escala`.
   - `estado.caminho.ate.o.numero` (ex. `estado.camera.zoom`): um número que já existe em `estado`.
   - Qualquer outro nome (com ou sem `vars.` na frente) é uma variável do jogo.

@@ -5,7 +5,7 @@
 /// Tamanhos que o Explorador e a barra de tarefas pedem. O de 256 vai em PNG; os outros, em BMP de 32 bits.
 const LADOS: [u32; 6] = [16, 24, 32, 48, 64, 256];
 pub const CAMINHO: &str = "assets/icone.png";
-const PADRAO: &[u8] = include_bytes!("../android/icone-padrao.png");
+pub(crate) const PADRAO: &[u8] = include_bytes!("../android/icone-padrao.png");
 const LADO_MAX: u32 = 4096;
 
 struct Imagem {
@@ -98,6 +98,15 @@ fn em_png(rgba: &[u8], lado: u32) -> Result<Vec<u8>, String> {
         .and_then(|mut w| w.write_image_data(rgba))
         .map_err(|e| format!("ícone: {e}"))?;
     Ok(v)
+}
+
+/// A imagem num quadrado de cada lado pedido, em PNG.
+pub fn em_pngs(png: &[u8], lados: &[u32]) -> Result<Vec<Vec<u8>>, String> {
+    let i = decodificar(png)?;
+    lados
+        .iter()
+        .map(|l| em_png(&quadrado(&i, *l), *l))
+        .collect()
 }
 
 /// BMP de ícone: cabeçalho com a altura em dobro, pontos BGRA de baixo para cima e a máscara de 1 bit (toda a zero,
