@@ -307,8 +307,24 @@ pub fn criar_exe_com_jogo(pasta: &Path, saida: &Path) -> Result<(), String> {
     let pacote = empacotar_pasta(pasta)?;
     let exe = std::env::current_exe().map_err(|e| format!("executável: {e}"))?;
     let bytes = std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))?;
-    std::fs::write(saida, anexar(&bytes, &pacote))
-        .map_err(|e| format!("não foi possível escrever {}: {e}", saida.display()))
+    let escrever = |b: &[u8]| {
+        std::fs::write(saida, b)
+            .map_err(|e| format!("não foi possível escrever {}: {e}", saida.display()))
+    };
+    // O ícone entra antes do jogo. Se falhar, o jogo sai na mesma, com o ícone do sistema.
+    #[cfg(windows)]
+    let bytes = {
+        let png = std::fs::read(pasta.join(crate::icone::CAMINHO)).ok();
+        let (imagens, aviso) = crate::icone::do_jogo(png.as_deref());
+        escrever(exe_sem_pacote(&bytes))?;
+        let r = crate::icone::por_no_exe(saida, &imagens)
+            .and_then(|()| std::fs::read(saida).map_err(|e| format!("ícone: {e}")));
+        for e in aviso.iter().chain(r.as_ref().err()) {
+            eprintln!("player: aviso: {e}");
+        }
+        r.unwrap_or(bytes)
+    };
+    escrever(&anexar(&bytes, &pacote))
 }
 
 #[cfg(test)]

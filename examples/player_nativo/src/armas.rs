@@ -25,6 +25,10 @@
 //!   esvaziar) e `projetil`: `velocidade` (50 a 2000), `alcance` (20 a 3000 px), `tamanho` (2 a 40), `cor`, `quantidade`
 //!   (1 a 12 balas por tiro), `espalhamento` (0 a 180 graus), `atravessa` (a bala passa pelos alvos) e `modelo` (nome de
 //!   um objeto da cena para clonar como bala, ex. com `Sprite`; sem ele a bala é um quadradinho colorido).
+//! - `na_mao`: o desenho da arma na mão de quem a usa, virado para a mira: `imagem` (PNG a olhar para a direita),
+//!   `distancia` (do meio do objeto ao meio do desenho, 0 a 200, padrão 14), `altura` (sobe com número negativo, -200 a
+//!   200), `escala` (0,05 a 20) e `giro` (graus, para um PNG que não olha para a direita: espada em pé = 90). A espada
+//!   varre o arco no golpe e a arma de fogo recua no tiro. Quem mira para cima fica à frente da arma.
 //! - Armas livres (qualquer portador, `mira`, `disparo`, comandos `armas.*`, arma como objeto com `Arma`): veja
 //!   `docs/GUIA-RAPIDO.md`, "Armas livres".
 //! - Alvo = objeto com o componente `vida`. Dano é `vida.dano` (não machuca aliado, respeita `invencivel`); quando
@@ -75,6 +79,34 @@ pub struct Projetil {
     pub alinhar: bool,
 }
 
+/// O desenho da arma na mão (`na_mao`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NaMao {
+    pub imagem: String,
+    pub distancia: f64,
+    pub altura: f64,
+    pub escala: f64,
+    /// Radianos.
+    pub giro: f64,
+}
+
+/// Onde desenhar a arma de um portador, em relação a ele.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Empunhada {
+    pub imagem: String,
+    pub dx: f64,
+    pub dy: f64,
+    pub escala: f64,
+    pub rot: f64,
+    /// De cabeça para baixo antes de girar: a mirar para a esquerda, a arma não fica ao contrário.
+    pub flip_y: bool,
+    pub atras: bool,
+}
+
+const DUR_GOLPE: f64 = 0.16;
+const DUR_RECUO: f64 = 0.1;
+const RECUO: f64 = 5.0;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Arma {
     pub nome: String,
@@ -87,6 +119,7 @@ pub struct Arma {
     pub som_vazio: Option<String>,
     pub tremer: f64,
     pub hit_stop: f64,
+    pub na_mao: Option<NaMao>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -198,6 +231,32 @@ fn ler_projetil(v: Option<&Value>, onde: &str) -> Result<Projetil, String> {
     })
 }
 
+fn ler_na_mao(v: Option<&Value>, onde: &str) -> Result<Option<NaMao>, String> {
+    let Some(v) = v else { return Ok(None) };
+    let o = v
+        .as_object()
+        .ok_or_else(|| format!("{onde}: `na_mao` precisa ser um objeto"))?;
+    let onde = format!("{onde}.na_mao");
+    so_estas(
+        o,
+        &["imagem", "distancia", "altura", "escala", "giro"],
+        &onde,
+    )?;
+    let imagem = match o.get("imagem").and_then(Value::as_str) {
+        // Ainda sem imagem escolhida: não há o que desenhar.
+        None | Some("") => return Ok(None),
+        Some(i) => i,
+    };
+    runtime_core::sprite::validar_caminho(imagem).map_err(|e| format!("{onde}: imagem: {e}"))?;
+    Ok(Some(NaMao {
+        imagem: imagem.to_string(),
+        distancia: num(o, "distancia", &onde, 0.0, 200.0, 14.0)?,
+        altura: num(o, "altura", &onde, -200.0, 200.0, 0.0)?,
+        escala: num(o, "escala", &onde, 0.05, 20.0, 1.0)?,
+        giro: num(o, "giro", &onde, -360.0, 360.0, 0.0)?.to_radians(),
+    }))
+}
+
 /// Lê `estado.armas`. Ausente = sem armas.
 pub fn ler(estado: &Value) -> Result<Catalogo, String> {
     let Some(a) = estado.get("armas") else {
@@ -232,6 +291,7 @@ pub fn ler(estado: &Value) -> Result<Catalogo, String> {
             "som_acerto",
             "som_vazio",
             "feedback",
+            "na_mao",
         ];
         let tipo = match tipo_nome {
             "corpo" => {
@@ -288,6 +348,7 @@ pub fn ler(estado: &Value) -> Result<Catalogo, String> {
                 som_vazio: texto(m, "som_vazio", &onde)?,
                 tremer,
                 hit_stop,
+                na_mao: ler_na_mao(m.get("na_mao"), &onde)?,
             },
         );
     }
@@ -297,6 +358,14 @@ pub fn ler(estado: &Value) -> Result<Catalogo, String> {
 impl Catalogo {
     pub fn vazio(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Imagens das armas na mão.
+    pub fn imagens(&self) -> Vec<String> {
+        self.0
+            .values()
+            .filter_map(|a| Some(a.na_mao.as_ref()?.imagem.clone()))
+            .collect()
     }
 }
 
@@ -652,6 +721,8 @@ struct Portador {
     municao: HashMap<String, u32>,
     cooldown: f64,
     recarga: f64,
+    /// Segundos desde o último ataque.
+    ataque: f64,
     mira: (f64, f64),
     trocar_antes: bool,
     mirando_antes: bool,
@@ -859,6 +930,7 @@ impl Armas {
                 municao,
                 cooldown: 0.0,
                 recarga: 0.0,
+                ataque: f64::INFINITY,
                 mira: (1.0, 0.0),
                 trocar_antes: false,
                 mirando_antes: false,
@@ -1040,6 +1112,45 @@ impl Armas {
         s
     }
 
+    /// O desenho da arma de cada portador (só os que têm `na_mao`).
+    pub fn na_mao(&self, cat: &Catalogo) -> HashMap<u64, Empunhada> {
+        self.portadores
+            .iter()
+            .filter_map(|(id, p)| {
+                let arma = cat.0.get(p.tem.get(p.atual)?)?;
+                let m = arma.na_mao.as_ref()?;
+                let flip_y = p.mira.0 < -1e-6;
+                let lado = if flip_y { -1.0 } else { 1.0 };
+                let mut ang = p.mira.1.atan2(p.mira.0);
+                let mut dist = m.distancia;
+                match arma.tipo {
+                    Tipo::Corpo { arco, .. } => {
+                        let dur = DUR_GOLPE.min(arma.cadencia);
+                        if p.ataque < dur {
+                            let meio = arco.min(200.0).to_radians() / 2.0;
+                            ang += lado * meio * (2.0 * p.ataque / dur - 1.0);
+                        }
+                    }
+                    Tipo::Distancia { .. } => {
+                        dist -= RECUO.min(m.distancia) * (1.0 - p.ataque / DUR_RECUO).max(0.0);
+                    }
+                }
+                Some((
+                    *id,
+                    Empunhada {
+                        imagem: m.imagem.clone(),
+                        dx: ang.cos() * dist,
+                        dy: ang.sin() * dist + m.altura,
+                        escala: m.escala,
+                        rot: ang + lado * m.giro,
+                        flip_y,
+                        atras: p.mira.1 < -0.5,
+                    },
+                ))
+            })
+            .collect()
+    }
+
     /// Direção da fonte de mira, se ela está ativa neste passo.
     fn ler_fonte(
         &self,
@@ -1122,7 +1233,9 @@ impl Armas {
         parado: bool,
         s: &mut Saida,
     ) {
+        let dt = dt * cena.ritmo(dono);
         p.cooldown = (p.cooldown - dt).max(0.0);
+        p.ataque += dt;
         let Some(de) = pos(cena, dono) else { return };
         // Mira: 1) a última direção de movimento (não a velocidade, que um empurrão também muda);
         // 2) um `armas.mirar`; 3) a fonte configurada, quando ativa.
@@ -1236,6 +1349,7 @@ impl Armas {
         match &arma.tipo {
             Tipo::Corpo { alcance, arco } => {
                 p.cooldown = arma.cadencia;
+                p.ataque = 0.0;
                 s.eventos.push((
                     "componente".into(),
                     json!({"nome": "arma.disparou", "entidade": dono}),
@@ -1281,6 +1395,7 @@ impl Armas {
                     return;
                 }
                 p.cooldown = arma.cadencia;
+                p.ataque = 0.0;
                 if municao.is_some() {
                     let m = p.municao.entry(id.to_string()).or_insert(0);
                     *m = m.saturating_sub(1);
@@ -1798,6 +1913,63 @@ mod testes {
         assert_eq!(s1.chamadas.len(), 1);
         assert_eq!(s2.chamadas.len(), 0, "mesmo alvo só uma vez");
         assert!(c.get(bala).is_some());
+    }
+
+    #[test]
+    fn arma_na_mao_segue_a_mira_varre_no_golpe_e_recua_no_tiro() {
+        let (mut c, _) = cena_com(&["espada", "pistola"], "espada");
+        for (a, giro) in [("espada", 90), ("pistola", 0)] {
+            c.estado["armas"][a]["na_mao"] =
+                json!({"imagem": "sprites/a.png", "distancia": 20, "giro": giro});
+        }
+        let cat = ler(&c.estado).unwrap();
+        assert_eq!(cat.imagens().len(), 2);
+        let id = c.find("heroi").unwrap().id;
+        let mut a = Armas::novo();
+        let passo = |a: &mut Armas, c: &mut Cena| {
+            a.passo(c, &cat, 1.0 / 60.0, &[], false);
+            a.na_mao(&cat)[&id].clone()
+        };
+        c.entrada = (1.0, 0.0);
+        let m = passo(&mut a, &mut c);
+        assert!((m.dx - 20.0).abs() < 1e-9 && m.dy.abs() < 1e-9 && !m.flip_y);
+        assert!((m.rot - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+        // Para a esquerda, vira sem ficar ao contrário.
+        c.entrada = (-1.0, 0.0);
+        let m = passo(&mut a, &mut c);
+        assert!((m.dx + 20.0).abs() < 1e-9 && m.flip_y);
+        assert!((m.rot - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
+        // Golpe: começa em cima e acaba embaixo.
+        c.entrada = (1.0, 0.0);
+        c.var_definir("botao_atacar", &json!(true)).unwrap();
+        let comeco = passo(&mut a, &mut c);
+        c.var_definir("botao_atacar", &json!(false)).unwrap();
+        let mut fim = comeco.clone();
+        for _ in 0..8 {
+            fim = passo(&mut a, &mut c);
+        }
+        assert!(comeco.dy < -10.0 && fim.dy > 10.0, "{comeco:?} {fim:?}");
+        for _ in 0..20 {
+            fim = passo(&mut a, &mut c);
+        }
+        assert!(fim.dy.abs() < 1e-9, "volta ao lugar");
+        // Tiro: recua e volta.
+        c.var_definir("botao_trocar_arma", &json!(true)).unwrap();
+        for _ in 0..20 {
+            passo(&mut a, &mut c);
+        }
+        c.var_definir("botao_atacar", &json!(true)).unwrap();
+        assert!(passo(&mut a, &mut c).dx < 16.0);
+        c.var_definir("botao_atacar", &json!(false)).unwrap();
+        for _ in 0..10 {
+            fim = passo(&mut a, &mut c);
+        }
+        assert!((fim.dx - 20.0).abs() < 1e-9);
+        // Sem imagem não desenha; chave errada e caminho de fora são erros.
+        let com = |m: Value| ler(&json!({"armas": {"a": {"tipo": "corpo", "na_mao": m}}}));
+        assert!(com(json!({})).unwrap().imagens().is_empty());
+        assert!(com(json!({"imagem": "../x.png"})).is_err());
+        assert!(com(json!({"imagem": "a.png", "cor": 1})).is_err());
     }
 
     #[test]

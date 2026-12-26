@@ -1158,6 +1158,13 @@ impl UserData for Objeto {
         fn em(o: &Objeto, c: Cmd) {
             pedir(&o.dono, Cmd::Em(o.id, Box::new(c)));
         }
+        for nome in ["ritmo", "time_scale"] {
+            m.add_method(nome, |_, o, (v, d): (f64, Option<f64>)| {
+                let p = crate::ritmo::conferir(v, d).map_err(mlua::Error::runtime)?;
+                em(o, Cmd::Ritmo(p));
+                Ok(())
+            });
+        }
         m.add_method("animar", |_, o, Curto(n): Curto| {
             em(o, Cmd::Animar(n));
             Ok(())
@@ -1792,6 +1799,13 @@ impl UserData for Ent {
             pedir_jogo(e, pedidos::ir_para(&n, t.as_ref().map(|t| t.0.as_str()), d));
             Ok(())
         });
+        for nome in ["ritmo", "time_scale"] {
+            m.add_method(nome, |_, e, (v, d): (f64, Option<f64>)| {
+                let p = crate::ritmo::conferir(v, d).map_err(mlua::Error::runtime)?;
+                pedir(e, Cmd::Ritmo(p));
+                Ok(())
+            });
+        }
         metodo!(m, ["animate", "animar"], |_, e, Curto(n): Curto| {
             pedir(e, Cmd::Animar(n));
             Ok(())

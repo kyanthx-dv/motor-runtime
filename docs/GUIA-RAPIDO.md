@@ -20,7 +20,7 @@ meu-jogo/
 | --- | --- |
 | Windows | `player.exe --jogo meu-jogo` (ou o `JOGAR.bat` do artefato) |
 | Arquivo único | `player --empacotar meu-jogo jogo.motor` e depois `player --jogo jogo.motor` |
-| `.exe` único (Windows) | `player --empacotar-exe meu-jogo MeuJogo.exe`: o `.exe` abre o jogo sozinho |
+| `.exe` único (Windows) | `player --empacotar-exe meu-jogo MeuJogo.exe`: o `.exe` abre o jogo sozinho; o ícone é `assets/icone.png` (quadrado, 256 ou mais) ou o padrão |
 | Ver erros | acrescente `--console` (no Windows o console fica escondido por padrão) |
 
 Controles: setas ou WASD movem; **Espaço** é o botão de ação (no pacote ele não pausa; a pausa é o `P`); `R` reinicia;
@@ -545,6 +545,7 @@ Ações de regra (`fazer`):
 
 - `valor` de 0 a 4. `valor: 0` exige `duracao` (parado para sempre travaria o jogo: nenhuma regra rodaria para desfazer).
 - A física segue em passos fixos; só chegam menos (ou mais) passos por segundo e o desenho interpola, então a câmera lenta fica suave. Partículas seguem a velocidade do jogo; efeitos de tela, menus, transições e áudio seguem em tempo real.
+- **Um objeto só:** componente `"Ritmo": {"valor": 0.5}`, ação `{"ritmo": {"alvo": "b", "valor": 0.3, "duracao": 2}}` ou, no script, `e:ritmo(0.3, 2)`. De 0 (parado) a 4; sem `duracao`, fica. Vale para movimento, física, animação, IA, armas e o script do objeto (`dt`, `a_cada`, `esperar`); não para `interpolar`, `tingir`, sons e textos. A `Velocity` não muda: o salto tem a mesma altura e dura mais.
 - `hit_stop` (até 2 s) vale por cima de `velocidade`. Um novo `hit_stop` durante outro, ou até 0,3 s depois, é ignorado (regra de sensor que repete a cada passo não trava o jogo).
 - Reiniciar a partida volta a velocidade para 1.
 - `estado.pausa_congela: false`: o menu de **pausa** não congela o jogo (ele segue rodando por trás, ex.: inventário em tempo real). O menu inicial sempre congela. O padrão é `true`.
@@ -723,6 +724,17 @@ Espada, pistola, espingarda: você só escolhe os números. O sistema cuida de a
 - **Eventos** para regras (`{"evento": "componente", "nome": "arma.acertou"}`): `arma.disparou`, `arma.acertou`, `arma.vazia`, `arma.recarregou`, `arma.trocou`.
 - **Limites:** até 32 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
 
+### Arma na mão
+
+```json
+"espada": {"tipo": "corpo", "arco": 130, "na_mao": {"imagem": "sprites/espada.png", "distancia": 26, "escala": 2, "giro": 90}}
+```
+
+- O desenho gira com a mira de quem usa a arma (jogador, inimigo ou torre) e vira sem ficar de cabeça para baixo. A espada varre o arco no golpe; a arma de fogo recua no tiro. Trocar de arma troca o desenho.
+- A imagem deve olhar para a direita; se não, acerte com `giro` em graus (espada desenhada em pé: 90). `distancia` (0 a 200, padrão 14) vai do meio do objeto ao meio do desenho; `altura` sobe ou desce (-200 a 200); `escala` 0,05 a 20.
+- A mirar para cima, a arma passa para trás do objeto. Só desenho: o golpe e a bala continuam a sair do objeto.
+- Exemplo: `jogos/exemplo-arma-na-mao`.
+
 ### Armas livres (qualquer objeto, mira e disparo à sua escolha)
 
 Nada aqui é obrigatório; sem estes campos tudo funciona como acima.
@@ -783,7 +795,7 @@ Dentro do `fazer` de qualquer regra, `{"esperar": segundos}` pausa a lista ali e
 
 Um objeto com `"Pai": {"id": N, "dx": 0, "dy": 0}` segue o pai. Para achar os parentes:
 
-- **Regras** (`alvo` de `destruir`, `interpolar`, `tingir`, `piscar`, `animar`, `chamar`): `"a.pai"`, `"a.filhos"`, `"a.filho:copa"` (pelo nome), `"a.filho:0"` (pelo número, na ordem de criação); vale com `b.` e em cadeia (`"a.pai.filho:copa"`).
+- **Regras** (`alvo` de `destruir`, `interpolar`, `tingir`, `piscar`, `animar`, `ritmo`, `chamar`): `"a.pai"`, `"a.filhos"`, `"a.filho:copa"` (pelo nome), `"a.filho:0"` (pelo número, na ordem de criação); vale com `b.` e em cadeia (`"a.pai.filho:copa"`).
 - **Scripts:** `e.pai()`, `e.filhos()`, `e.filho("copa")`, `e.filho(0)` (ou `parent`, `children`, `child`). Cada um devolve um objeto (ou `()` se não existe) com `id`, `nome`, `x`, `y`, `attr("Comp","campo")`, `pai()`, `filhos()`, `filho(..)`, `interpolar(..)`, `destruir()` e `chamar("comando")`. Os valores lidos são os do começo do passo.
 
 ```js

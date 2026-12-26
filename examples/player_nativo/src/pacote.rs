@@ -733,6 +733,16 @@ where
             .map_err(|e| format!("estado.sprites_extra ({caminho}): {e}"))?;
         cache.png.insert(caminho, (info, Arc::new(bytes)));
     }
+    // Armas na mão (`estado.armas.<arma>.na_mao.imagem`).
+    for caminho in crate::armas::ler(&cena.estado)?.imagens() {
+        if cache.png.contains_key(&caminho) {
+            continue;
+        }
+        let bytes = ler(&caminho).map_err(|e| format!("estado.armas ({caminho}): {e}"))?;
+        let info = runtime_core::sprite::inspecionar_png_bytes(&bytes)
+            .map_err(|e| format!("estado.armas ({caminho}): {e}"))?;
+        cache.png.insert(caminho, (info, Arc::new(bytes)));
+    }
     // Imagens das partículas (`estado.particulas.<emissor>.imagem`).
     for caminho in imagens_particulas(&cena.estado) {
         if cache.png.contains_key(&caminho) {

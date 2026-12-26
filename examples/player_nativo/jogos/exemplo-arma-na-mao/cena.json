@@ -1,0 +1,325 @@
+{
+ "formato": 1,
+ "estado": {
+  "vars": {
+   "mouse_x": 400,
+   "mouse_y": 225,
+   "botao_atacar": false,
+   "botao_trocar_arma": false
+  },
+  "acoes": {
+   "atacar": {
+    "teclas": [
+     "Space"
+    ]
+   },
+   "trocar_arma": {
+    "teclas": [
+     "Q"
+    ]
+   }
+  },
+  "armas": {
+   "espada": {
+    "nome": "Espada",
+    "tipo": "corpo",
+    "dano": 1,
+    "knockback": 220,
+    "cadencia": 0.35,
+    "alcance": 50,
+    "arco": 130,
+    "na_mao": {
+     "imagem": "sprites/espada.png",
+     "escala": 2,
+     "distancia": 26,
+     "giro": 90
+    }
+   },
+   "pistola": {
+    "nome": "Pistola",
+    "tipo": "distancia",
+    "dano": 1,
+    "cadencia": 0.25,
+    "projetil": {
+     "velocidade": 420,
+     "alcance": 420
+    },
+    "na_mao": {
+     "imagem": "sprites/pistola.png",
+     "escala": 2,
+     "distancia": 22
+    }
+   },
+   "pistola_lenta": {
+    "nome": "Torre",
+    "tipo": "distancia",
+    "dano": 0,
+    "cadencia": 1.2,
+    "projetil": {
+     "velocidade": 200,
+     "alcance": 600
+    },
+    "na_mao": {
+     "imagem": "sprites/pistola.png",
+     "escala": 2,
+     "distancia": 26
+    }
+   }
+  }
+ },
+ "entidades": [
+  {
+   "id": 1,
+   "nome": "heroi",
+   "Transform": {
+    "x": 250,
+    "y": 225
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Controller": {
+    "velMax": 160
+   },
+   "Body": {
+    "raio": 14,
+    "massa": 1,
+    "amortecimento": 8
+   },
+   "Etiquetas": [
+    "jogador"
+   ],
+   "Retangulo": {
+    "w": 28,
+    "h": 28,
+    "cor": [
+     90,
+     180,
+     250
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png"
+   },
+   "Armas": {
+    "tem": [
+     "espada",
+     "pistola"
+    ],
+    "atual": "espada",
+    "mira": {
+     "ponto": {
+      "x": "mouse_x",
+      "y": "mouse_y"
+     }
+    }
+   },
+   "vida": {
+    "atual": 20,
+    "max": 20
+   }
+  },
+  {
+   "id": 2,
+   "nome": "escudo",
+   "Transform": {
+    "x": 232,
+    "y": 233
+   },
+   "Retangulo": {
+    "w": 8,
+    "h": 16,
+    "cor": [
+     230,
+     170,
+     70
+    ]
+   },
+   "Pai": {
+    "id": 1,
+    "dx": -18,
+    "dy": 8
+   }
+  },
+  {
+   "id": 3,
+   "nome": "torre",
+   "Transform": {
+    "x": 560,
+    "y": 110
+   },
+   "Body": {
+    "w": 30,
+    "h": 30,
+    "massa": 0
+   },
+   "Retangulo": {
+    "w": 30,
+    "h": 30,
+    "cor": [
+     170,
+     120,
+     230
+    ]
+   },
+   "basico": {
+    "equipe": "mal"
+   },
+   "Armas": {
+    "tem": [
+     "pistola_lenta"
+    ],
+    "controle": "nenhum",
+    "mira": {
+     "mais_proximo": {
+      "etiqueta": "jogador",
+      "alcance": 600
+     }
+    },
+    "disparo": "automatico"
+   }
+  },
+  {
+   "id": 10,
+   "nome": "lobo1",
+   "Transform": {
+    "x": 420,
+    "y": 300
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Body": {
+    "raio": 12,
+    "massa": 1,
+    "amortecimento": 3
+   },
+   "Etiquetas": [
+    "lobo"
+   ],
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     225,
+     80,
+     80
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png"
+   },
+   "vida": {
+    "atual": 4,
+    "max": 4
+   },
+   "basico": {
+    "equipe": "mal"
+   },
+   "IA": {
+    "modo": "perseguir",
+    "alvo": "jogador",
+    "velocidade": 60
+   },
+   "Script": {
+    "arquivo": "scripts/lobo.luau"
+   }
+  },
+  {
+   "id": 11,
+   "nome": "lobo2",
+   "Transform": {
+    "x": 480,
+    "y": 340
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Body": {
+    "raio": 12,
+    "massa": 1,
+    "amortecimento": 3
+   },
+   "Etiquetas": [
+    "lobo"
+   ],
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     225,
+     80,
+     80
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png"
+   },
+   "vida": {
+    "atual": 4,
+    "max": 4
+   },
+   "basico": {
+    "equipe": "mal"
+   },
+   "IA": {
+    "modo": "perseguir",
+    "alvo": "jogador",
+    "velocidade": 60
+   },
+   "Script": {
+    "arquivo": "scripts/lobo.luau"
+   }
+  },
+  {
+   "id": 12,
+   "nome": "lobo3",
+   "Transform": {
+    "x": 540,
+    "y": 280
+   },
+   "Velocity": {
+    "vx": 0,
+    "vy": 0
+   },
+   "Body": {
+    "raio": 12,
+    "massa": 1,
+    "amortecimento": 3
+   },
+   "Etiquetas": [
+    "lobo"
+   ],
+   "Retangulo": {
+    "w": 24,
+    "h": 24,
+    "cor": [
+     225,
+     80,
+     80
+    ]
+   },
+   "Aparencia": {
+    "imagem": "motor/circulo.png"
+   },
+   "vida": {
+    "atual": 4,
+    "max": 4
+   },
+   "basico": {
+    "equipe": "mal"
+   },
+   "IA": {
+    "modo": "perseguir",
+    "alvo": "jogador",
+    "velocidade": 60
+   },
+   "Script": {
+    "arquivo": "scripts/lobo.luau"
+   }
+  }
+ ]
+}

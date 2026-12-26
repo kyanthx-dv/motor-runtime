@@ -182,6 +182,7 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | `e:particulas("explosao")` / `e:particulas("explosao", x, y)` | solta partículas no objeto ou num ponto. Prontas: `faisca`, `explosao`, `fumaca`, `poeira`, `brilho`, `folhas`, `confete`; ou as de `estado.particulas` |
 | `e:camera_seguir("jogador")` / `e:camera_seguir()` | a câmera segue um objeto / para onde está |
 | `e:camera_zoom(2, 0.5)` | zoom de 0.1 a 10, com tempo opcional |
+| `e:ritmo(0.3, 2)` | tempo só deste objeto: 0 parado, 1 normal, até 4; volta depois de 2 s (sem o segundo número, fica) |
 | `e:animar("andar")` | toca uma animação do objeto (`"auto"` devolve ao automático) |
 
 | `e:tocar("moeda", 0.5)` / `e:musica("tema", 0.6)` / `e:parar_musica()` | som com volume (0 a 1); música em laço, que troca a anterior |
@@ -227,7 +228,7 @@ Escreva o caminho das imagens e dos scripts inteiro, entre aspas: é assim que o
 objetos novos por passo. Mundo gerado por semente: `jogos/exemplo-mundo` (`math.noise` + `pintar_celula`).
 
 Para guardar numa variável comum, guarde o `id` e use `e:objeto(id)`: volta `nil` se o objeto sumiu. Nos objetos dos
-outros valem também `animar`, `trocar_sprite`, `piscar`, `ligar` e `desligar`.
+outros valem também `animar`, `ritmo`, `trocar_sprite`, `piscar`, `ligar` e `desligar`.
 
 Teclas e toque: `quando("tela", function(e) ... end)` (ou `"tela", "soltou"`) vale em qualquer ponto fora da interface,
 sem precisar de botão; `e.toque_x`/`e.toque_y` = dedo ou mouse no mundo; `e:tela_apertada()` e `e:tecla("espaco")` = está

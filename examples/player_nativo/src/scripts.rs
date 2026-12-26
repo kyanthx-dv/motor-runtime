@@ -136,6 +136,8 @@ enum Cmd {
     Camera(crate::pedidos::Camera),
     /// Toca uma animação do próprio objeto.
     Animar(String),
+    /// A velocidade do tempo do próprio objeto.
+    Ritmo(crate::ritmo::Pedido),
     /// O mesmo pedido, feito em nome de outro objeto (`e:objeto("x"):animar(...)`).
     Em(u64, Box<Cmd>),
     /// Cópia de um objeto pelo id, vivo ou não (vale o último estado dele).
@@ -1734,6 +1736,7 @@ impl Scripts {
                 self.tarefas.push(t);
                 continue;
             }
+            let dt = dt * cena.ritmo(t.dono);
             t.falta -= dt;
             t.passou += dt;
             if t.falta > 1e-9 {
@@ -1883,7 +1886,9 @@ impl Scripts {
                 continue;
             }
             self.comecar(cena, id, &mut saida, &mut mortos);
-            if self.scripts[idx].tem_passo {
+            // Parado (`Ritmo` 0), o objeto não vive passos; ainda ouve eventos.
+            let dt = dt * cena.ritmo(id);
+            if self.scripts[idx].tem_passo && dt > 0.0 {
                 let arg = Some(luau::Arg::Dt(dt));
                 let f = Rodar::Funcao("a_cada_passo");
                 self.rodar(cena, id, f, arg, &mut saida, &mut mortos);
@@ -1926,6 +1931,7 @@ impl Scripts {
         let novos = eventos::contatos_novos(&mut i.contatos, encostam, tempo);
         for g in 0..self.scripts[idx].ganchos.len() {
             match &self.scripts[idx].ganchos[g] {
+                Gancho::Passo if dt <= 0.0 => {}
                 Gancho::Passo => {
                     let arg = Some(luau::Arg::Dt(dt));
                     self.rodar(cena, id, Rodar::Gancho(g), arg, saida, mortos);
@@ -2126,8 +2132,7 @@ impl Scripts {
         }
         let mut d = ent.0.borrow_mut();
         if d.mudou_pos && !da_cena {
-            cena.definir_numero(id, "Transform", "x", d.x);
-            cena.definir_numero(id, "Transform", "y", d.y);
+            cena.mover_para(id, d.x, d.y);
         }
         if d.mudou_vel && !da_cena {
             cena.definir_numero(id, "Velocity", "vx", d.vx);
@@ -2339,6 +2344,7 @@ impl Scripts {
                         ));
                     }
                 }
+                Cmd::Ritmo(p) => crate::ritmo::aplicar(cena, id, p),
                 Cmd::Camera(c) => match c.aplicar(cena) {
                     Ok(Some(p)) => saida.props.push((None, p)),
                     Ok(None) => {}
