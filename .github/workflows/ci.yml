@@ -576,6 +576,7 @@ jobs:
       - name: Exportar como o editor
         env:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+          CFLAGS: -std=gnu17   # o SDL2 embutido não compila em C23, o padrão do gcc novo
         run: |
           set -euo pipefail
           cargo build --locked --release --manifest-path examples/player_nativo/Cargo.toml --features bundled --bin player
@@ -589,6 +590,7 @@ jobs:
         with:
           name: apk-exportado
           path: |
+            base.apk
             apks/*.apk
             apks/*.png
             apks/*.txt
