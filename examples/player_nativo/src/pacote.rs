@@ -112,17 +112,29 @@ pub struct Pacote {
     pub scripts: Vec<(String, String)>,
     /// Imagens dos cursores de sprite (`estado.cursor`), já em RGBA8 (caminho em `assets/` → imagem).
     pub cursores: Vec<(String, crate::cursor::Imagem)>,
+    /// O que faltava no jogo e foi remendado para ele abrir (ver `remendos`); vai para o registro de erros.
+    pub avisos: Vec<String>,
 }
 
 /// Lê e valida o texto do `cena.json`. Todo erro é uma frase legível que cita o arquivo.
 pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
-    let mut json: Value = serde_json::from_str(texto).map_err(|e| {
+    montar_cena(ler_json(texto)?, None)
+}
+
+fn ler_json(texto: &str) -> Result<Value, String> {
+    serde_json::from_str(texto).map_err(|e| {
         format!(
             "{ARQUIVO_CENA}: JSON inválido na linha {}, coluna {} ({e})",
             e.line(),
             e.column()
         )
-    })?;
+    })
+}
+
+type Remendar<'a> = &'a mut dyn FnMut(&mut Value) -> Vec<String>;
+
+/// `remendar` corre depois dos preparos e conserta a cena em vez de a recusar; devolve os avisos.
+fn montar_cena(mut json: Value, remendar: Option<Remendar>) -> Result<Pacote, String> {
     crate::aparencia::abrir_cores(&mut json);
     crate::componentes::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     crate::dialogo::preparar(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
@@ -134,6 +146,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
     preparar_modelos(&mut json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     garantir_velocity_do_jogador(&mut json);
     garantir_velocity_da_ia(&mut json);
+    let avisos = remendar.map(|f| f(&mut json)).unwrap_or_default();
     let mut cena = Cena::nova();
     serializador::de_json(&mut cena, &json).map_err(|e| format!("{ARQUIVO_CENA}: {e}"))?;
     aplicar_tipo(&mut cena)?;
@@ -173,6 +186,7 @@ pub fn carregar_texto(texto: &str) -> Result<Pacote, String> {
         fontes: Vec::new(),
         scripts: Vec::new(),
         cursores: Vec::new(),
+        avisos,
     })
 }
 
@@ -397,6 +411,15 @@ pub fn caminho_da_cena(cena: Option<&str>) -> Result<String, String> {
 
 /// Como `carregar_pasta`, mas de uma cena extra (`cenas/<nome>.json`) quando `cena` é dada.
 pub fn carregar_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, String> {
+    ler_pasta(pasta, cena, false)
+}
+
+/// Como `carregar_pasta_cena`, mas o que falta é remendado (`remendos`): é o que o player usa.
+pub fn abrir_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, String> {
+    ler_pasta(pasta, cena, true)
+}
+
+fn ler_pasta(pasta: &Path, cena: Option<&str>, remendar: bool) -> Result<Pacote, String> {
     let caminho = pasta.join(caminho_da_cena(cena)?);
     let texto = std::fs::read_to_string(&caminho)
         .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
@@ -407,10 +430,15 @@ pub fn carregar_pasta_cena(pasta: &Path, cena: Option<&str>) -> Result<Pacote, S
             crate::tela::herdar_orientacao(texto, &principal)
         }
     };
-    carregar_texto_com_assets(&texto, |rel| {
+    let ler = |rel: &str| {
         let real = resolver_exato(&pasta.join("assets"), rel)?;
         std::fs::read(&real).map_err(|e| format!("não foi possível ler asset {rel}: {e}"))
-    })
+    };
+    if remendar {
+        abrir_texto_com_assets(&texto, ler)
+    } else {
+        carregar_texto_com_assets(&texto, ler)
+    }
 }
 
 /// Fonte lisa que vem dentro do player: `"fonte": "motor/padrao.ttf"` vale em qualquer jogo, sem arquivo em `assets/`.
@@ -422,14 +450,53 @@ pub fn carregar_texto_com_assets<F>(texto: &str, mut ler: F) -> Result<Pacote, S
 where
     F: FnMut(&str) -> Result<Vec<u8>, String>,
 {
-    // Um arquivo do jogo com o mesmo caminho vence o de dentro do player (`motor/...`).
-    let mut ler = |caminho: &str| match ler(caminho) {
-        Err(e) => crate::recursos::embutido(caminho)
+    let ler = std::cell::RefCell::new(|caminho: &str| com_embutidos(&mut ler, caminho));
+    let direto = |caminho: &str| (ler.borrow_mut())(caminho);
+    completar(montar_cena(ler_json(texto)?, None)?, direto, direto)
+}
+
+/// Um arquivo do jogo com o mesmo caminho vence o de dentro do player (`motor/...`).
+fn com_embutidos<F>(ler: &mut F, caminho: &str) -> Result<Vec<u8>, String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+{
+    ler(caminho).or_else(|e| {
+        crate::recursos::embutido(caminho)
             .map(<[u8]>::to_vec)
-            .ok_or(e),
-        r => r,
-    };
-    let mut pacote = carregar_texto(texto)?;
+            .ok_or(e)
+    })
+}
+
+/// Como `carregar_texto_com_assets`, mas arquivos e referências em falta não impedem o jogo de abrir (`remendos`).
+pub fn abrir_texto_com_assets<F>(texto: &str, mut ler: F) -> Result<Pacote, String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+{
+    let mut leitor =
+        crate::remendos::Leitor::novo(|caminho: &str| com_embutidos(&mut ler, caminho));
+    let pacote = montar_cena(
+        ler_json(texto)?,
+        Some(&mut |json: &mut Value| {
+            leitor.sprites(json);
+            crate::remendos::referencias(json)
+        }),
+    )?;
+    let leitor = std::cell::RefCell::new(leitor);
+    let mut pacote = completar(
+        pacote,
+        |caminho: &str| leitor.borrow_mut().ler(caminho),
+        |caminho: &str| leitor.borrow_mut().procurar(caminho),
+    )?;
+    pacote.avisos.extend(leitor.into_inner().avisos());
+    Ok(pacote)
+}
+
+/// Lê os arquivos que a cena usa. `procurar` serve para os que podem não existir (nomes citados em scripts).
+fn completar<F, G>(mut pacote: Pacote, mut ler: F, mut procurar: G) -> Result<Pacote, String>
+where
+    F: FnMut(&str) -> Result<Vec<u8>, String>,
+    G: FnMut(&str) -> Result<Vec<u8>, String>,
+{
     pacote.assets = carregar_assets(&pacote.cena, |caminho| ler(caminho))?;
     let mut caminhos: Vec<String> = Vec::new();
     for id in pacote.cena.ids() {
@@ -482,13 +549,13 @@ where
         let texto = String::from_utf8(bytes).map_err(|_| format!("script {arq}: não é UTF-8"))?;
         // Scripts que este dá a objetos criados por ele (`e:criar{script = "..."}`).
         for outro in crate::nascer::citados(&texto, ".luau") {
-            if !caminhos.contains(&outro) && ler(&outro).is_ok() {
+            if !caminhos.contains(&outro) && procurar(&outro).is_ok() {
                 caminhos.push(outro);
             }
         }
         pacote.scripts.push((arq, texto));
     }
-    imagens_que_nascem(&mut pacote, &mut ler)?;
+    imagens_que_nascem(&mut pacote, &mut ler, &mut procurar)?;
     if pacote
         .scripts
         .iter()
@@ -714,9 +781,14 @@ where
 }
 
 /// Imagens de objetos que ainda não existem: as dos modelos e as que os scripts citam pelo nome.
-fn imagens_que_nascem<F>(pacote: &mut Pacote, ler: &mut F) -> Result<(), String>
+fn imagens_que_nascem<F, G>(
+    pacote: &mut Pacote,
+    ler: &mut F,
+    procurar: &mut G,
+) -> Result<(), String>
 where
     F: FnMut(&str) -> Result<Vec<u8>, String>,
+    G: FnMut(&str) -> Result<Vec<u8>, String>,
 {
     // (imagem, é obrigatória?)
     let mut lista: Vec<(String, bool)> = crate::nascer::partes(&pacote.cena.estado)
@@ -737,7 +809,12 @@ where
         if pacote.assets.png.contains_key(&arq) {
             continue;
         }
-        let r = ler(&arq).and_then(|b| {
+        let lido = if obrigatoria {
+            ler(&arq)
+        } else {
+            procurar(&arq)
+        };
+        let r = lido.and_then(|b| {
             let info =
                 runtime_core::sprite::inspecionar_png_bytes(&b).map_err(|e| e.to_string())?;
             Ok((info, Arc::new(b)))

@@ -49,6 +49,7 @@ pub mod quests;
 pub mod recursos;
 pub mod regras;
 pub mod relogio;
+pub mod remendos;
 pub mod render;
 pub mod scripts;
 pub mod tela;

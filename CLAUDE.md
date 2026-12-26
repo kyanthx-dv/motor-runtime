@@ -52,6 +52,7 @@ Jogo vitrine: `examples/player_nativo/jogos/ruinas-do-eco` (gerador `gerar.py`, 
 ## Ainda não feito
 
 - `player.exe` sem ícone (por jogo exigiria um .exe por jogo; ícone único precisa de build.rs com recurso do Windows, ainda não feito). Velocidade por objeto não existe (só a global). Armas: a arma na mão (sprite que gira com a mira) e soltar/largar arma no chão ainda não existem.
+- O jogo abre com arquivos ou referências em falta (`remendos.rs`; aviso no registro de erros). Falta o mesmo para valores inválidos (cor vazia, tamanho 0).
 - Componentes fase 2: chamadas síncronas com valor de retorno e limites de profundidade (arriscado; PR próprio, testes pesados, não fazer merge sem revisão).
 - Listas/tabelas ficam em `estado.dados` (fora de `estado.vars`, de propósito: o núcleo mantém o contrato número/texto/booleano); suporte a gamepad só validado por testes.
 - Editor Flutter (alternar mapa/UI, paleta por tipo, botão de erros com contador, `solido`/`lados` por tile): não compila aqui, precisa de capturas do usuário.

@@ -384,7 +384,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 - **Texto**: sem `w`, a caixa abraça o texto (a âncora posiciona o texto); `{variavel}` vira o valor; `fonte` TTF + `tamanho`, ou a fonte de pixels com `escala`; `alinhar` `esq`/`centro`/`dir`.
 - **Fonte padrão**: `"fonte": "motor/padrao.ttf"` é uma letra lisa, com acentos, que já vem dentro do player (HUD, interface e menus); não precisa pôr arquivo em `assets/`.
 - **Barra**: `valor` e `max` (variável ou número), `direcao` (`direita`, `esquerda`, `cima`, `baixo`), `preenchimento`.
-- Limites: 1024 elementos (somando as interfaces nomeadas), 6 níveis. Chave desconhecida ou variável inexistente = erro explícito na carga.
+- Limites: 1024 elementos (somando as interfaces nomeadas), 6 níveis. Chave desconhecida = erro explícito na carga; variável inexistente começa em 0 e gera um aviso.
 
 ### Várias interfaces (`estado.interfaces`)
 
@@ -1041,6 +1041,17 @@ O jogo não cai por erro de script ou de componente: a parte com erro é ignorad
 Mensagens iguais da mesma cena e origem viram um item só com `contagem`. Guarda até 64 itens diferentes; o resto entra só no `total`.
 
 Script: `e.atributo_de("inimigo", "vida", "atual")` lê o atributo de **outro** objeto (pelo nome; o primeiro com esse nome) e dá `()` se não existir. O valor é o do começo do passo; não muda nada.
+
+### O jogo abre mesmo com algo em falta
+
+O que está quebrado sai ou ganha um substituto, e cada caso entra no registro com a origem `jogo` (`remendos.rs`):
+
+- Imagem em falta ou estragada: quadrado rosa. Script: o objeto fica sem script. Letra: a padrão. Som: silêncio.
+- Variável usada que não existe: começa em 0 (`false` num `alternar`).
+- Regra de um botão ou interface que não existe, ação sobre uma interface que não existe e regra sem ações: ignoradas.
+- `ir_para` para uma cena fora de `estado.cenas`: o jogo continua na cena atual. Uma cena extra que não abre fica de fora.
+
+Um valor inválido (cor vazia, tamanho 0, tipo desconhecido) continua a ser erro na carga, com o lugar exato.
 
 ## Modo celular no computador
 

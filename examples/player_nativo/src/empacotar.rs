@@ -198,6 +198,10 @@ pub fn carregar_bytes(bytes: &[u8]) -> Result<Pacote, String> {
 
 /// Como `carregar_bytes`, de uma cena extra (`cenas/<nome>.json`) quando `cena` é dada.
 pub fn carregar_bytes_cena(bytes: &[u8], cena: Option<&str>) -> Result<Pacote, String> {
+    ler_bytes(bytes, cena, false)
+}
+
+fn ler_bytes(bytes: &[u8], cena: Option<&str>, remendar: bool) -> Result<Pacote, String> {
     let arquivos = desempacotar(bytes)?;
     let nome = pacote::caminho_da_cena(cena)?;
     let extra = cena.is_some();
@@ -209,12 +213,17 @@ pub fn carregar_bytes_cena(bytes: &[u8], cena: Option<&str>) -> Result<Pacote, S
         Some(p) if extra => crate::tela::herdar_orientacao(texto, &String::from_utf8_lossy(p)),
         _ => texto,
     };
-    pacote::carregar_texto_com_assets(&texto, |rel| {
+    let ler = |rel: &str| {
         arquivos
             .get(&format!("assets/{rel}"))
             .cloned()
             .ok_or_else(|| format!("asset ausente no pacote: {rel}"))
-    })
+    };
+    if remendar {
+        pacote::abrir_texto_com_assets(&texto, ler)
+    } else {
+        pacote::carregar_texto_com_assets(&texto, ler)
+    }
 }
 
 /// Executável com o pacote anexado: `exe` + pacote + `[u64 tamanho]MOTORFIM`.
@@ -282,15 +291,15 @@ pub fn carregar_origem_cena(origem: &str, cena: Option<&str>) -> Result<Pacote, 
         let exe = std::env::current_exe().map_err(|e| format!("executável: {e}"))?;
         let bytes = pacote_do_exe(&exe)
             .ok_or_else(|| "este executável não tem um jogo anexado".to_string())?;
-        return carregar_bytes_cena(&bytes, cena);
+        return ler_bytes(&bytes, cena, true);
     }
     let p = Path::new(origem);
     if p.is_file() {
         let bytes =
             std::fs::read(p).map_err(|e| format!("não foi possível ler {}: {e}", p.display()))?;
-        return carregar_bytes_cena(&bytes, cena);
+        return ler_bytes(&bytes, cena, true);
     }
-    pacote::carregar_pasta_cena(p, cena)
+    pacote::abrir_pasta_cena(p, cena)
 }
 
 /// Cria `saida` = este executável + o jogo da `pasta` (jogo num arquivo só).
