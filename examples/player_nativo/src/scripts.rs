@@ -72,14 +72,14 @@ fn eh_jogador(ent: &runtime_core::Entidade) -> bool {
             .is_some_and(|a| a.iter().any(|t| t.as_str() == Some("jogador")))
 }
 
-const MAX_OPERACOES: u64 = 20_000;
+const MAX_OPERACOES: u64 = 200_000;
 const MAX_CHAMADAS: usize = 32;
 /// Cópias criadas por scripts num único passo, e total de entidades da cena: trava contra criação sem fim.
-const MAX_CRIADOS_PASSO: usize = 64;
-const MAX_ENTIDADES: usize = 3000;
+const MAX_CRIADOS_PASSO: usize = 256;
+const MAX_ENTIDADES: usize = 20_000;
 const SEMENTE_SORTEIO: u64 = 0x2545_F491_4F6C_DD1D;
 /// Tamanho máximo do arquivo de script (texto), em bytes.
-pub const MAX_BYTES_SCRIPT: usize = 64 * 1024;
+pub const MAX_BYTES_SCRIPT: usize = 256 * 1024;
 
 #[derive(Debug)]
 enum Cmd {
@@ -160,6 +160,38 @@ enum Cmd {
     ChamarEm(u64, String, serde_json::Map<String, Value>),
 }
 
+/// O que um pedido faz às variáveis do jogo.
+enum NasVars {
+    Nada,
+    /// Só esta.
+    Uma(String),
+    /// Não se sabe: lê-se tudo de novo.
+    Tudo,
+}
+
+impl Cmd {
+    fn nas_vars(&self) -> NasVars {
+        match self {
+            Cmd::Definir(n, _) | Cmd::Somar(n, _) => NasVars::Uma(n.clone()),
+            Cmd::Em(_, c) => c.nas_vars(),
+            Cmd::Emitir(_)
+            | Cmd::Tempo(_)
+            | Cmd::Sprite(_)
+            | Cmd::Tinta(_)
+            | Cmd::Escrever(_)
+            | Cmd::MudarCamada(_)
+            | Cmd::Prop(..)
+            | Cmd::PropEm(..)
+            | Cmd::Particulas(..)
+            | Cmd::Animar(_)
+            | Cmd::Ritmo(_)
+            | Cmd::Dados(..)
+            | Cmd::Erro(_) => NasVars::Nada,
+            _ => NasVars::Tudo,
+        }
+    }
+}
+
 /// Um mapa de tiles como o script o vê; `tiles` só com `tile_em` no jogo.
 #[derive(Default)]
 struct MapaVisto {
@@ -196,7 +228,44 @@ struct No {
     filhos: Vec<u64>,
 }
 
-type Arvore = Rc<HashMap<u64, No>>;
+/// Os objetos que os scripts podem procurar, e onde está cada nome e etiqueta.
+#[derive(Default)]
+struct Nos {
+    todos: HashMap<u64, No>,
+    /// Nome ou etiqueta → ids, em ordem.
+    por_nome: HashMap<String, Vec<u64>>,
+}
+
+impl Nos {
+    fn novo(todos: HashMap<u64, No>) -> Self {
+        let mut por_nome: HashMap<String, Vec<u64>> = HashMap::new();
+        for (id, n) in &todos {
+            for k in std::iter::once(&n.nome).chain(&n.etiquetas) {
+                match por_nome.get_mut(k) {
+                    Some(l) => l.push(*id),
+                    None => {
+                        por_nome.insert(k.clone(), vec![*id]);
+                    }
+                }
+            }
+        }
+        for l in por_nome.values_mut() {
+            l.sort_unstable();
+            // Quem tem a etiqueta igual ao nome conta uma vez.
+            l.dedup();
+        }
+        Self { todos, por_nome }
+    }
+}
+
+impl std::ops::Deref for Nos {
+    type Target = HashMap<u64, No>;
+    fn deref(&self) -> &Self::Target {
+        &self.todos
+    }
+}
+
+type Arvore = Rc<Nos>;
 
 /// Variáveis de objeto do jogo inteiro (`e:guardar`): nome → id. Vivem enquanto a cena durar, porque o id é dela.
 type Guardados = Rc<RefCell<HashMap<String, u64>>>;
@@ -483,7 +552,7 @@ struct Dados {
     acao: bool,
     rng: u64,
     tempo: f64,
-    vars: serde_json::Map<String, Value>,
+    vars: Rc<serde_json::Map<String, Value>>,
     mem: HashMap<String, Value>,
     /// Atributos dos componentes (`estado.componentes`) do próprio objeto, no começo da chamada.
     comps: serde_json::Map<String, Value>,
@@ -1347,6 +1416,8 @@ pub struct Scripts {
     /// Algum script procura pai ou filho: só então a árvore é montada a cada passo.
     usa_arvore: bool,
     /// Algum script usa `e:objeto(...)`: a árvore leva todos os objetos (dos sem parentes, só estes componentes).
+    /// As variáveis do jogo como as chamadas as veem, até alguém as mudar.
+    vars_foto: Option<Rc<serde_json::Map<String, Value>>>,
     usa_todos: Option<Vec<String>>,
     escritas: Escritas,
     guardados: Guardados,
@@ -1537,7 +1608,8 @@ impl Scripts {
                 .any(|g| matches!(g, Gancho::Vida(..)))
                 .then(HashMap::new),
             mapas: Rc::default(),
-            arvore: Rc::new(HashMap::new()),
+            arvore: Rc::default(),
+            vars_foto: None,
             usa_outros,
             outros: Rc::new(HashMap::new()),
             nomes_comp: crate::componentes::ler(&cena.estado)
@@ -1652,6 +1724,7 @@ impl Scripts {
 
     /// Fotos do começo do passo: componentes dos outros, hierarquia e `dados`.
     fn atualizar(&mut self, cena: &Cena) {
+        self.vars_foto = None;
         // Entidades que já saíram da cena não precisam mais de instância (a lista não cresce sem fim).
         self.instancias.retain(|id, _| existe(cena, *id));
         // Componentes de todos os objetos (só quando o jogo define componentes), para `atributo_de`.
@@ -1715,7 +1788,7 @@ impl Scripts {
             });
         }
         if self.usa_arvore {
-            self.arvore = Rc::new(arvore_da_cena(cena, self.usa_todos.as_deref()));
+            self.arvore = Rc::new(Nos::novo(arvore_da_cena(cena, self.usa_todos.as_deref())));
         }
         *self.foto.borrow_mut() = (foto_dados(cena), None, Rc::new(()));
     }
@@ -2005,6 +2078,12 @@ impl Scripts {
             return;
         }
         let da_cena = id >= ID_CENA;
+        let vars = self
+            .vars_foto
+            .get_or_insert_with(|| match cena.var_todas() {
+                Value::Object(m) => Rc::new(m),
+                _ => Rc::default(),
+            });
         let dados = Dados {
             id: if da_cena { 0 } else { id },
             nome: cena.get(id).map(|e| e.nome.clone()).unwrap_or_default(),
@@ -2018,10 +2097,7 @@ impl Scripts {
             acao: self.acao,
             rng: self.rng,
             tempo: self.tempo,
-            vars: match cena.var_todas() {
-                Value::Object(m) => m,
-                _ => serde_json::Map::new(),
-            },
+            vars: Rc::clone(vars),
             mem: inst.mem.clone(),
             comps: self
                 .nomes_comp
@@ -2141,6 +2217,17 @@ impl Scripts {
         self.rng = d.rng;
         if let Some(i) = self.instancias.get_mut(&id) {
             i.mem = std::mem::take(&mut d.mem);
+        }
+        // As variáveis que os pedidos mudam entram na foto no fim; se não se sabe quais, lê-se tudo de novo.
+        let mut foto = self.vars_foto.take();
+        d.vars = Rc::default();
+        let mut mudadas: Vec<String> = Vec::new();
+        for c in &d.cmds {
+            match c.nas_vars() {
+                NasVars::Nada => {}
+                NasVars::Uma(n) => mudadas.push(n),
+                NasVars::Tudo => foto = None,
+            }
         }
         for c in std::mem::take(&mut d.cmds) {
             let (id, c, da_cena) = match c {
@@ -2399,6 +2486,14 @@ impl Scripts {
                     }
                 }
             }
+        }
+        if let Some(mut f) = foto {
+            for n in mudadas {
+                if let Ok(v) = cena.var_ler(&n) {
+                    Rc::make_mut(&mut f).insert(n, v);
+                }
+            }
+            self.vars_foto = Some(f);
         }
     }
 

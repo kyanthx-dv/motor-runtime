@@ -112,3 +112,16 @@ fn filho_movido_fica_no_lugar_e_segue_o_pai() {
         perto(&c, "y", -10.0);
     }
 }
+
+/// Ler um componente só tem de dar o mesmo que o JSON da entidade inteira.
+#[test]
+fn componente_e_igual_ao_do_json_inteiro() {
+    let (mut c, id) = cena(json!({}), json!({"valor": 0.5}));
+    andar(&mut c, 3);
+    let e = c.get(id).unwrap();
+    let j = e.para_json();
+    for k in ["Transform", "Velocity", "Body", "Animacao", "Ritmo"] {
+        assert_eq!(e.componente(k).as_ref(), j.get(k), "{k}");
+    }
+    assert!(e.componente("id").is_none() && e.componente("nada").is_none());
+}

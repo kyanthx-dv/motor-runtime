@@ -178,7 +178,7 @@ mod testes {
         };
         assert!(f("Oi", &["Sim", "Não"]).is_ok());
         assert!(f("  ", &[]).is_err());
-        assert!(f("Oi", &["a", "b", "c", "d", "e"]).is_err());
+        assert!(f("Oi", &["a", "b", "c", "d", "e", "f", "g"]).is_err());
         assert!(f("Oi", &[""]).is_err());
     }
 

@@ -294,3 +294,25 @@ fn filho_movido_por_script_fica_onde_foi_posto() {
     c.avancar(0.1, (800.0, 450.0)).unwrap();
     assert_eq!(c.numero(3, "Transform", "x"), Some(50.0));
 }
+
+/// As variáveis são copiadas uma vez e partilhadas: o objeto seguinte tem de ver o que o anterior mudou.
+#[test]
+fn o_objeto_seguinte_ve_as_variaveis_que_o_anterior_mudou() {
+    let mut c = cena();
+    for _ in 0..3 {
+        c.create(&json!({"nome": "b", "Transform": {"x": 0, "y": 0}, "Script": {"arquivo": "scripts/a.luau"}}))
+            .unwrap();
+    }
+    let mut s = novo(
+        "function a_cada_passo(e, dt)
+           e:piscar(0.1)
+           e:somar('pontos', 1)
+           jogo.nome = jogo.nome .. tostring(jogo.pontos)
+         end",
+        &c,
+    );
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert!(r.erros.is_empty(), "{:?}", r.erros);
+    assert_eq!(var(&mut c, "pontos").as_f64(), Some(4.0));
+    assert_eq!(var(&mut c, "nome"), json!("1234"));
+}

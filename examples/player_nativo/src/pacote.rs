@@ -31,7 +31,7 @@ impl AssetCache {
     }
 }
 const LADO_PADRAO: u32 = 6;
-const LADO_MAX: u32 = 1000;
+const LADO_MAX: u32 = 10_000;
 const COR_PADRAO: Cor = Cor(200, 200, 200);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -288,6 +288,8 @@ fn aplicar_tipo(cena: &mut Cena) -> Result<(), String> {
 /// de colisão e dá o mesmo resultado da varredura completa). Mapas cheios de props (floresta com centenas de troncos)
 /// pedem `\"sempre\"`: o modo automático desiste da grade quando a cena é densa.
 fn aplicar_fisica_grade(cena: &mut Cena) -> Result<(), String> {
+    // O núcleo pára em 1600: pouco para balas, carros e quedas longas.
+    cena.vel_max = 4000.0;
     cena.fisica_grade = match cena.estado.get("fisica_grade") {
         None => return Ok(()),
         Some(Value::String(s)) if s == "auto" => ModoGrade::Auto,
@@ -655,15 +657,15 @@ where
     Ok(pacote)
 }
 
-/// Lê `estado.sprites_extra`: lista (até 64) de caminhos de PNG dentro de `assets/`.
+/// Lê `estado.sprites_extra`: lista (até 512) de caminhos de PNG dentro de `assets/`.
 pub fn sprites_extra(estado: &Value) -> Result<Vec<String>, String> {
     let Some(v) = estado.get("sprites_extra") else {
         return Ok(Vec::new());
     };
     let lista = v
         .as_array()
-        .filter(|l| l.len() <= 64)
-        .ok_or("estado.sprites_extra precisa ser uma lista de até 64 imagens")?;
+        .filter(|l| l.len() <= 512)
+        .ok_or("estado.sprites_extra precisa ser uma lista de até 512 imagens")?;
     let mut saida = Vec::new();
     for item in lista {
         let caminho = item
@@ -1069,7 +1071,7 @@ mod testes {
             "{\"cor\":[1,2,300]}",
             "{\"cor\":\"vermelho\"}",
             "{\"w\":0}",
-            "{\"h\":2000}",
+            "{\"h\":20000}",
             "{\"w\":3.5}",
             "5",
         ] {

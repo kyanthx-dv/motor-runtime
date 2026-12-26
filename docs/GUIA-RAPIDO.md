@@ -44,7 +44,7 @@ A tela lógica é **800 × 450** pixels (16:9), ou **450 × 800** num jogo verti
 | Componente | Para que serve |
 | --- | --- |
 | `Transform {x, y, escala, rot}` | posição (centro), escala uniforme e rotação em radianos |
-| `Retangulo {w, h, cor:[r,g,b]}` | desenho simples (1 a 1000 px) |
+| `Retangulo {w, h, cor:[r,g,b]}` | desenho simples (1 a 10000 px) |
 | `Sprite {arquivo, origem:{x,y}, flip_x, flip_y, quadro:{w,h}}` | imagem PNG; `quadro` transforma a imagem numa **folha** de quadros `w × h` |
 | `Animacao {atual, animacoes:{nome:{linha, quadros, fps, repetir}}}` | escolhe o quadro da folha: coluna = quadro, linha = `linha` |
 | `Body {raio ou w,h, massa, elasticidade, amortecimento, sensor, camada, colide, semGravidade}` | física. `massa: 0` = parado. `sensor` só avisa (`gatilho`), não empurra |
@@ -154,7 +154,7 @@ Boas práticas:
 - As mudanças que o script pede (variáveis, destruir, clonar) valem quando a função termina.
 - Segurança: sem arquivos, rede nem `eval`/`import`; cada chamada tem limite de operações (laço infinito vira erro). Um script
   com erro é desligado e o jogo continua; veja a mensagem com `--console`.
-- Limites: 16 cópias por passo e 3000 entidades na cena.
+- Limites: 256 cópias por passo e 20.000 entidades na cena.
 
 ## Limites conhecidos
 
@@ -601,7 +601,7 @@ Tudo opcional, em cima do `Animacao` de sempre:
 ```
 
 - **Embutidas** (`esquerda`, `direita`, `cima`, `baixo`, `acao`): se você declarar uma, ela **substitui** as teclas e os botões padrão daquele controle (as que você não declarar seguem como antes: setas/WASD/Espaço, direcional e botão `a`).
-- **Suas ações** (letras minúsculas, números e `_`, até 16): enquanto apertadas, a variável `botao_<nome>` (ex.: `botao_atacar`; declare em `estado.vars`) fica `true`, igual aos botões de toque de mesmo nome. Um botão da interface com `"entrada": "atacar"` e a ação `atacar` (tecla J) valem os dois juntos: tecla ou toque. Um toque rápido vale pelo menos um passo do jogo. Use em regras (`se`) ou em scripts (`e.ler("botao_atacar")`).
+- **Suas ações** (letras minúsculas, números e `_`, até 64): enquanto apertadas, a variável `botao_<nome>` (ex.: `botao_atacar`; declare em `estado.vars`) fica `true`, igual aos botões de toque de mesmo nome. Um botão da interface com `"entrada": "atacar"` e a ação `atacar` (tecla J) valem os dois juntos: tecla ou toque. Um toque rápido vale pelo menos um passo do jogo. Use em regras (`se`) ou em scripts (`e.ler("botao_atacar")`).
 - `teclas` são nomes de tecla do SDL (`A`, `Space`, `Left`, `Return`, `Left Shift`...); nome desconhecido dá erro na carga. `gamepad`: `a b x y start voltar lb rb lt rt l3 r3 cima baixo esquerda direita`.
 - **Controle (gamepad):** o analógico esquerdo (zona morta de 25%) e o direcional sempre movem o jogador; `start` abre o menu de pausa; nos menus o direcional navega, `a` confirma e `b` volta. Controles ligados depois de abrir o jogo também funcionam.
 - Com um menu aberto, nenhuma ação (sua ou embutida) vale. O jogador remapear teclas dentro do jogo ainda não existe: quem define é o `cena.json`.
@@ -629,7 +629,7 @@ Sem script: o inimigo persegue, foge ou patrulha sozinho. Exemplo completo: `exa
 
 ## Diálogos prontos (`estado.dialogos`)
 
-Caixa de fala com texto que aparece letra por letra, nome de quem fala e até 4 escolhas. Exemplo: `examples/player_nativo/jogos/exemplo-dialogo`.
+Caixa de fala com texto que aparece letra por letra, nome de quem fala e até 6 escolhas. Exemplo: `examples/player_nativo/jogos/exemplo-dialogo`.
 
 ```json
 "dialogos": {
@@ -648,7 +648,7 @@ Caixa de fala com texto que aparece letra por letra, nome de quem fala e até 4 
 ```
 - As falas seguem em ordem. `id` dá nome a uma fala; `ir` (na fala ou na escolha) pula para esse `id` ou para `"fim"`. Sem `ir`, vai para a próxima; depois da última, fecha.
 - `emitir: "x"` (na fala ou na escolha) dispara a regra `componente` com nome `dialogo.x`. Ao fechar sempre sai `dialogo.fim`.
-- Teclas: Espaço, Enter ou E avançam (e completam o texto que ainda aparece); setas ou W/S escolhem; 1 a 4 escolhem direto. Clique ou toque na caixa avança; nas opções, escolhe.
+- Teclas: Espaço, Enter ou E avançam (e completam o texto que ainda aparece); setas ou W/S escolhem; 1 a 6 escolhem direto. Clique ou toque na caixa avança; nas opções, escolhe.
 - `velocidade`: letras por segundo (padrão 45; 0 = tudo de uma vez). `congela`: o jogo para enquanto a caixa está aberta (padrão `true`). `colunas`: letras por linha (padrão 56). Cada fala cabe em 3 linhas; texto maior dá erro na carga (divida em duas falas).
 - **Retrato, ícone e som:** cada fala aceita `retrato` (imagem de `assets/`, desenhada em 96 x 96 à esquerda; o texto se desloca sozinho), `icone` (24 x 24 no canto de cima à direita) e `som` (nome de um som de `estado.sons`, toca quando a fala aparece). Em `estado.dialogos`, `som_letra` toca um som curto a cada poucas letras (a "voz"). Variáveis para caixa própria: `dialogo_retrato` e `dialogo_icone` (0 = sem; senão a posição da imagem em ordem alfabética, começando em 1). Exemplo: `jogos/ruinas-do-eco`.
 - **Como o diálogo é chamado (componente `Falar`)**, num NPC, placa ou baú: `"Falar": {"dialogo": "velho", "chamar": ["tecla", "toque", "botao"], "distancia": 70, "texto": "Falar"}`.
@@ -722,7 +722,7 @@ Espada, pistola, espingarda: você só escolhe os números. O sistema cuida de a
 - **Mira (padrão):** a última direção de movimento (teclado, direcional ou joystick); começa para a direita. O knockback vale ~0,18 s e vence a IA nesse tempo. Para mirar de outro jeito, veja "Armas livres" abaixo.
 - **Variáveis** (já declaradas): `arma_atual`, `arma_nome`, `arma_municao`, `arma_max`, `arma_infinita`, `arma_recarregando`, `botao_atacar`, `botao_trocar_arma`. Use no HUD (`{arma_nome}`, `{arma_municao}/{arma_max}`) e nas condições. Para celular, botões da interface com `"entrada": "atacar"` e `"entrada": "trocar_arma"`.
 - **Eventos** para regras (`{"evento": "componente", "nome": "arma.acertou"}`): `arma.disparou`, `arma.acertou`, `arma.vazia`, `arma.recarregou`, `arma.trocou`.
-- **Limites:** até 32 armas e 120 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
+- **Limites:** até 128 armas e 600 balas ao mesmo tempo. Erros de nome, tipo ou número aparecem na carga com o caminho exato. Exemplo completo: `jogos/ruinas-do-eco`.
 
 ### Arma na mão
 
@@ -830,7 +830,7 @@ Um script pode trocar o desenho do próprio objeto (porta aberta/fechada, inimig
 ```
 fn a_cada_passo(e, dt) { if e.get("ferido") { e.trocar_sprite("props/pedra.png"); } }   // inglês: e.set_sprite(...)
 ```
-- A imagem precisa estar **na cena** (algum objeto já a usa) ou listada em `estado.sprites_extra` (até 64 caminhos dentro de `assets/`). Qualquer outra dá erro no console/`--erros`, sem derrubar o jogo.
+- A imagem precisa estar **na cena** (algum objeto já a usa) ou listada em `estado.sprites_extra` (até 512 caminhos dentro de `assets/`). Qualquer outra dá erro no console/`--erros`, sem derrubar o jogo.
 - Vale só para o objeto do script, que precisa ter `Sprite`. Mantém origem, escala, espelho e o tamanho do quadro de uma folha de sprites (a nova imagem é dividida no mesmo tamanho de quadro). Reiniciar a partida volta ao desenho original.
 - Para animação por estados use `Animacao` e a ação `animar`; `trocar_sprite` serve para trocar a imagem inteira.
 
@@ -885,7 +885,7 @@ Para dados que não cabem numa variável (placar, ondas de inimigos, loja, hist�
 - Com a variável numérica `<nome>_tamanho` em `estado.vars`, o jogo a mantém com o tamanho (serve em `se` e em `{...}` na interface).
 - Scripts: leem `dados.placar[0]`, `dados.loja.pocao`, `dados.placar.len()` (também `data`) e escrevem com `e.dados_empurrar("placar", 10)`, `e.dados_remover`, `e.dados_limpar`, `e.dados_definir`, `e.dados_apagar`, `e.dados_somar`. A leitura mostra os dados de quando a função começou (escritas dela mesma só aparecem na próxima chamada); a escrita vale quando a função termina. Valor que não cabe (NaN, posição negativa, chave vazia ou com mais de 40 letras) vai para `--erros`.
 - `persistir_dados` grava essas entradas no save (só vale no cena.json principal; cenas extras precisam ter o mesmo dado, com a mesma forma).
-- Limites: 64 KB no total, 6 níveis, 1024 itens por lista, 256 chaves por tabela, texto de até 256 letras. Operação que não cabe (posição que não existe, passar do limite) não muda nada e vai para o registro de erros (`--erros`); o jogo continua.
+- Limites: 64 KB no total, 6 níveis, 4096 itens por lista, 1024 chaves por tabela, texto de até 256 letras. Operação que não cabe (posição que não existe, passar do limite) não muda nada e vai para o registro de erros (`--erros`); o jogo continua.
 
 ## Tipo de cena e colisão por lados
 

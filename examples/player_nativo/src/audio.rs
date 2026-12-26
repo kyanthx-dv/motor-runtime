@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::sync::Arc;
 
 pub const MAX_SONS: usize = 64;
-pub const MAX_VOZES: usize = 16;
+pub const MAX_VOZES: usize = 32;
 /// Limite de duração por arquivo (segundos): o jogo carrega tudo na memória antes do primeiro quadro.
 pub const MAX_SEGUNDOS: usize = 240;
 

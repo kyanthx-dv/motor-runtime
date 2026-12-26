@@ -1732,6 +1732,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             Keycode::Num2 | Keycode::Kp2 if !repeat => d.escolher(2),
                             Keycode::Num3 | Keycode::Kp3 if !repeat => d.escolher(3),
                             Keycode::Num4 | Keycode::Kp4 if !repeat => d.escolher(4),
+                            Keycode::Num5 | Keycode::Kp5 if !repeat => d.escolher(5),
+                            Keycode::Num6 | Keycode::Kp6 if !repeat => d.escolher(6),
                             _ => {}
                         }
                     }
