@@ -13,6 +13,10 @@ fn pasta(nome: &str) -> PathBuf {
 
 /// Um jogo com um quadrado de 40x20 e o script, a correr meio segundo.
 fn rodar(d: &Path, estado: Value, script: &str) {
+    rodar_com(d, estado, script, &[]);
+}
+
+fn rodar_com(d: &Path, estado: Value, script: &str, mais: &[&str]) {
     let jogo = d.join("jogo");
     let _ = std::fs::remove_dir_all(&jogo);
     std::fs::create_dir_all(jogo.join("assets/scripts")).unwrap();
@@ -39,6 +43,7 @@ fn rodar(d: &Path, estado: Value, script: &str) {
         .args(["--jogo", jogo.to_str().unwrap()])
         .args(["--pasta-save", d.join("save").to_str().unwrap()])
         .args(["--console", "--software", "--auto-sair", "1"])
+        .args(mais)
         .output()
         .unwrap();
     let erros = String::from_utf8_lossy(&s.stderr);
@@ -120,5 +125,24 @@ fn o_script_estica_o_objeto_e_le_a_largura() {
     );
     let s = save(&d).unwrap();
     assert_eq!(s["vars"], json!({"largura": 100.0, "moedas": 40.0}));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn qualquer_tecla_serve_ao_jogo_mesmo_as_que_o_player_usa() {
+    let d = pasta("teclas");
+    let teclas = ["R", "P", "H", "T", "enter", "F5", "tab", "Z"];
+    let ganchos: String = teclas
+        .iter()
+        .map(|t| format!("quando('tecla', '{t}', function(e) jogo.moedas = jogo.moedas + 1 e:salvar_jogo() end)\n"))
+        .collect();
+    let roteiro = "0.1:R,0.2:P,0.3:H,0.4:T,0.5:Return,0.6:F5,0.7:Tab,0.8:Z";
+    rodar_com(
+        &d,
+        json!({"persistir": ["moedas"], "pausa_padrao": true}),
+        &ganchos,
+        &["--teclas", roteiro],
+    );
+    assert_eq!(save(&d).unwrap()["vars"]["moedas"], 8.0);
     let _ = std::fs::remove_dir_all(d);
 }

@@ -1457,6 +1457,8 @@ pub struct Scripts {
     entrada_antes: Rc<EntradaScripts>,
     /// Algum script pergunta por teclas ou toque.
     le_entrada: bool,
+    /// Nomes escritos em `e:tecla("…")`.
+    teclas_lidas: HashSet<String>,
     /// O passo atual é de uma interface que congela o jogo.
     congelado: bool,
     /// Enganos vistos na carga (botão que não existe); saem no primeiro passo.
@@ -1643,6 +1645,10 @@ impl Scripts {
             avisos: Vec::new(),
             entrada: EntradaScripts::default(),
             entrada_antes: Rc::default(),
+            teclas_lidas: fontes
+                .iter()
+                .flat_map(|(_, t)| teclas_no_texto(t))
+                .collect(),
             le_entrada: fontes.iter().any(|(_, t)| {
                 [":tecla(", ":tela_apertada(", ".toque_x", ".toque_y"]
                     .iter()
@@ -1699,6 +1705,12 @@ impl Scripts {
                         | Gancho::Tela(_)
                 )
             })
+    }
+
+    /// Algum script escuta esta tecla (`quando("tecla", …)`) ou pergunta por ela (`e:tecla("…")`)?
+    pub fn usa_tecla(&self, nome: &str) -> bool {
+        let nome = eventos::tecla(nome);
+        self.teclas_lidas.contains(&nome) || self.teclas().iter().any(|(_, t)| *t == nome)
     }
 
     /// Teclas que os scripts escutam, com o arquivo (quem tem o SDL confere os nomes).
@@ -2741,6 +2753,18 @@ fn info_do_outro(cena: &Cena, outro: u64) -> Option<Value> {
         "largura": w,
         "altura": h,
     }))
+}
+
+fn teclas_no_texto(t: &str) -> Vec<String> {
+    t.split(":tecla(")
+        .skip(1)
+        .filter_map(|r| {
+            let r = r.trim_start();
+            let aspa = r.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+            let (n, _) = r[1..].split_once(aspa)?;
+            (n.len() <= 30).then(|| eventos::tecla(n))
+        })
+        .collect()
 }
 
 #[cfg(test)]
