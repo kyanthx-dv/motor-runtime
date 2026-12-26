@@ -199,6 +199,28 @@ type Arvore = Rc<HashMap<u64, No>>;
 /// Variáveis de objeto do jogo inteiro (`e:guardar`): nome → id. Vivem enquanto a cena durar, porque o id é dela.
 type Guardados = Rc<RefCell<HashMap<String, u64>>>;
 
+/// Quem os scripts copiam pelo nome (`clonar("lobo", ...)`): assim ainda há de onde copiar quando o último é destruído.
+fn originais(fontes: &[(String, String)], cena: &Cena) -> HashMap<String, Value> {
+    let mut m = HashMap::new();
+    for id in cena.ids() {
+        let Some(e) = cena.get(id) else { continue };
+        if e.nome.is_empty() || m.contains_key(&e.nome) {
+            continue;
+        }
+        let citado = ["clonar", "clone"].iter().any(|f| {
+            ['"', '\''].iter().any(|q| {
+                fontes
+                    .iter()
+                    .any(|(_, t)| t.contains(&format!("{f}({q}{}{q}", e.nome)))
+            })
+        });
+        if citado {
+            m.insert(e.nome.clone(), e.para_json());
+        }
+    }
+    m
+}
+
 /// Objetos lembrados: id → JSON do último passo em que existiam.
 type Lembrados = Rc<RefCell<HashMap<u64, Value>>>;
 /// Quantos objetos o jogo lembra ao mesmo tempo.
@@ -1327,6 +1349,8 @@ pub struct Scripts {
     escritas: Escritas,
     guardados: Guardados,
     lembrados: Lembrados,
+    /// Os objetos que os scripts copiam pelo nome, como estavam no começo da cena.
+    originais: HashMap<String, Value>,
     usa_mapas: bool,
     usa_tiles: bool,
     mapas: Rc<HashMap<String, MapaVisto>>,
@@ -1492,6 +1516,7 @@ impl Scripts {
             escritas: Escritas::default(),
             guardados: Guardados::default(),
             lembrados: Lembrados::default(),
+            originais: originais(&fontes, cena),
             usa_mapas: fontes
                 .iter()
                 .any(|(_, t)| t.contains(":tamanho_do_mapa(") || t.contains(":tile_em(")),
@@ -2359,6 +2384,8 @@ impl Scripts {
                         self.nascer(cena, id, &modelo, l, Some((x, y)), vel, saida);
                     } else if let Some(origem) = cena.find(&modelo).map(|e| e.id) {
                         self.copiar(cena, id, origem, (x, y), vel, saida);
+                    } else if let Some(v) = self.originais.get(&modelo).cloned() {
+                        self.nascer(cena, id, &modelo, vec![v], Some((x, y)), vel, saida);
                     } else {
                         saida
                             .erros

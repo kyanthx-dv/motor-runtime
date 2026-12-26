@@ -217,7 +217,7 @@ Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("
 | `e:ler_ui("id", "opacidade")` | um campo de um elemento da interface; `nil` se o elemento não existe |
 | `e:abreviar(1540)` | texto curto: `1.5K`, `2M`, `3B`, `5T` |
 | `quando("criado", "moeda", function(e, outro) ... end)`, `quando("sumiu", ...)`, `quando("clicado", "moeda", ...)` | um objeto com esse nome ou etiqueta apareceu (também no começo da cena), sumiu ou foi clicado; sem nome, `criado`/`sumiu` valem para todos e `clicado` é o próprio objeto |
-| `e:clonar("arvore", x, y)` | com um modelo em `estado.modelos`, nasce do modelo (com os filhos); senão, copia o objeto do mapa |
+| `e:clonar("arvore", x, y)` | com um modelo em `estado.modelos`, nasce do modelo (com os filhos); senão, copia o objeto do mapa; se o último já foi destruído, copia como ele era no começo da cena |
 | `e:pintar("chao", x, y, tile)` | tile no ponto do mundo; 0 apaga |
 | `e:pintar_celula("chao", coluna, linha, tile)` | o mesmo por coluna e linha, a partir de 1 |
 | `local c, l, lado, x, y = e:tamanho_do_mapa("chao")` | colunas, linhas, tamanho do tile e o canto de cima do mapa |
