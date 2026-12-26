@@ -75,6 +75,25 @@ fn dados_comecam_em_1_e_sao_somente_leitura() {
 }
 
 #[test]
+fn copia_o_original_mesmo_depois_de_destruido() {
+    let mut c = cena();
+    let mut s = novo(
+        "function a_cada_passo(e, dt) e:clonar('modelo', 50, 60) end",
+        &c,
+    );
+    for id in c.find_all("modelo") {
+        c.destroy(id);
+    }
+    c.flush();
+    assert!(c.find("modelo").is_none());
+    let r = s.passo(&mut c, 0.1, &[], false);
+    assert!(r.erros.is_empty(), "{:?}", r.erros);
+    let id = c.find("modelo").expect("nasceu do original").id;
+    assert_eq!(c.numero(id, "Transform", "x"), Some(50.0));
+    assert_eq!(c.numero(id, "Transform", "y"), Some(60.0));
+}
+
+#[test]
 fn memoria_do_objeto_clonar_parentes_e_colisao() {
     let mut c = cena();
     let mut s = novo(
