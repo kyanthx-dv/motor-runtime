@@ -109,6 +109,11 @@ pub enum Acao {
         alvo: AlvoChamada,
         nome: String,
     },
+    /// Velocidade do tempo de um objeto (ver `ritmo`).
+    Ritmo {
+        alvo: AlvoChamada,
+        pedido: crate::ritmo::Pedido,
+    },
     /// Muda um tile de um mapa `Tiles` (ver `tilemap`): célula no ponto `onde`, `valor` = índice da paleta (0 = vazio).
     Pintar {
         mapa: String,
@@ -458,7 +463,7 @@ fn acao(
     componentes: &crate::componentes::Defs,
 ) -> Result<Acao, String> {
     let m = a.as_object().filter(|m| m.len() == 1).ok_or_else(|| {
-        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/pintar/animar/dialogo/dar_item/tirar_item/quest/dados/abrir_interface/fechar_interface/trocar_interface)")
+        format!("{onde}: cada ação tem exatamente uma chave (somar/definir/destruir/emitir/ir_para/salvar/efeito/particulas/velocidade/hit_stop/ritmo/pintar/animar/dialogo/dar_item/tirar_item/quest/dados/abrir_interface/fechar_interface/trocar_interface)")
     })?;
     let (chave, corpo) = m.iter().next().expect("len == 1");
     if let Some(alvo) = corpo.get("alvo").and_then(Value::as_str) {
@@ -692,6 +697,32 @@ fn acao(
                 alvo,
                 nome: nome.to_string(),
             })
+        }
+        "ritmo" => {
+            let m = corpo
+                .as_object()
+                .ok_or_else(|| format!("{onde}: ritmo precisa ser um objeto"))?;
+            if let Some(k) = m
+                .keys()
+                .find(|k| !["alvo", "valor", "duracao"].contains(&k.as_str()))
+            {
+                return Err(format!("{onde}: ritmo não tem a chave \"{k}\""));
+            }
+            let valor = m.get("valor").and_then(Value::as_f64);
+            let duracao = m.get("duracao").map(|d| d.as_f64().unwrap_or(f64::NAN));
+            let pedido = crate::ritmo::conferir(valor.unwrap_or(f64::NAN), duracao)
+                .map_err(|e| format!("{onde}: {e}"))?;
+            let alvo = match m.get("alvo").and_then(Value::as_str) {
+                Some("a") => AlvoChamada::A,
+                Some("b") => AlvoChamada::B,
+                Some(n) if !n.is_empty() => AlvoChamada::Nome(n.to_string()),
+                _ => {
+                    return Err(format!(
+                        "{onde}: ritmo precisa de `alvo` (\"a\", \"b\" ou o nome de uma entidade)"
+                    ))
+                }
+            };
+            Ok(Acao::Ritmo { alvo, pedido })
         }
         "interpolar" => {
             let m = corpo
@@ -957,6 +988,9 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                     } | Acao::Tintar {
                         alvo: AlvoChamada::A | AlvoChamada::B,
                         ..
+                    } | Acao::Ritmo {
+                        alvo: AlvoChamada::A | AlvoChamada::B,
+                        ..
                     } | Acao::Interpolar {
                         alvo: Some(AlvoChamada::A | AlvoChamada::B),
                         ..
@@ -967,6 +1001,7 @@ pub fn ler(estado: &Value) -> Result<Vec<Regra>, String> {
                         Acao::Chamar { alvo: AlvoChamada::Nome(n), .. }
                             | Acao::Animar { alvo: AlvoChamada::Nome(n), .. }
                             | Acao::Tintar { alvo: AlvoChamada::Nome(n), .. }
+                            | Acao::Ritmo { alvo: AlvoChamada::Nome(n), .. }
                             | Acao::Interpolar { alvo: Some(AlvoChamada::Nome(n)), .. }
                             if crate::parentes::relativo(n).is_some()
                     )
@@ -1231,6 +1266,16 @@ fn executar(
                 };
                 for id in ids {
                     saida.props.push((id, (**pedido).clone()));
+                }
+            }
+            Acao::Ritmo { alvo, pedido } => {
+                let ids = match alvo {
+                    AlvoChamada::A => vec![par.0],
+                    AlvoChamada::B => vec![par.1],
+                    AlvoChamada::Nome(n) => crate::parentes::resolver(cena, par, n),
+                };
+                for id in ids {
+                    crate::ritmo::aplicar(cena, id, *pedido);
                 }
             }
             Acao::Animar { alvo, nome } => {
@@ -2030,6 +2075,34 @@ mod testes {
         let a = c.get(id).unwrap().componente("Animacao").unwrap();
         assert_eq!(a["atual"], "ataque");
         assert_eq!(a["_forca"], true);
+    }
+
+    #[test]
+    fn acao_ritmo_abranda_o_alvo_e_confere_os_valores() {
+        let estado = |p: serde_json::Value| {
+            json!({"vars": {"n": 0}, "interface": [{"id":"b","tipo":"botao","w":40,"h":40}],
+                "regras": [{"quando":{"evento":"ui","nome":"b"},"fazer":[{"ritmo": p}]}]})
+        };
+        let bom = estado(json!({"alvo": "lobo", "valor": 0.25, "duracao": 2}));
+        let r = ler(&bom).unwrap();
+        let mut c = Cena::nova();
+        c.estado = bom;
+        let id = c
+            .create(&json!({"nome":"lobo","Transform":{"x":0,"y":0}}))
+            .unwrap();
+        let ev = ("ui".to_string(), json!({"nome":"b","tipo":"clicou"}));
+        aplicar(&r, &mut c, &Etiquetas::default(), &[ev]).unwrap();
+        assert_eq!(c.ritmo(id), 0.25);
+        for ruim in [
+            json!({"alvo": "lobo"}),
+            json!({"valor": 1}),
+            json!({"alvo": "lobo", "valor": 5}),
+            json!({"alvo": "lobo", "valor": 1, "duracao": "x"}),
+            json!({"alvo": "a", "valor": 1}),
+            json!({"alvo": "lobo", "valor": 1, "z": 1}),
+        ] {
+            assert!(ler(&estado(ruim.clone())).is_err(), "{ruim}");
+        }
     }
 
     #[test]

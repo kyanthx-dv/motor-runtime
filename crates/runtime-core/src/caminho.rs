@@ -304,6 +304,7 @@ impl Cena {
                 continue;
             };
             self.garantir_velocity(id);
+            let dt = dt * self.ritmo(id);
             while i < pontos.len() {
                 let p = pontos[i];
                 if (p.0 - tx).hypot(p.1 - ty) <= 2.0_f64.max(vel * dt) {

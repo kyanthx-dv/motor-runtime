@@ -327,6 +327,25 @@ jobs:
           "$P" --empacotar-exe examples/player_nativo/jogos/defensor-das-estrelas DefensorDasEstrelas.exe
           ./DefensorDasEstrelas.exe --auto-sair 2 | tee saida-defensor-exe.txt
           grep -q "saiu normalmente" saida-defensor-exe.txt
+          # O ícone do jogo entra no .exe: todos os tamanhos e o grupo, e o jogo continua a abrir.
+          cp -r examples/player_nativo/jogos/exemplo-arma-na-mao com-icone
+          cp examples/player_nativo/jogos/ruinas-do-eco/icone.png com-icone/assets/icone.png
+          "$P" --empacotar-exe com-icone ComIcone.exe 2> aviso-icone.txt; cat aviso-icone.txt; test ! -s aviso-icone.txt
+          ./ComIcone.exe --auto-sair 1 | grep -q "saiu normalmente"
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path ComIcone.exe).Path).ToBitmap().Save((Join-Path (Get-Location) 'icone-lido.png'))"
+          python - <<'PY'
+          import ctypes
+          k = ctypes.WinDLL('kernel32', use_last_error=True)
+          k.LoadLibraryExW.restype = ctypes.c_void_p
+          k.FindResourceW.restype = ctypes.c_void_p
+          k.FindResourceW.argtypes = [ctypes.c_void_p] * 3
+          h = k.LoadLibraryExW('ComIcone.exe', None, 2)
+          assert h, ctypes.get_last_error()
+          assert k.FindResourceW(h, 1, 14), 'sem grupo'
+          assert all(k.FindResourceW(h, i, 3) for i in range(1, 7)), 'faltam tamanhos'
+          print('icone: grupo e 6 tamanhos')
+          PY
+          echo "IMG icone $(base64 -w0 icone-lido.png)"
           "$P" --empacotar-exe examples/player_nativo/jogos/pulo-das-moedas PuloDasMoedas.exe
           ./PuloDasMoedas.exe --auto-sair 2 | tee saida-pulo-exe.txt
           grep -q "saiu normalmente" saida-pulo-exe.txt

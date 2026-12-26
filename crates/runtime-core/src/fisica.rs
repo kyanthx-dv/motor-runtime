@@ -40,6 +40,8 @@ struct Corpo {
     v: Option<(f64, f64)>,
     elast: f64,
     amort: f64,
+    /// Velocidade do tempo deste corpo (`Cena::ritmo`).
+    ritmo: f64,
     forma: Forma,
     camada: Cow<'static, str>,
     colide: Option<Vec<String>>,
@@ -467,6 +469,7 @@ impl Mundo {
         for &i in &self.moveis {
             let e = &mut self.corpos[i];
             let Some(mut v) = e.v else { continue };
+            let dt = dt * e.ritmo;
             if e.tem_body {
                 if e.inv == 0.0 {
                     continue;
@@ -759,11 +762,10 @@ impl Cena {
             fino = fino.min(medidas(&c.forma).0);
             if c.inv > 0.0 {
                 if let Some(v) = c.v {
-                    vmax = vmax.max(v.0.hypot(v.1) + dg);
+                    vmax = vmax.max((v.0.hypot(v.1) + dg).min(VEL_MAX) * c.ritmo);
                 }
             }
         }
-        let vmax = vmax.min(VEL_MAX);
         let passo = 1.0f64.max(8.0f64.min(fino / 2.0));
         let n = MAX_SUB.min(1.0f64.max((vmax * dt / passo).ceil()));
         let mut mundo = Mundo {
@@ -825,6 +827,7 @@ impl Cena {
                 lados: None,
                 sem_grav: false,
                 amort: 0.0,
+                ritmo: e.ritmo(),
                 alc: medidas(&forma).1,
                 forma,
             });
@@ -860,6 +863,7 @@ impl Cena {
             lados: lados_de(bm),
             sem_grav: truthy(bm, "semGravidade"),
             amort: num(bm, "amortecimento").unwrap_or(0.0),
+            ritmo: e.ritmo(),
             alc: medidas(&forma).1,
             forma,
         })

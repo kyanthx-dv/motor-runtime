@@ -71,6 +71,7 @@ impl Cena {
             };
             let acc = ou(self, "aceleracao", 1500.0);
             let vm = ou(self, "velMax", 300.0);
+            let dt = dt * self.ritmo(id);
             if let Some(v) = self.velocity_mut(id) {
                 v.0 += ax * acc * dt;
                 v.1 += ay * acc * dt;

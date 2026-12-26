@@ -836,7 +836,13 @@ impl Transicoes {
             }
             (Caminho::Comp(comp, campo), Valor::Num(n)) => {
                 let id = id.ok_or("a propriedade precisa de um objeto")?;
-                if cena.definir_numero(id, comp, campo, n) {
+                let posicao = |c: &str| cena.numero(id, "Transform", c).unwrap_or(0.0);
+                let mudou = match (comp.as_str(), campo.as_str()) {
+                    ("Transform", "x") => cena.mover_para(id, n, posicao("y")),
+                    ("Transform", "y") => cena.mover_para(id, posicao("x"), n),
+                    _ => cena.definir_numero(id, comp, campo, n),
+                };
+                if mudou {
                     Ok(())
                 } else {
                     Err(format!(

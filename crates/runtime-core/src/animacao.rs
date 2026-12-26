@@ -15,6 +15,7 @@ impl Cena {
     /// Avança todas as `Animacao` em `dt` segundos.
     pub fn animacao(&mut self, dt: f64) {
         for id in self.query(&["Animacao"]) {
+            let dt = dt * self.ritmo(id);
             let Some(Value::Object(a)) = self.comp_mut(id, "Animacao") else {
                 continue;
             };

@@ -258,3 +258,39 @@ fn e_guardado_nao_vale_depois_e_dados_funciona_de_qualquer_jeito() {
     assert_eq!(var(&mut c, "pontos").as_f64(), Some(30.0));
     assert_eq!(var(&mut c, "r").as_f64(), Some(4.0));
 }
+
+#[test]
+fn ritmo_abranda_o_script_do_objeto_e_volta() {
+    let (mut c, s) = rodar(
+        "function ao_iniciar(e) e:ritmo(0.5, 1) end
+         function a_cada_passo(e, dt) e.x += 10 * dt end",
+    );
+    assert!(s.erros.is_empty(), "{:?}", s.erros);
+    assert_eq!(c.ritmo(9), 0.5);
+    let mut s = novo("function a_cada_passo(e, dt) e.x += 10 * dt end", &c);
+    let antes = c.numero(9, "Transform", "x").unwrap();
+    s.passo(&mut c, 0.5, &[], false);
+    assert_eq!(c.numero(9, "Transform", "x"), Some(antes + 2.5));
+    crate::ritmo::antes(&mut c, 1.0);
+    assert_eq!(c.ritmo(9), 1.0);
+    let (_, s) = rodar("function ao_iniciar(e) e:ritmo(9) end");
+    assert!(s.erros[0].contains("ritmo"), "{:?}", s.erros);
+}
+
+#[test]
+fn filho_movido_por_script_fica_onde_foi_posto() {
+    let (mut c, s) =
+        rodar("function ao_iniciar(e) e:objeto('mao'):interpolar('Transform.x', 40, 0) end");
+    assert!(s.erros.is_empty(), "{:?}", s.erros);
+    let mut t = crate::transicoes::Transicoes::default();
+    for (id, p) in s.props {
+        t.pedir(&mut c, id, p).unwrap();
+    }
+    t.avancar(&mut c, 0.1);
+    c.avancar(0.1, (800.0, 450.0)).unwrap();
+    assert_eq!(c.numero(3, "Transform", "x"), Some(40.0));
+    // E continua a seguir o pai.
+    c.mover_para(1, 20.0, 20.0);
+    c.avancar(0.1, (800.0, 450.0)).unwrap();
+    assert_eq!(c.numero(3, "Transform", "x"), Some(50.0));
+}

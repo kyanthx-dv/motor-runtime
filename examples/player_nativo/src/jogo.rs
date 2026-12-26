@@ -1332,6 +1332,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     } else {
         crate::armas::Catalogo::default()
     };
+    carregar_texturas(
+        &mut render,
+        &cat_armas.imagens(),
+        &assets,
+        &mut texturas_troca,
+    )?;
     let mut armas = crate::armas::Armas::novo();
     // Giro extra do desenho por objeto (balas de sprite apontando para onde vão), em radianos.
     let mut rot_extra: HashMap<u64, f64> = HashMap::new();
@@ -2117,6 +2123,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 emissores = particulas::ler(&cena.estado)?;
                 filtros = crate::filtros::ler(&cena.estado)?;
                 cat_armas = crate::armas::ler(&cena.estado)?;
+                carregar_texturas(
+                    &mut render,
+                    &cat_armas.imagens(),
+                    &pk.assets,
+                    &mut texturas_troca,
+                )?;
                 armas = crate::armas::Armas::novo();
                 rot_extra.clear();
                 regras_jogo = regras::ler(&cena.estado)?;
@@ -2296,7 +2308,24 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             if m.estado.contains("armas") {
                 match crate::armas::ler(&cena.estado) {
-                    Ok(c) => cat_armas = c,
+                    Ok(c) => {
+                        // Imagem nova, que o jogo aberto não leu: a arma aparece no próximo Jogar.
+                        let imagens: Vec<String> = c
+                            .imagens()
+                            .into_iter()
+                            .filter(|i| assets_vivos.obter(i).is_some())
+                            .collect();
+                        ruim.extend(
+                            carregar_texturas(
+                                &mut render,
+                                &imagens,
+                                &assets_vivos,
+                                &mut texturas_troca,
+                            )
+                            .err(),
+                        );
+                        cat_armas = c;
+                    }
                     Err(e) => ruim.push(e),
                 }
             }
@@ -2448,6 +2477,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         registro_erros.gravar();
                     }
                 }
+                crate::ritmo::antes(&mut cena, DT_CHAMADA);
                 crate::animacao_auto::antes(&mut cena);
                 crate::ia::antes(&mut cena, DT_CHAMADA);
                 if !cat_armas.vazio() {
@@ -3382,6 +3412,44 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     })
                     .collect()
             };
+            // A arma na mão, logo à frente (ou atrás) de quem a usa.
+            let mut maos: HashMap<u64, (bool, ItemDesenho)> = HashMap::new();
+            let empunhadas = armas.na_mao(&cat_armas);
+            if !empunhadas.is_empty() {
+                for (i, (id, x, y)) in cena.posicoes().enumerate() {
+                    let Some(m) = empunhadas.get(&id) else {
+                        continue;
+                    };
+                    let (Some(&handle), Some((info, _))) =
+                        (texturas_troca.get(&m.imagem), assets_vivos.obter(&m.imagem))
+                    else {
+                        continue;
+                    };
+                    let na = nas_camadas.get(&id).copied();
+                    let vista = na.map_or(&cam, |c| &prontas[c].vista);
+                    let (x, y) = anterior.posicao(i, (x, y), alfa);
+                    let ap = trans.aparencia(id);
+                    let opaco = ap.map_or(1.0, |a| a.alfa)
+                        * na.map_or(1.0, |c| f64::from(camadas_fundo[c].opacidade));
+                    let k = (m.escala * ap.map_or(1.0, |a| a.escala)) as f32;
+                    let (w, h) = (info.largura as f32 * k, info.altura as f32 * k);
+                    let item = ItemDesenho::SpriteAlfa {
+                        alfa: (opaco * 255.0).round().clamp(0.0, 255.0) as u8,
+                        handle,
+                        recorte: None,
+                        destino: vista.retangulo(RetF {
+                            x: (x + m.dx) as f32 - w / 2.0,
+                            y: (y + m.dy) as f32 - h / 2.0,
+                            w,
+                            h,
+                        }),
+                        rotacao: m.rot,
+                        flip_x: false,
+                        flip_y: m.flip_y,
+                    };
+                    maos.insert(id, (m.atras, item));
+                }
+            }
             let mut mundo: Vec<(f64, ItemDesenho)> = Vec::with_capacity(desenhados.len());
             let mut nas: Vec<Vec<(f64, ItemDesenho)>> = vec![Vec::new(); prontas.len()];
             // `Brilho` de cada objeto, o halo dele e a luz que ele dá no escuro.
@@ -3411,8 +3479,16 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Some(c) => &mut nas[c],
                     None => &mut mundo,
                 };
+                let mao = maos.remove(&id);
+                let (atras, frente) = match mao {
+                    Some((true, m)) => (Some(m), None),
+                    Some((false, m)) => (None, Some(m)),
+                    None => (None, None),
+                };
+                mundo.extend(atras.map(|m| (y, m)));
                 let Some(c) = trans.contorno(id) else {
                     mundo.push((y, item));
+                    mundo.extend(frente.map(|m| (y, m)));
                     continue;
                 };
                 let traco = contorno_do_item(&mut render, &item, &c, zoom as f32)?;
@@ -3423,6 +3499,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     mundo.push((y, item));
                     mundo.extend(traco.map(|t| (y, t)));
                 }
+                mundo.extend(frente.map(|m| (y, m)));
             }
             if ordenar_y {
                 // Estável: objetos na mesma altura mantêm a ordem da cena.

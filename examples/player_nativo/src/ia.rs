@@ -218,6 +218,7 @@ pub fn antes(cena: &mut Cena, dt: f64) {
         if c.modo == Modo::Patrulhar && ve != cacando {
             cena.definir_livre(id, "IA", "_cacando", Value::Bool(ve));
         }
+        let dt = dt * cena.ritmo(id);
         let mut t = ia.get("_t").and_then(Value::as_f64).unwrap_or(0.0) - dt;
         let mapa = c
             .mapa

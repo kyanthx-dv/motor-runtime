@@ -7,6 +7,9 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap};
 
+/// Limite de `Ritmo.valor`.
+pub const RITMO_MAX: f64 = 4.0;
+
 /// Maior inteiro exato em f64 (2^53 - 1). O JS aceita ids maiores; o contrato recusa (estreitamento).
 const ID_MAX: f64 = 9_007_199_254_740_991.0;
 
@@ -152,6 +155,17 @@ pub struct Cena {
 impl Default for Cena {
     fn default() -> Self {
         Self::nova()
+    }
+}
+
+impl Entidade {
+    /// Ver `Cena::ritmo`.
+    pub(crate) fn ritmo(&self) -> f64 {
+        self.componentes
+            .get("Ritmo")
+            .and_then(|r| r.get("valor"))
+            .and_then(Value::as_f64)
+            .map_or(1.0, |v| v.clamp(0.0, RITMO_MAX))
     }
 }
 
@@ -389,6 +403,44 @@ impl Cena {
             ("Transform", "py") => e.prev.map(|t| t.1).or_else(json),
             _ => json(),
         }
+    }
+
+    /// Põe o objeto em `(x, y)` do mundo. Num filho, muda a distância ao pai (`Pai.dx/dy`): sem isso a hierarquia
+    /// desfazia a mudança no passo seguinte.
+    pub fn mover_para(&mut self, id: u64, x: f64, y: f64) -> bool {
+        if !(x.is_finite() && y.is_finite()) {
+            return false;
+        }
+        if self
+            .entidades
+            .get(&id)
+            .is_none_or(|e| e.transform.is_none())
+        {
+            return false;
+        }
+        let pai = self.entidades.get(&id).and_then(|e| e.pai());
+        let onde = pai.and_then(|p| self.entidades.get(&p)?.transform);
+        if let (Some(p), Some((px, py))) = (pai, onde) {
+            let rot = self.numero(p, "Transform", "rot").unwrap_or(0.0);
+            let (mut dx, mut dy) = (x - px, y - py);
+            if let Some(Value::Object(m)) = self.comp_mut(id, "Pai") {
+                if m.get("girar") == Some(&Value::Bool(true)) {
+                    let (c, s) = (rot.cos(), rot.sin());
+                    (dx, dy) = (dx * c + dy * s, dy * c - dx * s);
+                }
+                m.insert("dx".to_string(), Value::from(dx));
+                m.insert("dy".to_string(), Value::from(dy));
+            }
+        }
+        if let Some(e) = self.entidades.get_mut(&id) {
+            e.transform = Some((x, y));
+        }
+        true
+    }
+
+    /// `Ritmo.valor`: a velocidade do tempo deste objeto (0 a 4; 1, ou sem o componente, é o normal).
+    pub fn ritmo(&self, id: u64) -> f64 {
+        self.entidades.get(&id).map_or(1.0, |e| e.ritmo())
     }
 
     /// Troca um campo (número, booleano ou texto) de um componente genérico, só se ele JÁ existe e o novo valor é do
