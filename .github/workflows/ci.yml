@@ -574,6 +574,8 @@ jobs:
       - name: APK-base (com x86_64, para o emulador)
         run: ABIS="arm64-v8a armeabi-v7a x86_64" examples/player_nativo/android/base.sh "$PWD/base.apk"
       - name: Exportar como o editor
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           set -euo pipefail
           cargo build --locked --release --manifest-path examples/player_nativo/Cargo.toml --features bundled --bin player
