@@ -74,29 +74,34 @@ impl Entidade {
         m.insert("id".to_string(), Value::from(self.id));
         m.insert("nome".to_string(), Value::from(self.nome.clone()));
         for (k, v) in &self.componentes {
-            let valor = match (k.as_str(), self.transform, self.velocity) {
-                ("Transform", Some((x, y)), _) => {
-                    let mut j = juntar(v, ("x", x), ("y", y));
-                    if let (Some((px, py)), Value::Object(m)) = (self.prev, &mut j) {
-                        m.insert("px".to_string(), Value::from(px));
-                        m.insert("py".to_string(), Value::from(py));
-                    }
-                    j
-                }
-                ("Velocity", _, Some((vx, vy))) => juntar(v, ("vx", vx), ("vy", vy)),
-                _ => v.clone(),
-            };
-            m.insert(k.clone(), valor);
+            m.insert(k.clone(), self.completo(k, v));
         }
         Value::Object(m)
     }
 
+    /// Cópia de um componente, com os campos tipados de volta no lugar.
+    fn completo(&self, k: &str, v: &Value) -> Value {
+        match (k, self.transform, self.velocity) {
+            ("Transform", Some((x, y)), _) => {
+                let mut j = juntar(v, ("x", x), ("y", y));
+                if let (Some((px, py)), Value::Object(m)) = (self.prev, &mut j) {
+                    m.insert("px".to_string(), Value::from(px));
+                    m.insert("py".to_string(), Value::from(py));
+                }
+                j
+            }
+            ("Velocity", _, Some((vx, vy))) => juntar(v, ("vx", vx), ("vy", vy)),
+            _ => v.clone(),
+        }
+    }
+
     /// Um componente como JSON (com `x/y` e `vx/vy` de volta no lugar).
     pub fn componente(&self, nome: &str) -> Option<Value> {
-        match self.para_json() {
-            Value::Object(m) if nome != "id" && nome != "nome" => m.get(nome).cloned(),
-            _ => None,
+        if nome == "id" || nome == "nome" {
+            return None;
         }
+        // Só este: copiar a entidade inteira para ler um componente custava quase tudo do passo dos scripts.
+        Some(self.completo(nome, self.componentes.get(nome)?))
     }
 
     /// Id do pai, se houver `Pai` válido.
@@ -142,6 +147,8 @@ pub struct Cena {
     pub passos: u64,
     /// Poda de pares da física por grade espacial. O resultado é idêntico em qualquer modo; só muda o caminho de cálculo.
     pub fisica_grade: ModoGrade,
+    /// Maior velocidade que a física deixa (pixels por segundo). Quem hospeda pode subir; os subpassos acompanham.
+    pub vel_max: f64,
     /// Eixos de entrada (x, y) em [-1, 1] para o `controles`; quem hospeda o loop atualiza antes de cada passo.
     pub entrada: (f64, f64),
     /// Decisão do modo `Auto`, válida por alguns passos: (passos até reavaliar, usar a grade?).
@@ -183,6 +190,7 @@ impl Cena {
             tempo: 0.0,
             passos: 0,
             fisica_grade: ModoGrade::Auto,
+            vel_max: crate::fisica::VEL_MAX,
             entrada: (0.0, 0.0),
             grade_cache: (0, false),
             eventos: Vec::new(),

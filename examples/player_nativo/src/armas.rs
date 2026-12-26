@@ -48,8 +48,8 @@ use runtime_core::Cena;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-const MAX_ARMAS: usize = 32;
-const MAX_PROJETEIS: usize = 120;
+const MAX_ARMAS: usize = 128;
+const MAX_PROJETEIS: usize = 600;
 const DUR_EMPURRAO: f64 = 0.18;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1709,7 +1709,7 @@ mod testes {
     #[test]
     fn erros_claros_do_catalogo() {
         let ruim = |a: Value| ler(&json!({"armas": a})).unwrap_err();
-        assert!(ruim(json!({})).contains("1 a 32"));
+        assert!(ruim(json!({})).contains("1 a 128"));
         assert!(ruim(json!({"Mau": {"tipo": "corpo"}})).contains("id inválido"));
         assert!(ruim(json!({"a": {"dano": 1}})).contains("falta `tipo`"));
         assert!(ruim(json!({"a": {"tipo": "laser"}})).contains("desconhecido"));

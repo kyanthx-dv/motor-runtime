@@ -15,13 +15,13 @@
 //! - Objetivo: `variavel` (número de `estado.vars`) ou `item` (o `item_<id>` do inventário), mais `alvo` (inteiro >= 1).
 //!   O progresso é contado a partir da variável (não zera ao iniciar): para "colete 3 a partir de agora", zere antes.
 //! - O quadro (canto de cima, à direita) lista as quests ativas com "Texto 2/3". Para desenhar o seu, use
-//!   `quest_<id>` e os textos `quest_<id>_o1`..`_o3`, e `"_quadro": false` dentro de `quests`.
+//!   `quest_<id>` e os textos `quest_<id>_o1`..`_o8`, e `"_quadro": false` dentro de `quests`.
 //! - O estado vai para `estado.persistir` sozinho (como nos itens). Declare as mesmas quests em toda cena que as usa.
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 pub const MAX_QUESTS: usize = 8;
-pub const MAX_OBJETIVOS: usize = 3;
+pub const MAX_OBJETIVOS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Objetivo {

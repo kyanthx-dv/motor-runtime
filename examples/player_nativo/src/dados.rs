@@ -15,14 +15,14 @@
 //! - Scripts leem `dados.placar[0]`, `dados.loja.pocao` e escrevem com `e.dados_empurrar("placar", 10)`,
 //!   `e.dados_remover`, `e.dados_limpar`, `e.dados_definir`, `e.dados_apagar`, `e.dados_somar`.
 //! - `persistir_dados: ["placar"]` grava essas entradas no save, junto das variáveis de `persistir`.
-//! - Limites: 64 KB no total, 6 níveis, 1024 itens por lista, 256 chaves por tabela, texto de até 256 letras.
+//! - Limites: 64 KB no total, 6 níveis, 4096 itens por lista, 1024 chaves por tabela, texto de até 256 letras.
 use runtime_core::Cena;
 use serde_json::{Map, Value};
 
 pub const MAX_BYTES: usize = 64 * 1024;
 const MAX_PROF: usize = 6;
-const MAX_LISTA: usize = 1024;
-const MAX_CHAVES: usize = 256;
+const MAX_LISTA: usize = 4096;
+const MAX_CHAVES: usize = 1024;
 const MAX_TEXTO: usize = 256;
 
 /// Uma mudança pedida (por regra ou script).
@@ -455,7 +455,7 @@ mod testes {
         }
         assert!(aplicar(&mut c, "placar", &Op::Empurrar(json!(1)))
             .unwrap_err()
-            .contains("1024"));
+            .contains("4096"));
         let mut c = cena();
         let texto = "a".repeat(250);
         let mut erro = None;

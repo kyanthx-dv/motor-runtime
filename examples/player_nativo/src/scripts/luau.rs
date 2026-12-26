@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// Teto de memória de cada arquivo de script (cada um tem o seu Lua: um não derruba o outro).
-const MEMORIA: usize = 4 * 1024 * 1024;
+const MEMORIA: usize = 16 * 1024 * 1024;
 /// Rede de segurança para o que a contagem de passos não vê (ex.: juntar textos enormes em laço).
 const PRAZO: Duration = Duration::from_millis(500);
 /// Maior texto que um script entrega ao player (o mesmo teto dos scripts Rhai).
@@ -41,6 +41,8 @@ pub(super) struct Script {
     resta: Rc<Cell<u64>>,
     prazo: Rc<Cell<Instant>>,
     ganchos: Vec<(Gancho, Function)>,
+    /// O nome da função de todo passo, já como texto do Lua.
+    passo: mlua::String,
 }
 
 /// `quando`/`a_cada` do arquivo, na ordem; `None` depois da carga (registrar no meio do jogo é erro).
@@ -152,25 +154,32 @@ impl Script {
         });
         preparar_globais(&lua)?;
         preparar_eventos(&lua)?;
+        // Antes do `sandbox`, que esconde a tabela atrás de outra.
+        let globais = lua.create_table()?;
+        for par in lua.globals().pairs::<L, L>() {
+            let (k, v) = par?;
+            globais.raw_set(k, v)?;
+        }
         lua.sandbox(true)?;
         lua.set_app_data(Vivos::default());
         lua.set_app_data(Ativo(None));
         lua.set_app_data(Registro(Some(Vec::new())));
 
-        let env = lua.create_table()?;
-        let meta = lua.create_table()?;
-        let globais = lua.globals();
-        meta.set(
+        // Os nomes do Lua (`math`, `quando`...) vêm direto da tabela; só um nome que lá não está chega à função.
+        let dinamico = lua.create_table()?;
+        dinamico.set(
             "__index",
-            lua.create_function(move |lua, (_, k): (Table, L)| {
-                if let L::String(n) = &k {
-                    if matches!(n.to_str().as_deref(), Ok("dados" | "data")) {
-                        return dados(lua);
-                    }
-                }
-                globais.get::<L>(k)
+            lua.create_function(|lua, (_, k): (Table, L)| match &k {
+                L::String(n) if matches!(n.to_str().as_deref(), Ok("dados" | "data")) => dados(lua),
+                _ => Ok(L::Nil),
             })?,
         )?;
+        dinamico.set("__metatable", false)?;
+        globais.set_metatable(Some(dinamico))?;
+        globais.set_readonly(true);
+        let env = lua.create_table()?;
+        let meta = lua.create_table()?;
+        meta.set("__index", globais)?;
         env.set_metatable(Some(meta))?;
         lua.load(texto)
             .set_name(format!("@{caminho}"))
@@ -181,6 +190,7 @@ impl Script {
             .and_then(|mut r| r.0.take())
             .unwrap_or_default();
         Ok(Script {
+            passo: lua.create_string("a_cada_passo")?,
             lua,
             env,
             resta,
@@ -220,7 +230,11 @@ impl Script {
         arg: Option<&Arg>,
         foto: &Foto,
     ) -> mlua::Result<()> {
-        let f: Function = self.env.raw_get(funcao)?;
+        let f: Function = if funcao == "a_cada_passo" {
+            self.env.raw_get(&self.passo)?
+        } else {
+            self.env.raw_get(funcao)?
+        };
         self.direto(&f, ent, arg, foto)
     }
 
@@ -957,11 +971,10 @@ fn tabela(t: Table, onde: &str) -> mlua::Result<Map<String, Value>> {
 /// Ids dos objetos com este nome ou etiqueta (vazio = todos), em ordem.
 fn achados(e: &Ent, quem: &str) -> Vec<u64> {
     let a = Rc::clone(&e.0.borrow().arvore);
-    let mut v: Vec<u64> = a
-        .iter()
-        .filter(|(_, n)| quem.is_empty() || n.nome == quem || n.etiquetas.iter().any(|t| t == quem))
-        .map(|(id, _)| *id)
-        .collect();
+    if !quem.is_empty() {
+        return a.por_nome.get(quem).cloned().unwrap_or_default();
+    }
+    let mut v: Vec<u64> = a.keys().copied().collect();
     v.sort_unstable();
     v
 }

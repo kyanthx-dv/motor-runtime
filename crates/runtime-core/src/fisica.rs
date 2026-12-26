@@ -10,7 +10,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::BuildHasherDefault;
 
-const VEL_MAX: f64 = 1600.0;
+/// Limite de velocidade quando ninguém escolhe outro (`Cena::vel_max`).
+pub(crate) const VEL_MAX: f64 = 1600.0;
 const REPOUSO: f64 = 25.0;
 const ITERACOES: usize = 3;
 const MAX_SUB: f64 = 32.0;
@@ -460,6 +461,7 @@ struct Mundo {
     solidos: Vec<usize>,
     g: (f64, f64),
     modo: ModoGrade,
+    vel_max: f64,
     /// Decisão do modo `Auto` (None = ainda não decidida neste passo).
     auto: Option<bool>,
 }
@@ -483,9 +485,9 @@ impl Mundo {
                 v.1 *= f;
             }
             let s = v.0.hypot(v.1);
-            if s > VEL_MAX {
-                v.0 *= VEL_MAX / s;
-                v.1 *= VEL_MAX / s;
+            if s > self.vel_max {
+                v.0 *= self.vel_max / s;
+                v.1 *= self.vel_max / s;
             }
             e.x += v.0 * dt;
             e.y += v.1 * dt;
@@ -762,7 +764,7 @@ impl Cena {
             fino = fino.min(medidas(&c.forma).0);
             if c.inv > 0.0 {
                 if let Some(v) = c.v {
-                    vmax = vmax.max((v.0.hypot(v.1) + dg).min(VEL_MAX) * c.ritmo);
+                    vmax = vmax.max((v.0.hypot(v.1) + dg).min(self.vel_max) * c.ritmo);
                 }
             }
         }
@@ -774,6 +776,7 @@ impl Cena {
             solidos,
             g: gv,
             modo: self.fisica_grade,
+            vel_max: self.vel_max,
             // A decisão do modo Auto vale por REAVALIAR passos; antes disso reaproveita a anterior.
             auto: if self.grade_cache.0 > 0 {
                 Some(self.grade_cache.1)

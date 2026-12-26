@@ -22,10 +22,10 @@ use runtime_core::Cena;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
-pub const MAX_CENAS: usize = 32;
+pub const MAX_CENAS: usize = 256;
 pub const MAX_NOME: usize = 40;
-pub const MAX_PERSISTIR: usize = 32;
-const MAX_SAVE: u64 = 128 * 1024;
+pub const MAX_PERSISTIR: usize = 256;
+const MAX_SAVE: u64 = 1024 * 1024;
 const PREFIXO_DADOS: &str = "dados:";
 const PROIBIDAS_NAS_EXTRAS: &[&str] = &[
     "tela",
@@ -378,7 +378,7 @@ mod testes {
         assert!(ler_cenas(&json!({"nome_da_cena": "menu", "cenas": ["menu"]})).is_err());
         assert!(nome_da_principal(&json!({"nome_da_cena": "Meu Menu"})).is_err());
         assert!(ler_cenas(&json!({"cenas":[1]})).is_err());
-        let muitas: Vec<String> = (0..33).map(|i| format!("c{i}")).collect();
+        let muitas: Vec<String> = (0..=MAX_CENAS).map(|i| format!("c{i}")).collect();
         assert!(ler_cenas(&json!({"cenas":muitas})).is_err());
         assert!(ler_persistir(&json!({"vars":{},"persistir":["x"]})).is_err());
         assert!(ler_persistir(&json!({"vars":{"x":[1]},"persistir":["x"]})).is_err());

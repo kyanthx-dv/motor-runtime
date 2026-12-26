@@ -30,8 +30,8 @@ use runtime_core::Cena;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
-const MAX_COMPONENTES: usize = 32;
-const MAX_ATRIBUTOS: usize = 16;
+const MAX_COMPONENTES: usize = 128;
+const MAX_ATRIBUTOS: usize = 32;
 const MAX_COMANDOS: usize = 16;
 const MAX_ACOES: usize = 16;
 /// Chamadas executadas por passo (o excedente é descartado, com erro): trava contra laços sem fim.

@@ -52,6 +52,9 @@ Jogo vitrine: `examples/player_nativo/jogos/ruinas-do-eco` (gerador `gerar.py`, 
 ## Ainda não feito
 
 - Armas: soltar/largar arma no chão ainda não existe.
+- Muitos objetos encostados uns nos outros (milhares num monte) ainda pesam na física; espalhados, não. Medir scripts: `cargo run --release --no-default-features --example medir_scripts`.
+- Multijogador: só depois de a app lançar (plano do usuário). Em código novo, não assumir um só jogador nem um só comando, e manter o estado do jogo (`Cena`) separado do desenho.
+- Ao subir um limite, ponha o máximo em `tests/nos_limites.rs`: já houve lista de tamanho fixo que fechava o jogo.
 - O jogo abre com arquivos ou referências em falta (`remendos.rs`; aviso no registro de erros). Cor incompleta e tamanho 0 também não impedem; tipo ou chave desconhecida ainda é erro.
 - Componentes fase 2: chamadas síncronas com valor de retorno e limites de profundidade (arriscado; PR próprio, testes pesados, não fazer merge sem revisão).
 - Listas/tabelas ficam em `estado.dados` (fora de `estado.vars`, de propósito: o núcleo mantém o contrato número/texto/booleano); suporte a gamepad só validado por testes.

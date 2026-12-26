@@ -14,16 +14,16 @@
 //!     ]}}
 //! ```
 //! - Regra `{"dialogo": {"nome": "velho"}}` abre o diálogo. As falas vão em ordem; `id` dá nome a uma fala para `ir`.
-//! - `escolhas` (até 4): cada uma pode ter `ir` (id de uma fala, ou `"fim"`; sem `ir`, segue para a próxima) e `emitir`.
+//! - `escolhas` (até 6): cada uma pode ter `ir` (id de uma fala, ou `"fim"`; sem `ir`, segue para a próxima) e `emitir`.
 //!   Uma fala também aceita `emitir` (dispara ao aparecer) e `ir` (pula para outra em vez da seguinte).
 //! - `emitir: "x"` vira o gatilho de regra `{"evento":"componente","nome":"dialogo.x"}`; ao fechar sai `dialogo.fim`.
-//! - Teclas: Espaço/Enter/E avançam (e completam o texto que ainda está aparecendo), setas ou W/S escolhem, 1 a 4 também.
+//! - Teclas: Espaço/Enter/E avançam (e completam o texto que ainda está aparecendo), setas ou W/S escolhem, 1 a 6 também.
 //!   Clique ou toque na caixa avança; nas opções, escolhe.
 //! - `velocidade`: letras por segundo (padrão 45; 0 = tudo de uma vez). `congela`: o jogo para enquanto a caixa está aberta
 //!   (padrão true). `colunas`: letras por linha antes de quebrar (padrão 56, de 10 a 200); cada fala cabe em 3 linhas.
 //! - A caixa padrão entra sozinha na interface. `"interface": "propria"` desliga isso: você desenha com as variáveis
-//!   `dialogo_aberto`, `dialogo_quem`, `dialogo_l1`..`dialogo_l3`, `dialogo_op1`..`dialogo_op4`, `dialogo_sel`.
-//!   Para a caixa própria receber clique, use os ids `dialogo_caixa` e `dialogo_op1`..`dialogo_op4`.
+//!   `dialogo_aberto`, `dialogo_quem`, `dialogo_l1`..`dialogo_l3`, `dialogo_op1`..`dialogo_op6`, `dialogo_sel`.
+//!   Para a caixa própria receber clique, use os ids `dialogo_caixa` e `dialogo_op1`..`dialogo_op6`.
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -47,8 +47,16 @@ fn vertical(estado: &Value) -> bool {
 }
 /// A voz (`som_letra`) toca a cada tantas letras reveladas.
 const LETRAS_POR_SOM: f32 = 3.0;
-pub const MAX_ESCOLHAS: usize = 4;
-const MAX_FALAS: usize = 64;
+pub const MAX_ESCOLHAS: usize = 6;
+const OPCOES: [&str; MAX_ESCOLHAS] = [
+    "dialogo_op1",
+    "dialogo_op2",
+    "dialogo_op3",
+    "dialogo_op4",
+    "dialogo_op5",
+    "dialogo_op6",
+];
+const MAX_FALAS: usize = 512;
 const MAX_NOS: usize = 256;
 const MAX_TEXTO: usize = 400;
 
@@ -348,6 +356,8 @@ const VARS: &[(&str, Inicial)] = &[
     ("dialogo_op2", || json!("")),
     ("dialogo_op3", || json!("")),
     ("dialogo_op4", || json!("")),
+    ("dialogo_op5", || json!("")),
+    ("dialogo_op6", || json!("")),
     ("dialogo_sel", || json!(1)),
     ("dialogo_n", || json!(0)),
     ("dialogo_retrato", || json!(0)),
@@ -494,7 +504,7 @@ fn caixa_padrao(
         filhos.push(json!({"tipo": "imagem", "arquivo": arq, "w": 24, "h": 24, "ancora": "topo_dir", "x": -12, "y": 10,
             "se": [{"variavel": "dialogo_icone", "op": "==", "valor": i + 1}]}));
     }
-    for k in 1..=4 {
+    for k in 1..=MAX_ESCOLHAS as u32 {
         for n in 1..=k {
             filhos.push(opcao(n, k));
         }
@@ -693,7 +703,7 @@ impl Controle {
         }
     }
 
-    /// Escolhe a opção `n` (1 a 4). Só vale com o texto completo.
+    /// Escolhe a opção `n` (1 a 6). Só vale com o texto completo.
     pub fn escolher(&mut self, n: usize) {
         if !self.aberto() || self.digitando() {
             return;
@@ -738,7 +748,7 @@ impl Controle {
         }
         let mut v: Vec<(&'static str, Value)> = vec![("dialogo_aberto", json!(self.aberto()))];
         let mut linhas = vec![String::new(); self.d.max_linhas];
-        let mut ops = [String::new(), String::new(), String::new(), String::new()];
+        let mut ops: [String; MAX_ESCOLHAS] = std::array::from_fn(|_| String::new());
         let mut quem = String::new();
         if let Some(n) = self.no() {
             quem = n.quem.clone();
@@ -764,10 +774,7 @@ impl Controle {
             v.push((VARS_LINHAS[i], json!(l)));
         }
         for (i, o) in ops.iter().enumerate() {
-            v.push((
-                ["dialogo_op1", "dialogo_op2", "dialogo_op3", "dialogo_op4"][i],
-                json!(o),
-            ));
+            v.push((OPCOES[i], json!(o)));
         }
         let (retrato, icone) = self.no().map_or((0, 0), |n| (n.retrato, n.icone));
         v.push(("dialogo_retrato", json!(retrato)));

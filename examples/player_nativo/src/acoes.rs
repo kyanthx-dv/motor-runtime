@@ -18,7 +18,7 @@
 use serde_json::Value;
 
 pub const EMBUTIDAS: [&str; 5] = ["esquerda", "direita", "cima", "baixo", "acao"];
-const MAX_ACOES: usize = 16;
+const MAX_ACOES: usize = 64;
 const MAX_FONTES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -194,7 +194,7 @@ mod testes {
     #[test]
     fn limite_de_acoes() {
         let mut m = serde_json::Map::new();
-        for i in 0..17 {
+        for i in 0..=MAX_ACOES {
             m.insert(format!("a{i}"), json!({"teclas": ["J"]}));
         }
         assert!(ler(&json!({"acoes": m})).unwrap_err().contains("no máximo"));

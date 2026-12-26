@@ -171,7 +171,7 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | Chamada | O que faz |
 |---|---|
 | `falar("Ana", "Oi!")` | abre a caixa de fala e espera ela fechar. Texto longo vira várias caixas |
-| `local r = perguntar("Ana", "Vamos?", "Sim", "Não")` | fala com 1 a 4 respostas; espera e devolve o número da escolhida |
+| `local r = perguntar("Ana", "Vamos?", "Sim", "Não")` | fala com 1 a 6 respostas; espera e devolve o número da escolhida |
 | `e:ir_para("caverna", "circulo", 0.5)` | troca de cena (`estado.cenas`, ou `"principal"`); efeito e segundos opcionais (`fade`, `seco`, `cortina_esq/dir/cima/baixo`, `circulo`) |
 | `e:reiniciar_cena()` | recomeça a cena |
 | `e:pausar()` | abre o menu de pausa |
