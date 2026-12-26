@@ -62,10 +62,13 @@ case "$1" in
     set +o pipefail
     yes | "$GESTOR/sdkmanager" --install "$IMAGEM" emulator platform-tools > /dev/null
     set -o pipefail
+    # O gestor e o emulador nem sempre procuram na mesma pasta.
+    export ANDROID_AVD_HOME="$HOME/avd"
+    mkdir -p "$ANDROID_AVD_HOME"
     echo no | "$GESTOR/avdmanager" create avd --force -n prova -k "$IMAGEM"
     ADB="$SDK/platform-tools/adb"
     "$SDK/emulator/emulator" -avd prova -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulador.txt 2>&1 &
-    timeout 420 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+    timeout 420 "$ADB" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { cat emulador.txt; exit 1; }
     "$ADB" root
     sleep 5
     "$ADB" wait-for-device
