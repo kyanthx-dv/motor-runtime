@@ -31,7 +31,7 @@ for abi in $ABIS; do
   alvo_=$(echo "$alvo" | tr '-' '_')
   # `max-page-size`: aparelhos novos têm páginas de 16 KB e recusam bibliotecas de 4 KB.
   env "CARGO_TARGET_${var}_LINKER=$BIN/$clang" "CC_${alvo_}=$BIN/$clang" "CXX_${alvo_}=$BIN/$clang++" "AR_${alvo_}=$BIN/llvm-ar" \
-    CXXSTDLIB=c++_static RUSTFLAGS="-L native=$OBRA/ndklibs/$abi -C link-arg=-lc++abi -C link-arg=-Wl,-z,max-page-size=16384" \
+    CXXSTDLIB=c++_static CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 RUSTFLAGS="-L native=$OBRA/ndklibs/$abi -C link-arg=-lc++abi -C link-arg=-Wl,-z,max-page-size=16384" \
     cargo build --locked --release --manifest-path "$PLAYER/Cargo.toml" --lib --target "$alvo"
   mkdir -p "$A/jniLibs/$abi"
   cp "$OBRA/ndklibs/$abi/libSDL2.so" "$A/jniLibs/$abi/"
@@ -51,6 +51,9 @@ sed -i "s/applicationId '[^']*'/applicationId 'dev.veyra.base'/; s/versionName '
 sed -i 's/android:label="[^"]*"/android:label="VEYRA_NOME_DO_JOGO"/' "$A/AndroidManifest.xml"
 # Os nomes dos arquivos em `res/` têm de ficar inteiros: é por eles que o ícone é trocado.
 echo 'android.enableResourceOptimizations=false' >> "$OBRA/android/gradle.properties"
+# Bibliotecas comprimidas dentro do APK: menos de metade para baixar (o Android abre-as ao instalar).
+sed -i "s/^android {/android {\n    packaging { jniLibs { useLegacyPackaging true } }/" "$OBRA/android/app/build.gradle"
+grep -q useLegacyPackaging "$OBRA/android/app/build.gradle"
 cd "$OBRA/android"
 gradle --no-daemon assembleRelease
 mkdir -p "$(dirname "$SAIDA")"
