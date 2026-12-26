@@ -89,6 +89,8 @@ case "$1" in
     # Com outra assinatura, ou com um número de versão menor, o Android recusa: é a regra que a exportação avisa.
     if "$ADB" install -r apks/outra-chave.apk; then echo "devia recusar outra chave"; exit 1; fi
     if "$ADB" install -r apks/v1.apk; then echo "devia recusar uma versão antiga"; exit 1; fi
+    # As telas no registro, como no CI do editor.
+    for t in v1 v2; do echo "IMG $t $(base64 -w0 "apks/tela-$t.png")"; done
     "$ADB" emu kill || true
     ;;
 esac
