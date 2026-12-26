@@ -839,12 +839,22 @@ fn carregar_pacote(origem: &str, cena: Option<&str>) -> Result<pacote::Pacote, S
         if cena.is_some() {
             texto = crate::tela::herdar_orientacao(texto, &ler_cena(origem, None)?);
         }
-        pacote::carregar_texto_com_assets(&texto, |rel| ler_asset(origem, rel))
+        pacote::abrir_texto_com_assets(&texto, |rel| ler_asset(origem, rel))
     }
     #[cfg(not(target_os = "android"))]
     {
         crate::empacotar::carregar_origem_cena(origem, cena)
     }
+}
+
+/// O que faltava no jogo e foi remendado para ele abrir.
+fn anotar_avisos(registro: &mut crate::erros::Registro, cena: &str, avisos: &[String]) {
+    for a in avisos {
+        if registro.registrar(cena, "jogo", a) {
+            eprintln!("player: aviso: cena {cena}: {a}");
+        }
+    }
+    registro.gravar();
 }
 
 /// Troca o cursor do mouse. `None` = a seta normal do sistema.
@@ -949,10 +959,14 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     // O pacote é lido antes da janela: a orientação do jogo decide o formato dela e trava o celular.
-    let pacote_lido = match &op.pacote {
+    let mut pacote_lido = match &op.pacote {
         Some(origem) => Some(carregar_pacote(origem, None)?),
         None => None,
     };
+    let avisos_da_carga = pacote_lido
+        .as_mut()
+        .map(|pk| std::mem::take(&mut pk.avisos))
+        .unwrap_or_default();
     // No celular (de verdade ou simulado) não há tela cheia, F10/F11 nem "Sair" no menu.
     let celular = op.celular.is_some();
     let aparelho = cfg!(target_os = "android") || celular;
@@ -1125,6 +1139,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     // Erros de execução: nunca derrubam o jogo; o editor lê o arquivo de `--erros` (contador e origem de cada um).
     let mut registro_erros =
         crate::erros::Registro::novo(op.erros.as_ref().map(std::path::PathBuf::from));
+    anotar_avisos(&mut registro_erros, "principal", &avisos_da_carga);
     // HUD de jogo: validado uma vez na carga (erro explícito, como os assets).
     let mut hud_elementos = if modo_pacote {
         hud_jogo::ler(&cena.estado)?
@@ -1198,7 +1213,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     conferir_teclas(&scripts)?;
     // Cenas e progresso (ver `progresso`): a lista, as variáveis que passam de uma cena para a outra e o save.
     // As outras cenas são lidas e conferidas já aqui, para o erro aparecer na abertura e não no meio da partida.
-    let cenas_extra = if modo_pacote {
+    let mut cenas_extra = if modo_pacote {
         progresso::ler_cenas(&cena.estado)?
     } else {
         Vec::new()
@@ -1227,27 +1242,42 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     }
     if let Some(origem) = &op.pacote {
         let mut destinos = regras::destinos(&regras_jogo);
+        let mut quebradas: Vec<String> = Vec::new();
         for n in &cenas_extra {
-            let pk = carregar_pacote(origem, Some(n)).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            progresso::conferir_extra(&pk.cena.estado, n)?;
-            cursor::cena_usa_menu(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            progresso::conferir_persistidas(&pk.cena.estado, &persistir, n, &cena.estado)?;
-            let r = regras::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            hud_jogo::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            crate::interfaces::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            crate::luz::conferir(&pk.cena).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            crate::camadas::ler(&pk.cena.estado).map_err(|e| format!("cena \"{n}\": {e}"))?;
-            for d in regras::destinos(&r) {
-                if !destinos.contains(&d) {
-                    destinos.push(d);
+            let conferida = carregar_pacote(origem, Some(n)).and_then(|pk| {
+                let e = &pk.cena.estado;
+                progresso::conferir_extra(e, n)?;
+                cursor::cena_usa_menu(e)?;
+                progresso::conferir_persistidas(e, &persistir, n, &cena.estado)?;
+                let r = regras::ler(e)?;
+                hud_jogo::ler(e)?;
+                crate::interfaces::ler(e)?;
+                crate::luz::conferir(&pk.cena)?;
+                crate::camadas::ler(e)?;
+                Ok((regras::destinos(&r), pk.avisos))
+            });
+            // Uma cena que não abre fica de fora; as outras continuam a funcionar.
+            match conferida {
+                Ok((novos, avisos)) => {
+                    anotar_avisos(&mut registro_erros, n, &avisos);
+                    for d in novos {
+                        if !destinos.contains(&d) {
+                            destinos.push(d);
+                        }
+                    }
+                }
+                Err(e) => {
+                    let e = format!("esta cena não abre: {e}");
+                    anotar_avisos(&mut registro_erros, n, &[e]);
+                    quebradas.push(n.clone());
                 }
             }
         }
+        cenas_extra.retain(|n| !quebradas.contains(n));
         for d in destinos {
-            if d != principal && !cenas_extra.contains(&d) {
-                return Err(format!(
-                    "regra ir_para: a cena \"{d}\" não está em estado.cenas"
-                ));
+            if d != principal && !cenas_extra.contains(&d) && !quebradas.contains(&d) {
+                let e = format!("regra ir_para: a cena \"{d}\" não está em estado.cenas");
+                anotar_avisos(&mut registro_erros, "principal", &[e]);
             }
         }
     }
@@ -2040,6 +2070,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     fx.iniciar(e);
                 }
                 let pk = carregar_pacote(origem, alvo.as_deref())?;
+                let nome = alvo.as_deref().unwrap_or("principal");
+                anotar_avisos(&mut registro_erros, nome, &pk.avisos);
                 let chave = alvo.clone().unwrap_or_default();
                 if !preparadas.contains_key(&chave) {
                     sdl2::hint::set(
@@ -2688,7 +2720,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         particulas.emitir(e, *x, *y);
                     }
                 }
-                if let Some(n) = &saida.ir_para {
+                // Cena que não existe ou não abre: o aviso já saiu na carga e o jogo continua nesta.
+                let ir_para = saida
+                    .ir_para
+                    .as_ref()
+                    .filter(|n| **n == principal || cenas_extra.contains(n));
+                if let Some(n) = ir_para {
                     let n = if *n == principal {
                         None
                     } else {
