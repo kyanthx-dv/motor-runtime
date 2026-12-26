@@ -1,0 +1,25 @@
+name: Prova do emulador
+on:
+  push:
+    branches: [prova-emulador]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: gh run download 51952963272 -n apk-exportado
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: ls -R apks; bash examples/player_nativo/android/testar.sh emulador
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas
+          path: |
+            apks/*.png
+            apks/*.txt
+            emulador.txt
