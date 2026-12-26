@@ -80,6 +80,30 @@ fn apagar_botao_interface_ou_variavel_em_uso() {
 }
 
 #[test]
+fn falar_sem_dialogo_e_valores_incompletos() {
+    let mut j = jogo();
+    j["estado"]["interface"][1]["w"] = json!(0);
+    j["estado"]["interface"][0]["cor"] = json!([]);
+    j["estado"]["regras"][0]["fazer"][0] = json!({"dialogo": {"nome": "sumido"}});
+    j["entidades"] = json!([
+        {"id": 1, "nome": "ana", "Transform": {"x": 1, "y": 2}, "Falar": {"dialogo": ""}},
+        {"id": 2, "nome": "b", "Transform": {"x": 1, "y": 2}, "Retangulo": {"w": 0, "h": 9, "cor": []}}
+    ]);
+    let (avisos, regras) = abrir(&j);
+    assert!(avisos.iter().any(|a| a.contains("ana")), "{avisos:?}");
+    assert!(avisos.iter().any(|a| a.contains("sumido")), "{avisos:?}");
+    assert_eq!(regras, 2);
+
+    // Com o diálogo criado, a Ana fala e não há aviso.
+    let mut j = jogo();
+    j["estado"]["dialogos"] =
+        json!({"falas": {"oi": [{"quem": "Ana", "texto": "Olá!", "emitir": "falou"}]}});
+    j["entidades"][0]["Falar"] =
+        json!({"dialogo": "oi", "chamar": ["tecla", "toque"], "distancia": 70, "texto": "Falar"});
+    assert!(abrir(&j).0.is_empty());
+}
+
+#[test]
 fn arquivos_em_falta_ganham_substituto() {
     let mut j = jogo();
     j["estado"]["sons"] = json!({"pulo": "sons/pulo.wav"});

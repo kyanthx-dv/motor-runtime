@@ -5,6 +5,8 @@
 //! - Variável em falta: nasce com 0 (`false` num `alternar`).
 //! - Regra sem ação, regra de um elemento da interface que não existe, e ação sobre uma interface que não existe: ignoradas.
 //!
+//! - `Falar` de um diálogo que não existe: o objeto não fala. Cor incompleta: a padrão. Tamanho 0: o menor que vale.
+//!
 //! Só o player usa isto; quem carrega com `pacote::carregar_pasta` continua a receber o erro.
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -207,10 +209,12 @@ fn variaveis(v: &Value, desenho: bool, achadas: &mut BTreeMap<String, Value>) {
     }
 }
 
-/// Tira de todo `fazer` as ações sobre interfaces que não existem.
-fn acoes(v: &mut Value, interfaces: &[String], avisos: &mut Vec<String>) {
+/// Tira de todo `fazer` as ações sobre interfaces e diálogos que não existem.
+fn acoes(v: &mut Value, interfaces: &[String], dialogos: &[String], avisos: &mut Vec<String>) {
     match v {
-        Value::Array(l) => l.iter_mut().for_each(|x| acoes(x, interfaces, avisos)),
+        Value::Array(l) => l
+            .iter_mut()
+            .for_each(|x| acoes(x, interfaces, dialogos, avisos)),
         Value::Object(m) => {
             for (k, x) in m.iter_mut() {
                 if let (true, Value::Array(l)) = (k == "fazer", &mut *x) {
@@ -221,10 +225,18 @@ fn acoes(v: &mut Value, interfaces: &[String], avisos: &mut Vec<String>) {
                             ));
                             false
                         }
-                        _ => true,
+                        _ => match a["dialogo"]["nome"].as_str() {
+                            Some(n) if !dialogos.iter().any(|d| d == n) => {
+                                avisos.push(format!(
+                                    "o diálogo \"{n}\" não existe: a ação que o abre foi ignorada"
+                                ));
+                                false
+                            }
+                            _ => true,
+                        },
                     });
                 }
-                acoes(x, interfaces, avisos);
+                acoes(x, interfaces, dialogos, avisos);
             }
         }
         _ => {}
@@ -237,6 +249,110 @@ fn interface_da_acao(a: &Value) -> Option<&str> {
         .find_map(|k| a.get(k))?
         .get("nome")?
         .as_str()
+}
+
+/// Antes dos preparos: `Falar` sem diálogo, cores incompletas e tamanhos zerados.
+pub fn antes(json: &mut Value) -> Vec<String> {
+    let mut avisos = Vec::new();
+    let dialogos = crate::dialogo::nomes(&json["estado"]);
+    let existe = |n: &str| dialogos.iter().any(|d| d == n);
+    if let Some(l) = json.get_mut("entidades").and_then(Value::as_array_mut) {
+        for e in l.iter_mut().filter_map(Value::as_object_mut) {
+            let nome = e
+                .get("nome")
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+                .to_string();
+            let Some(f) = e.get_mut("Falar") else {
+                continue;
+            };
+            let cala = match &mut f["dialogo"] {
+                Value::String(n) => !existe(n),
+                Value::Array(l) => {
+                    l.retain(|x| x.as_str().or(x["dialogo"].as_str()).is_none_or(existe));
+                    l.is_empty()
+                }
+                _ => false,
+            };
+            if cala {
+                e.remove("Falar");
+                avisos.push(format!(
+                    "\"{nome}\" não tem um diálogo que exista: fica sem falar"
+                ));
+            }
+        }
+        for e in l.iter_mut() {
+            if let Some(r) = e.get_mut("Retangulo") {
+                minimos(r, &[("w", 1.0), ("h", 1.0)], &mut avisos);
+            }
+            cores(e, &mut avisos);
+        }
+    }
+    for k in ["interface", "interfaces"] {
+        if let Some(v) = json["estado"].get_mut(k) {
+            elementos(v, &mut avisos);
+        }
+    }
+    for k in ["interface", "interfaces", "camadas", "luz", "modelos"] {
+        if let Some(v) = json["estado"].get_mut(k) {
+            cores(v, &mut avisos);
+        }
+    }
+    avisos.sort();
+    avisos.dedup();
+    avisos
+}
+
+fn minimos(v: &mut Value, campos: &[(&str, f64)], avisos: &mut Vec<String>) {
+    let Some(m) = v.as_object_mut() else { return };
+    for (k, menor) in campos {
+        if m.get(*k)
+            .and_then(Value::as_f64)
+            .is_some_and(|n| n < *menor)
+        {
+            avisos.push(format!("`{k}` era pequeno demais: ficou {menor}"));
+            m.insert((*k).to_string(), json!(*menor as i64));
+        }
+    }
+}
+
+/// Elementos da interface, em qualquer nível.
+fn elementos(v: &mut Value, avisos: &mut Vec<String>) {
+    if v.get("tipo").is_some() {
+        let campos = [("w", 1.0), ("h", 1.0), ("tamanho", 6.0), ("escala", 1.0)];
+        minimos(v, &campos, avisos);
+        if let Some(e) = v.get_mut("estilo").and_then(Value::as_object_mut) {
+            // Borda de grossura 0 é não ter borda.
+            if e.get("borda")
+                .is_some_and(|b| b["largura"].as_f64() == Some(0.0))
+            {
+                e.remove("borda");
+            }
+        }
+    }
+    match v {
+        Value::Array(l) => l.iter_mut().for_each(|x| elementos(x, avisos)),
+        Value::Object(m) => m.values_mut().for_each(|x| elementos(x, avisos)),
+        _ => {}
+    }
+}
+
+/// Uma `cor` com menos de três números volta a ser a padrão.
+fn cores(v: &mut Value, avisos: &mut Vec<String>) {
+    match v {
+        Value::Array(l) => l.iter_mut().for_each(|x| cores(x, avisos)),
+        Value::Object(m) => {
+            if m.get("cor")
+                .and_then(Value::as_array)
+                .is_some_and(|c| c.len() < 3)
+            {
+                m.remove("cor");
+                avisos.push("uma cor estava incompleta: ficou a padrão".into());
+            }
+            m.values_mut().for_each(|x| cores(x, avisos));
+        }
+        _ => {}
+    }
 }
 
 /// Conserta as referências de `estado` a coisas que não existem. Corre depois dos preparos do pacote.
@@ -266,9 +382,10 @@ pub fn referencias(json: &mut Value) -> Vec<String> {
         }
     }
     let interfaces = crate::interfaces::nomes(estado);
+    let dialogos = crate::dialogo::nomes(estado);
     for k in ["regras", "dialogos"] {
         if let Some(v) = estado.get_mut(k) {
-            acoes(v, &interfaces, &mut avisos);
+            acoes(v, &interfaces, &dialogos, &mut avisos);
         }
     }
     // Com a interface ilegível não há lista de elementos: o erro dela aparece na carga, com o lugar exato.
