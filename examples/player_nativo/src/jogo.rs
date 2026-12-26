@@ -1016,6 +1016,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         }
     }
     let mut teclas_ap: HashSet<Keycode> = HashSet::new();
+    // Apertadas desde o último passo, mesmo que já soltas.
+    let mut teclas_toque: HashSet<Keycode> = HashSet::new();
     let mut pad_ap: HashSet<crate::acoes::Botao> = HashSet::new();
     let mut pad_eixo = (0.0f32, 0.0f32);
 
@@ -1534,6 +1536,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                     if let Some(k) = keycode {
                         teclas_ap.insert(*k);
+                        if !*repeat {
+                            teclas_toque.insert(*k);
+                        }
                     }
                 }
                 Event::KeyUp {
@@ -1740,6 +1745,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     }
                     // A tecla já foi usada na conversa: não pode virar pulo quando a caixa fechar.
                     teclas_ap.remove(&k);
+                    teclas_toque.remove(&k);
                 }
                 // Menu aberto: o teclado navega o menu e não chega ao jogo.
                 // (Segurar a tecla repete só as setas: Enter, Espaço e P repetidos acionariam o botão seguinte.)
@@ -1748,6 +1754,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     repeat,
                     ..
                 } if menu_aberto(&menu) => {
+                    teclas_toque.remove(&k);
                     let tecla = match k {
                         Keycode::Up | Keycode::W => TeclaMenu::Cima,
                         Keycode::Down | Keycode::S => TeclaMenu::Baixo,
@@ -1825,6 +1832,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::Right | Keycode::D => entrada.tecla(Direcao::Direita, true),
                     Keycode::Up | Keycode::W => entrada.tecla(Direcao::Cima, true),
                     Keycode::Down | Keycode::S => entrada.tecla(Direcao::Baixo, true),
+                    // Uma tecla que o jogo usa é só do jogo: R não reinicia, P não pausa e H não mostra o painel.
+                    Keycode::R | Keycode::P | Keycode::H
+                        if !fim
+                            && (scripts.usa_tecla(&k.name())
+                                || nomeadas_res.iter().any(|(_, a)| a.teclas.contains(&k))) => {}
                     Keycode::R if modo_pacote => reiniciar = true,
                     // Com menu de pausa no jogo, P abre o menu (em vez da pausa simples).
                     Keycode::P if menu.as_ref().is_some_and(Controlador::tem_pausa) => {
@@ -1949,6 +1961,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     ..
                 } => {
                     teclas_ap.clear();
+                    teclas_toque.clear();
                     pad_ap.clear();
                     entrada.soltar_tudo();
                     // Saiu do app (celular) ou trocou de janela: com menu de pausa, o jogo espera por quem volta.
@@ -2420,9 +2433,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             entrada.definir_ui(dirs, acao, eixo, apertados);
             // `estado.acoes`: teclas e botões de controle das ações embutidas e das suas (menu aberto: nada vale).
             let livre = !menu_aberto(&menu) && !dialogo.as_ref().is_some_and(|d| d.aberto());
+            // Um toque rápido, apertado e solto entre dois passos, conta na mesma por um passo.
+            let teclas_agora = &teclas_ap | &teclas_toque;
+            teclas_toque.clear();
             for (i, a) in embutidas_res.iter().enumerate() {
                 let Some(a) = a else { continue };
-                let on = livre && a.ativa(&teclas_ap, &pad_ap);
+                let on = livre && a.ativa(&teclas_agora, &pad_ap);
                 match i {
                     0 => entrada.tecla(Direcao::Esquerda, on),
                     1 => entrada.tecla(Direcao::Direita, on),
@@ -2436,7 +2452,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             let mut botoes_vars: HashMap<String, bool> =
                 entrada.estado_dos_botoes().into_iter().collect();
             for (nome, a) in &nomeadas_res {
-                let on = livre && a.ativa(&teclas_ap, &pad_ap);
+                let on = livre && a.ativa(&teclas_agora, &pad_ap);
                 *botoes_vars.entry(nome.clone()).or_insert(false) |= on;
             }
             juntar_toques_ui(&mut botoes_vars, apertados_ui, livre);
@@ -2452,7 +2468,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     if entrada.acao() {
                         e.acoes.insert("acao".to_string());
                     }
-                    e.teclas = teclas_ap.iter().map(|k| k.name().to_lowercase()).collect();
+                    e.teclas = teclas_agora
+                        .iter()
+                        .map(|k| k.name().to_lowercase())
+                        .collect();
                     let vista = VistaCamera::ler(&cena.estado, 1.0, tela_viva);
                     e.tela = ponteiro_apertado && toque_na_tela;
                     e.ponteiro = vista.para_mundo(ponteiro_tela);

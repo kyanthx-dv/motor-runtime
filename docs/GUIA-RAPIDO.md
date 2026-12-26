@@ -24,7 +24,7 @@ meu-jogo/
 | APK (Android 7 ou mais novo) | `player --empacotar-apk meu-jogo MeuJogo.apk --base base.apk --chave assinatura.pem --pacote com.veyra.meu_jogo --nome "Meu jogo" --versao 1.0 --codigo 1`. O `base.apk` sai de `android/base.sh` (CI). A chave é criada na primeira vez: **guarde-a**. Uma atualização instala por cima, sem perder o progresso, se tiver o mesmo `--pacote`, a mesma chave e um `--codigo` maior |
 | Ver erros | acrescente `--console` (no Windows o console fica escondido por padrão) |
 
-Controles: setas ou WASD movem; **Espaço** é o botão de ação (no pacote ele não pausa; a pausa é o `P`); `R` reinicia;
+Controles: setas ou WASD movem; **Espaço** é o botão de ação (no pacote ele não pausa; a pausa é o `P`); `R` reinicia (`R`, `P` e `H` deixam de ter efeito próprio se um script ou uma ação do jogo usar a tecla);
 `Esc` fecha. No celular: arrastar na metade esquerda é o direcional; tocar na metade direita é o botão de ação.
 
 ## cena.json
