@@ -40,6 +40,7 @@ pub mod inventario;
 pub mod luz;
 pub mod matematica;
 pub mod menu;
+pub mod mira;
 pub mod nascer;
 pub mod pacote;
 pub mod padroes;

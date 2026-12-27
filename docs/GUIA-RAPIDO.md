@@ -440,7 +440,7 @@ Painéis, textos e barras em árvore, por cima do jogo (e dos HUDs antigos, que 
 ```
 
 - `estado.luz.escuro`: 0 (dia) a 1 (só se vê o iluminado), número ou nome de variável (ciclo dia e noite). `cor` é a do escuro.
-- `Luz` num objeto: `raio`, `cor`, `forca` (0 a 2), `tremor` (0 a 1, fogo), `dx`/`dy`, `ligada`. Com `abertura` (5 a 180 graus) vira lanterna: `angulo` (0 = direita, 90 = baixo) ou `aponta` `"anda"`/`"mouse"`.
+- `Luz` num objeto: `raio`, `cor`, `forca` (0 a 2), `tremor` (0 a 1, fogo), `dx`/`dy`, `ligada`. Com `abertura` (5 a 180 graus) vira lanterna: `angulo` (0 = direita, 90 = baixo) ou `aponta` `"anda"` (para onde ele ou o pai anda) ou `"mouse"` (para onde o jogador mira: o mouse no PC; no celular, o joystick com `mover: false` ou, sem ele, o que move).
 - `Brilho` num objeto: halo que segue a forma; `tamanho` 1 a 64, `forca` 0 a 1, `pulsar` em segundos. No escuro também ilumina à volta. Num `Texto` do mapa: `"brilho": {...}`; na interface: `estilo.brilho` (sem `pulsar`; num texto segue as letras, só com `fonte`).
 - A interface e os textos do mapa não escurecem. Não há sombras das paredes. É um mapa pequeno, sem shader: leve no celular.
 - Por script: `objeto:mudar_luz{raio = 200}`, `objeto:mudar_brilho{forca = 0.5}`, `e:escurecer(0.9, 2)` e `objeto:interpolar("Luz.raio", 300, 1)`.

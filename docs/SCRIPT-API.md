@@ -61,7 +61,7 @@ Sempre disponível, também dentro de funções. Se o script declarar `let math 
 |---|---|
 | `math.random()` | número de 0 a 1 |
 | `math.random(max)` / `math.random(a, b)` | de 0 a max / de a até b |
-| `math.randomSeed(n)` | fixa a sequência: mesma semente, mesmos números |
+| `math.randomSeed(n)` | fixa a sequência: mesma semente, mesmos números. Sem ela, cada partida sorteia diferente |
 | `math.noise(x)` / `(x, y)` / `(x, y, z)` | ruído suave de 0 a 1 (Perlin); mesma entrada e semente dão o mesmo valor |
 | `math.noiseSeed(n)` | troca o "mundo" do ruído |
 | `math.clamp(v, a, b)`, `math.lerp(a, b, t)` | limitar; interpolar |
@@ -175,6 +175,8 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | `e:ir_para("caverna", "circulo", 0.5)` | troca de cena (`estado.cenas`, ou `"principal"`); efeito e segundos opcionais (`fade`, `seco`, `cortina_esq/dir/cima/baixo`, `circulo`) |
 | `e:reiniciar_cena()` | recomeça a cena |
 | `e:pausar()` | abre o menu de pausa |
+| `e:mira()` | direção em radianos para onde o jogador mira, a partir deste objeto: o mouse no PC, o joystick no celular. `nil` se ninguém mirou ainda. `e:mira("id", x, y)` escolhe o joystick e o ponto de partida |
+| `e:no_celular()` | o jogo está num celular (ou no modo celular do editor)? |
 | `e:salvar_jogo()` | grava o progresso (`estado.persistir`, `id_jogo`) |
 | `e:carregar_jogo()` | volta ao progresso gravado (cena e variáveis); sem nenhum, não faz nada |
 | `e:novo_jogo()` | apaga o progresso e volta à cena principal com as variáveis do começo |

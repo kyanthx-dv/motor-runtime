@@ -80,6 +80,13 @@ fn main() {
                 }
             }
             "--hitboxes" => o.hitboxes = true,
+            "--semente" => match a.next().and_then(|n| n.parse().ok()) {
+                Some(n) => o.semente = Some(n),
+                None => {
+                    eprintln!("--semente precisa de um número");
+                    std::process::exit(2);
+                }
+            },
             "--celular" => match a
                 .next()
                 .as_deref()

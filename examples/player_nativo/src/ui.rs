@@ -3081,6 +3081,24 @@ impl EntradasUi {
         v
     }
 
+    /// Todos os joysticks da tela, para a mira.
+    pub fn puxados(&self) -> Vec<crate::mira::Puxado> {
+        self.alvos
+            .iter()
+            .filter_map(|a| {
+                let j = a.joy.as_ref()?;
+                let (kx, ky) = self.knobs.get(&a.indice).copied().unwrap_or((0.0, 0.0));
+                let puxado = self.dedos.iter().any(|(_, i)| *i == a.indice)
+                    && kx.hypot(ky) >= j.zona.max(0.05);
+                Some(crate::mira::Puxado {
+                    id: a.id.clone(),
+                    move_jogador: j.mover,
+                    angulo: puxado.then(|| f64::from(ky.atan2(kx))),
+                })
+            })
+            .collect()
+    }
+
     /// Nomes livres de botão que existem na tela (para zerar `botao_<nome>` quando soltos).
     pub fn nomes_livres(&self) -> Vec<String> {
         let mut v: Vec<String> = Vec::new();

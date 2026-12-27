@@ -8,7 +8,8 @@
 //!   `cor`: a cor do escuro. `ligada: false` desliga tudo.
 //! - `Luz`: `raio` em pixels do mundo; `cor`; `forca` 0 a 2; `tremor` 0 a 1 (fogo); `dx`/`dy` afastam do centro;
 //!   `ligada`. Com `abertura` (graus, 5 a 180) vira lanterna: aponta para `angulo` (graus, 0 = direita, 90 = baixo),
-//!   mais o giro do objeto, ou, com `aponta: "anda"`, para onde o objeto anda e, com `"mouse"`, para o ponteiro.
+//!   mais o giro do objeto, ou, com `aponta: "anda"`, para onde o objeto (ou o pai dele) anda e, com `"mouse"`,
+//!   para onde o jogador mira: o mouse no PC, o joystick no celular (`mira.rs`). O giro do pai também conta.
 //! - Objeto com `Brilho` acende sozinho.
 //!
 //! É um mapa pequeno (um ponto a cada 8 pixels) que multiplica a imagem do mundo: não usa shader, por isso funciona em
@@ -190,12 +191,12 @@ impl Lanternas {
     }
 
     /// As luzes acesas da cena. `vista` = câmera da camada do objeto (`None` = escondido); `giro` em radianos;
-    /// `mouse` em pixels da tela.
+    /// `mira`: ver `mira.rs`.
     pub fn focos(
         &mut self,
         cena: &Cena,
         t: f64,
-        mouse: (f32, f32),
+        mira: &crate::mira::Mira,
         vista: impl Fn(u64) -> Option<VistaCamera>,
         giro: impl Fn(u64) -> f64,
     ) -> Vec<Foco> {
@@ -224,18 +225,30 @@ impl Lanternas {
                 h: 1.0,
             });
             let cone = l.abertura.map(|a| {
-                let base = match l.aponta {
-                    Aponta::Fixa => l.angulo.to_radians() + giro(id),
-                    Aponta::Mouse => f64::from(mouse.1 - p.y).atan2(f64::from(mouse.0 - p.x)),
-                    Aponta::Anda => {
-                        let v = |c| cena.numero(id, "Velocity", c).unwrap_or(0.0);
-                        let (vx, vy) = (v("vx"), v("vy"));
-                        let antes = self.0.entry(id).or_insert_with(|| l.angulo.to_radians());
-                        if vx.hypot(vy) > 5.0 {
-                            *antes = vy.atan2(vx);
-                        }
-                        *antes
+                // Ele e os pais, do mais perto para o mais longe.
+                let familia = std::iter::successors(Some(id), |f| {
+                    cena.numero(*f, "Pai", "id").map(|p| p as u64)
+                })
+                .take(16);
+                let mut anda = || {
+                    let v = familia.clone().find_map(|f| {
+                        Some((
+                            cena.numero(f, "Velocity", "vx")?,
+                            cena.numero(f, "Velocity", "vy")?,
+                        ))
+                    });
+                    let antes = self.0.entry(id).or_insert_with(|| l.angulo.to_radians());
+                    if let Some((vx, vy)) = v.filter(|v| v.0.hypot(v.1) > 5.0) {
+                        *antes = vy.atan2(vx);
                     }
+                    *antes
+                };
+                let base = match l.aponta {
+                    Aponta::Fixa => l.angulo.to_radians() + familia.clone().map(&giro).sum::<f64>(),
+                    Aponta::Mouse => mira
+                        .angulo("", (x + l.desvio.0, y + l.desvio.1))
+                        .unwrap_or_else(&mut anda),
+                    Aponta::Anda => anda(),
                 };
                 (base as f32, (a.to_radians() / 2.0) as f32)
             });

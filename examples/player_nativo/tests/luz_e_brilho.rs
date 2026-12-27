@@ -79,7 +79,13 @@ fn lanterna_segue_quem_anda_e_luz_apagada_nao_conta() {
     let cam = VistaCamera::ler(&p.cena.estado, 0.0, (800.0, 450.0));
     let mut l = luz::Lanternas::default();
     let mut dir = |c: &runtime_core::Cena| {
-        let f = l.focos(c, 0.0, (0.0, 0.0), |_| Some(cam), |_| 0.0);
+        let f = l.focos(
+            c,
+            0.0,
+            &player_nativo::mira::Mira::default(),
+            |_| Some(cam),
+            |_| 0.0,
+        );
         assert_eq!(f.len(), 1);
         f[0].cone.unwrap().0
     };
@@ -88,6 +94,31 @@ fn lanterna_segue_quem_anda_e_luz_apagada_nao_conta() {
     // Parou: continua virada para onde ia.
     p.cena.definir_numero(1, "Velocity", "vy", 0.0);
     assert!((dir(&p.cena) - baixo).abs() < 1e-5);
+}
+
+#[test]
+fn a_lanterna_de_um_filho_segue_o_pai() {
+    let p = carregar(
+        "",
+        json!({}),
+        json!([
+            {"id": 1, "nome": "a", "Transform": {"x": 100, "y": 50}, "Velocity": {"vx": -40, "vy": 0}},
+            {"id": 2, "nome": "anda", "Transform": {"x": 110, "y": 50}, "Pai": {"id": 1, "dx": 10, "dy": 0},
+             "Luz": {"raio": 100, "abertura": 60, "aponta": "anda"}},
+            {"id": 3, "nome": "fixa", "Transform": {"x": 110, "y": 50}, "Pai": {"id": 1, "dx": 10, "dy": 0},
+             "Luz": {"raio": 100, "abertura": 60, "angulo": 90}}
+        ]),
+    );
+    let cam = VistaCamera::ler(&p.cena.estado, 0.0, (800.0, 450.0));
+    let mira = player_nativo::mira::Mira::default();
+    // O pai está virado meia volta.
+    let giro = |id: u64| if id == 1 { std::f64::consts::PI } else { 0.0 };
+    let f = luz::Lanternas::default().focos(&p.cena, 0.0, &mira, |_| Some(cam), giro);
+    let dir: Vec<f32> = f.iter().map(|f| f.cone.unwrap().0.to_degrees()).collect();
+    assert!(
+        (dir[0] - 180.0).abs() < 1e-3 && (dir[1] - 270.0).abs() < 1e-3,
+        "{dir:?}"
+    );
 }
 
 #[test]

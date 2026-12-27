@@ -146,3 +146,24 @@ fn qualquer_tecla_serve_ao_jogo_mesmo_as_que_o_player_usa() {
     assert_eq!(save(&d).unwrap()["vars"]["moedas"], 8.0);
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn o_script_sabe_se_e_celular_e_para_onde_se_mira() {
+    let d = pasta("mira");
+    let script = "quando('comecar', function(e)
+        esperar(0.3)
+        jogo.largura = e:no_celular() and 1 or 2
+        jogo.moedas = math.round(math.deg(e:mira() or 0))
+        e:salvar_jogo()
+    end)";
+    let estado = json!({"persistir": ["largura", "moedas"]});
+    // O objeto está em 100, 100; o clique fica logo abaixo dele.
+    rodar_com(&d, estado.clone(), script, &["--cliques", "0.1:100:300"]);
+    assert_eq!(
+        save(&d).unwrap()["vars"],
+        json!({"largura": 2.0, "moedas": 90.0})
+    );
+    rodar_com(&d, estado, script, &["--celular", "800x450"]);
+    assert_eq!(save(&d).unwrap()["vars"]["largura"], 1.0);
+    let _ = std::fs::remove_dir_all(d);
+}
