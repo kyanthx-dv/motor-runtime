@@ -1847,6 +1847,22 @@ impl UserData for Ent {
             pedir(e, Cmd::Jogo(pedidos::Pedido::NovoJogo));
             Ok(())
         });
+        metodo!(m, ["is_mobile", "no_celular"], |_, e, ()| Ok(e
+            .0
+            .borrow()
+            .mira
+            .celular()));
+        metodo!(m, ["aim", "mira"], |_,
+                                     e,
+                                     (joystick, x, y): (
+            Option<Curto>,
+            Option<f64>,
+            Option<f64>
+        )| {
+            let d = e.0.borrow();
+            let j = joystick.map_or(String::new(), |j| j.0);
+            Ok(d.mira.angulo(&j, (x.unwrap_or(d.x), y.unwrap_or(d.y))))
+        });
         metodo!(m, ["has_saved_game", "tem_jogo_salvo"], |_, e, ()| Ok(e
             .0
             .borrow()

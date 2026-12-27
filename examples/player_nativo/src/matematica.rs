@@ -4,12 +4,33 @@
 //! - `math.noise(x)`, `math.noise(x, y)`, `math.noise(x, y, z)`: ruído suave de 0 a 1 (mesma entrada e mesma
 //!   semente dão sempre o mesmo valor); `math.noiseSeed(n)` troca o "mundo" do ruído.
 //!
-//! Sem semente, tudo parte de valores fixos: a mesma partida repete igual (bom para testes e replays).
+//! No player cada partida sorteia diferente; com `--semente N` (ou `math.randomSeed`) repete-se igual. O ruído parte
+//! sempre do mesmo valor, para um mundo gerado não mudar sozinho.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 pub const SEMENTE_PADRAO: u64 = 0x9E37_79B9_7F4A_7C15;
+/// 0 = tudo fixo (testes). O player põe aqui a hora, para cada partida ter sorteios diferentes.
+static SEMENTE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn semear(n: u64) {
+    SEMENTE.store(n, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Semente de um gerador novo: `fixa`, ou uma diferente a cada vez se o player semeou.
+pub fn semente(fixa: u64) -> u64 {
+    let n = SEMENTE.load(std::sync::atomic::Ordering::Relaxed);
+    if n == 0 {
+        return fixa;
+    }
+    semear(n.wrapping_add(SEMENTE_PADRAO).max(1));
+    // Mistura (splitmix64): horas próximas dão sorteios bem diferentes.
+    let mut z = n ^ fixa;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
 
 /// Gerador xorshift64* (o mesmo estilo do `sortear`), nunca fica em zero.
 #[derive(Clone)]
@@ -17,7 +38,7 @@ pub struct Aleatorio(Rc<Cell<u64>>);
 
 impl Aleatorio {
     pub fn novo() -> Self {
-        Aleatorio(Rc::new(Cell::new(SEMENTE_PADRAO)))
+        Aleatorio(Rc::new(Cell::new(semente(SEMENTE_PADRAO))))
     }
 
     /// Mistura a semente (splitmix64) para que 1, 2, 3... deem sequências bem diferentes.

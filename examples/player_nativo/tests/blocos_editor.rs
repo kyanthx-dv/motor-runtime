@@ -14,7 +14,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         "formato": 1,
         "estado": {
             "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0, "tile": 0,
-                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0, "largo": 0, "largo_ui": 0},
+                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0, "largo": 0, "largo_ui": 0, "apagou": false, "angulos": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 60, "h": 30}],
@@ -64,6 +64,16 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     // 8 + 3, até 15, meu bloco (+5) e a chance de 100% (+100).
     assert_eq!(cena.var_ler("pontos").unwrap().as_f64(), Some(120.0));
     assert_eq!(cena.var_ler("fim").unwrap().as_f64(), Some(1.0));
+    assert_eq!(
+        cena.var_ler("apagou").unwrap(),
+        true,
+        "o bloco trocou a luz"
+    );
+    assert!(cena
+        .var_ler("angulos")
+        .unwrap()
+        .as_f64()
+        .is_some_and(f64::is_finite));
     // 40% menos 10, lido de volta em %.
     let mut perto = |n: &str, v: f64| (cena.var_ler(n).unwrap().as_f64().unwrap() - v).abs() < 1e-6;
     assert!(perto("opaco", 30.0) && perto("opaco_ui", 30.0));
@@ -103,7 +113,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
     assert_eq!(cena.numero(2, "vida", "atual"), Some(80.0));
     assert!(cena.get(1).is_none(), "o alvo foi destruído");
     assert_eq!(cena.var_ler("toque").unwrap().as_f64(), Some(540.0));
-    assert_eq!(criados, 2);
+    assert_eq!(criados, 3);
     // Últimos dados, objeto novo e mapa pintado tile a tile.
     let volta = cena.find("some").unwrap().id;
     assert_eq!(cena.numero(volta, "Transform", "x"), Some(75.0));

@@ -110,6 +110,8 @@ pub struct Opcoes {
     pub ao_vivo: Option<String>,
     /// Simula um celular no computador: janela deste tamanho e controles de toque (ver `celular`).
     pub celular: Option<(u32, u32)>,
+    /// Fixa os sorteios dos scripts; sem ela, cada partida é diferente.
+    pub semente: Option<u64>,
 }
 
 impl Opcoes {
@@ -123,6 +125,7 @@ impl Opcoes {
             hud: None,
             hitboxes: false,
             celular: None,
+            semente: None,
             caixa_de_erro: false,
             captura: None,
             teclas: Vec::new(),
@@ -969,6 +972,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         .unwrap_or_default();
     // No celular (de verdade ou simulado) não há tela cheia, F10/F11 nem "Sair" no menu.
     let celular = op.celular.is_some();
+    let agora = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |d| d.as_nanos() as u64);
+    crate::matematica::semear(op.semente.unwrap_or(agora).max(1));
     let aparelho = cfg!(target_os = "android") || celular;
     // `estado.tela`: modo de ajuste, orientação, resolução inicial e tela cheia.
     let cfg_tela = match &pacote_lido {
@@ -1149,6 +1156,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         Vec::new()
     };
     let mut lanternas = crate::luz::Lanternas::default();
+    let mut mira = crate::mira::Mira::default();
     if modo_pacote {
         crate::luz::conferir(&cena)?;
     }
@@ -2430,6 +2438,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     por(&vars.angulo, serde_json::json!(a));
                 }
             }
+            mira.passo(
+                VistaCamera::ler(&cena.estado, 1.0, tela_viva).para_mundo(ponteiro_tela),
+                aparelho || toque_usado,
+                controles_ui.puxados(),
+            );
             entrada.definir_ui(dirs, acao, eixo, apertados);
             // `estado.acoes`: teclas e botões de controle das ações embutidas e das suas (menu aberto: nada vale).
             let livre = !menu_aberto(&menu) && !dialogo.as_ref().is_some_and(|d| d.aberto());
@@ -2811,6 +2824,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if scripts.quer_save() {
                     let tem = dir_save.as_ref().zip(id_jogo.as_ref());
                     scripts.definir_tem_save(tem.is_some_and(|(d, id)| progresso::existe(d, id)));
+                }
+                if scripts.quer_mira() {
+                    scripts.definir_mira(mira.clone());
                 }
                 if scripts.quer_visual() {
                     let mede = scripts.quer_tamanho();
@@ -3587,7 +3603,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     focos.extend(lanternas.focos(
                         &cena,
                         tempo_jogo,
-                        ponteiro_tela,
+                        &mira,
                         |id| match nas_camadas.get(&id) {
                             Some(c) => vistas[*c],
                             None => Some(cam),

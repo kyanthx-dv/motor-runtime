@@ -565,6 +565,8 @@ struct Dados {
     abertas: Rc<HashSet<String>>,
     /// Há progresso salvo (`tem_jogo_salvo`).
     tem_save: bool,
+    /// Para onde o jogador mira, e se é um celular (`mira`, `no_celular`).
+    mira: Rc<crate::mira::Mira>,
     /// Bytes já pedidos nesta chamada (só o Luau limita por aqui).
     peso: usize,
     /// Variáveis do jogo escritas nesta chamada (`jogo.x` já as mostra; `e.ler` continua com o valor de antes).
@@ -1432,6 +1434,7 @@ pub struct Scripts {
     usa_visual: bool,
     usa_tamanho: bool,
     usa_save: bool,
+    usa_mira: bool,
     usa_ui: bool,
     visual: HashMap<u64, [f64; 5]>,
     visto: Rc<Visto>,
@@ -1450,6 +1453,8 @@ pub struct Scripts {
     abertas: Rc<HashSet<String>>,
     /// Há progresso salvo (`tem_jogo_salvo`).
     tem_save: bool,
+    /// Para onde o jogador mira, e se é um celular (`mira`, `no_celular`).
+    mira: Rc<crate::mira::Mira>,
     tarefas: Vec<Tarefa>,
     avisos: Vec<(String, Value)>,
     entrada: EntradaScripts,
@@ -1633,11 +1638,17 @@ impl Scripts {
             scripts,
             instancias,
             indice,
-            rng: SEMENTE_SORTEIO,
+            rng: crate::matematica::semente(SEMENTE_SORTEIO),
             acao: false,
             tempo: 0.0,
             abertas: Rc::new(HashSet::new()),
             tem_save: false,
+            mira: Rc::default(),
+            usa_mira: fontes.iter().any(|(_, t)| {
+                [":mira(", ":aim(", "no_celular", "is_mobile"]
+                    .iter()
+                    .any(|p| t.contains(p))
+            }),
             usa_save: fontes
                 .iter()
                 .any(|(_, t)| t.contains("tem_jogo_salvo") || t.contains("has_saved_game")),
@@ -1675,6 +1686,15 @@ impl Scripts {
 
     pub fn definir_tem_save(&mut self, tem: bool) {
         self.tem_save = tem;
+    }
+
+    /// Algum script pergunta pela mira ou pelo aparelho?
+    pub fn quer_mira(&self) -> bool {
+        self.usa_mira
+    }
+
+    pub fn definir_mira(&mut self, m: crate::mira::Mira) {
+        self.mira = Rc::new(m);
     }
 
     /// Algum script lê opacidade, tamanho ou giro?
@@ -2154,6 +2174,7 @@ impl Scripts {
             cmds: Vec::new(),
             abertas: Rc::clone(&self.abertas),
             tem_save: self.tem_save,
+            mira: Rc::clone(&self.mira),
             peso: 0,
             novas: serde_json::Map::new(),
             morto: false,
