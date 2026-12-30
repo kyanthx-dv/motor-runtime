@@ -32,6 +32,8 @@ pub enum Pedido {
     /// (som, volume de 0 a 1, repetir). Repetir = música: troca a que estiver tocando.
     Som(String, f32, bool),
     PararMusica,
+    /// Mostra um ranking de `assets/rankings.json` por cima do jogo, que espera.
+    Ranking(String),
 }
 
 pub fn ir_para(cena: &str, tipo: Option<&str>, duracao: Option<f64>) -> Result<Pedido, String> {

@@ -452,6 +452,46 @@ fn preparar_eventos(lua: &Lua) -> mlua::Result<()> {
     let lingua = lua.create_function(|_, ()| Ok(crate::linguas::atual()))?;
     g.set("language", &lingua)?;
     g.set("lingua", lingua)?;
+    // A app da Veyra (ver `rede`).
+    for (n, f) in [
+        ("na_app", crate::rede::na_app as fn() -> bool),
+        ("in_app", crate::rede::na_app),
+        ("tem_internet", crate::rede::internet),
+        ("is_online", crate::rede::internet),
+    ] {
+        g.set(n, lua.create_function(move |_, ()| Ok(f()))?)?;
+    }
+    let nome = lua.create_function(|_, ()| Ok(crate::rede::nome()))?;
+    g.set("player_name", &nome)?;
+    g.set("nome_do_jogador", nome)?;
+    let enviar = lua.create_function(|_, (Curto(r), v): (Curto, L)| {
+        let n = numero(&v)
+            .ok_or_else(|| mlua::Error::runtime("enviar_pontos: os pontos são um número"))?;
+        crate::rede::enviar_pontos(&r, n).map_err(mlua::Error::runtime)
+    })?;
+    g.set("send_score", &enviar)?;
+    g.set("enviar_pontos", enviar)?;
+    let mostrar = lua.create_function(|lua, Curto(r): Curto| {
+        crate::rede::conferir_ranking(&r).map_err(mlua::Error::runtime)?;
+        pedir(&ativo(lua)?, Cmd::Jogo(pedidos::Pedido::Ranking(r)));
+        Ok(())
+    })?;
+    g.set("show_ranking", &mostrar)?;
+    g.set("mostrar_ranking", mostrar)?;
+    let guardar = lua.create_function(|_, (Curto(k), v): (Curto, L)| {
+        let v = match v {
+            L::Nil => None,
+            v => Some(completo(&v).unwrap_or_else(|| json!([]))),
+        };
+        crate::rede::por_nuvem(&k, v).map_err(mlua::Error::runtime)
+    })?;
+    g.set("cloud_save", &guardar)?;
+    g.set("guardar_na_nuvem", guardar)?;
+    let ler = lua.create_function(|lua, Curto(k): Curto| {
+        leitura(lua, crate::rede::ler_nuvem(k.trim()).as_ref())
+    })?;
+    g.set("cloud_load", &ler)?;
+    g.set("ler_da_nuvem", ler)?;
     g.set("say", &falar)?;
     g.set("falar", falar)?;
     g.set("ask", &perguntar)?;

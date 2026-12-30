@@ -1106,6 +1106,20 @@ Atenção: o componente `Modelo` esconde o objeto do jogo (uso antigo do núcleo
 - Nos scripts, `falar`, `perguntar`, `escrever` e `mudar_ui(id, "texto", v)` traduzem sozinhos. Para um texto guardado numa variável: `jogo.frase = traduzir("Boa!")`. `lingua()` diz a língua em uso (`"pt"`, `"en"`...).
 - Uma tradução que não caiba (um botão de menu tem até 40 letras) é ignorada nessa cena, com um aviso, e o jogo abre na mesma. `--conferir` experimenta todas.
 
+## Rankings, nuvem e quem joga (app da Veyra)
+
+`assets/rankings.json` diz que rankings o jogo tem (até 10) e quem ganha:
+
+```json
+{"Recorde": {"ganha": "maior"}, "Fase mais rápida": {"ganha": "menor"}}
+```
+
+- `enviar_pontos("Recorde", jogo.pontos)`: só fica o melhor de cada jogador. `mostrar_ranking("Recorde")` abre os 5 primeiros e o lugar de quem joga; o jogo espera até fechar.
+- `guardar_na_nuvem("nível", 3)` e `ler_da_nuvem("nível")` (`nil` se não houver): de cada jogador, em qualquer aparelho. Número, sim/não ou texto até 1000 letras; 50 nomes e 16 KB por jogador. `guardar_na_nuvem("nível", nil)` apaga.
+- `na_app()`, `tem_internet()`, `nome_do_jogador()`.
+- Fora da app (editor, .exe, APK) tudo isto funciona só no aparelho, num arquivo ao lado do save.
+- O jogo nunca toca na internet: escreve `saida.json` na pasta `--canal`, e a app manda. Detalhes em `src/rede.rs`. Pontos podem ser falsificados por quem mexer no jogo: o ranking nunca pode dar nada que valha.
+
 ## Jogos publicados na app da Veyra
 
 - Um jogo publicado é um `.motor` de até 20 MB (`player --empacotar PASTA jogo.motor`). `player --conferir jogo.motor` diz se abre e o que avisar, em JSON.

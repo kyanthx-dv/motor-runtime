@@ -86,6 +86,7 @@ fn main() {
             "--app" => o.na_app.get_or_insert_default().nome = a.next().unwrap_or_default(),
             "--convite" => o.na_app.get_or_insert_default().convite = a.next().unwrap_or_default(),
             "--lingua" => o.lingua = a.next(),
+            "--canal" => o.canal = a.next(),
             "--dentro" => match a.next().and_then(|n| n.parse().ok()) {
                 Some(j) => o.dentro = Some(j),
                 None => {

@@ -178,6 +178,9 @@ para `avisar`, `clonar`, interfaces, dados etc.; o que mexe no próprio objeto (
 | `e:mira()` | direção em radianos para onde o jogador mira, a partir deste objeto: o mouse no PC, o joystick no celular. `nil` se ninguém mirou ainda. `e:mira("id", x, y)` escolhe o joystick e o ponto de partida |
 | `e:no_celular()` | o jogo está num celular (ou no modo celular do editor)? |
 | `lingua()` / `traduzir("Boa!")` | a língua em uso (`"pt"`, `"en"`...) / o texto nessa língua, se `assets/linguas.json` o tiver (`language()`, `translate()`) |
+| `na_app()` / `tem_internet()` / `nome_do_jogador()` | se o jogo foi aberto na app da Veyra, se ela tem internet, e quem joga (`in_app()`, `is_online()`, `player_name()`) |
+| `enviar_pontos("Recorde", n)` / `mostrar_ranking("Recorde")` | rankings de `assets/rankings.json` (`send_score()`, `show_ranking()`) |
+| `guardar_na_nuvem("nível", v)` / `ler_da_nuvem("nível")` | dados de cada jogador, em qualquer aparelho; `nil` se não houver (`cloud_save()`, `cloud_load()`) |
 | `e:salvar_jogo()` | grava o progresso (`estado.persistir`, `id_jogo`) |
 | `e:carregar_jogo()` | volta ao progresso gravado (cena e variáveis); sem nenhum, não faz nada |
 | `e:novo_jogo()` | apaga o progresso e volta à cena principal com as variáveis do começo |

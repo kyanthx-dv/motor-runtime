@@ -53,6 +53,7 @@ pub mod progresso;
 pub mod props;
 pub mod quests;
 pub mod recursos;
+pub mod rede;
 pub mod regras;
 pub mod relogio;
 pub mod remendos;
@@ -115,6 +116,7 @@ pub extern "C" fn SDL_main(
             id_jogo: Some(id),
             pasta_save: Some(pasta),
             lingua: na_app::lingua_do_celular(&args),
+            canal: na_app::canal_do_celular(&args),
             ..Opcoes::padrao()
         },
         // Um APK exportado: o jogo vem de dentro dele (assets/jogo/cena.json), sem rede nem arquivos externos.
