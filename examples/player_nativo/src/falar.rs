@@ -105,7 +105,14 @@ fn ler_config(
             .ok_or_else(|| format!("{onde}: `distancia` precisa estar entre 10 e 400"))?,
     };
     let texto = match o.get("texto") {
-        None => "Falar".to_string(),
+        None => match (
+            crate::linguas::traduzir("Falar"),
+            crate::linguas::atual().as_str(),
+        ) {
+            (t, "en") if t == "Falar" => "Talk".into(),
+            (t, "es") if t == "Falar" => "Hablar".into(),
+            (t, _) => t,
+        },
         Some(Value::String(s)) if !s.is_empty() && s.chars().count() <= 24 => s.clone(),
         Some(_) => return Err(format!("{onde}: `texto` tem de 1 a 24 letras")),
     };
