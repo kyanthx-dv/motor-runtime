@@ -171,6 +171,33 @@ pub enum Pedido {
     Sair,
 }
 
+/// Os textos do painel, na língua da pessoa.
+fn textos(lingua: &str) -> [&'static str; 5] {
+    match lingua {
+        "en" => [
+            "Leave the game?",
+            "Anything the game hasn't saved is lost.",
+            "Cancel",
+            "Leave game",
+            "Invite copied",
+        ],
+        "es" => [
+            "¿Salir del juego?",
+            "Se pierde lo que el juego no guardó.",
+            "Cancelar",
+            "Salir del juego",
+            "Invitación copiada",
+        ],
+        _ => [
+            "Sair do jogo?",
+            "O que o jogo ainda não salvou se perde.",
+            "Cancelar",
+            "Sair do jogo",
+            "Convite copiado",
+        ],
+    }
+}
+
 pub struct NaApp {
     estado: Value,
     elementos: Vec<Elemento>,
@@ -189,6 +216,7 @@ impl NaApp {
             let b = crate::recursos::embutido(f).ok_or("fonte da app em falta")?;
             fontes.insert(f.to_string(), Arc::new(Fonte::de_bytes(b)?));
         }
+        let [pergunta, perde, cancelar, sair, copiado] = textos(&crate::linguas::pedida());
         let ancora = if direita { "topo_dir" } else { "topo_esq" };
         let lado = if direita { -1.0 } else { 1.0 };
         let fechado = json!([{"variavel": "aberto", "op": "==", "valor": false}]);
@@ -212,17 +240,17 @@ impl NaApp {
                 icone("compartilhar", 1.0, "motor/app-compartilhar.png"),
                 {"tipo": "painel", "ancora": "topo", "y": 12, "w": 190, "h": 36, "estilo": {"cor": [18, 28, 48], "raio": 12},
                  "se": [{"variavel": "aviso", "op": "==", "valor": true}, {"variavel": "aberto", "op": "==", "valor": false}],
-                 "filhos": [{"tipo": "texto", "texto": "Convite copiado", "ancora": "centro", "fonte": LETRA, "tamanho": 15}]},
+                 "filhos": [{"tipo": "texto", "texto": copiado, "ancora": "centro", "fonte": LETRA, "tamanho": 15}]},
                 {"id": "painel", "tipo": "painel", "ancora": "centro", "w": 348, "h": 196, "se": aberto, "clicavel": true,
                  "estilo": {"cor": [18, 28, 48], "raio": 22},
                  "filhos": [
-                    {"tipo": "texto", "texto": "Sair do jogo?", "x": 20, "y": 18, "fonte": TITULO, "tamanho": 24},
+                    {"tipo": "texto", "texto": pergunta, "x": 20, "y": 18, "fonte": TITULO, "tamanho": 24},
                     {"tipo": "texto", "texto": "{nome}", "x": 20, "y": 51, "w": 308, "modo": "uma", "fonte": LETRA,
                      "tamanho": 15, "cor": [163, 176, 198]},
-                    {"tipo": "texto", "texto": "O que o jogo ainda não salvou se perde.", "x": 20, "y": 84, "w": 308,
+                    {"tipo": "texto", "texto": perde, "x": 20, "y": 84, "w": 308,
                      "modo": "uma", "fonte": LETRA, "tamanho": 15, "cor": [163, 176, 198]},
-                    botao("cancelar", 20, "Cancelar", json!([28, 41, 67]), json!([38, 54, 86]), json!([241, 244, 249])),
-                    botao("confirmar", 180, "Sair do jogo", json!([107, 232, 187]), json!([140, 240, 205]), json!([11, 42, 31]))
+                    botao("cancelar", 20, cancelar, json!([28, 41, 67]), json!([38, 54, 86]), json!([241, 244, 249])),
+                    botao("confirmar", 180, sair, json!([107, 232, 187]), json!([140, 240, 205]), json!([11, 42, 31]))
                  ]}
             ]
         });
@@ -358,6 +386,12 @@ pub fn compartilhar() -> bool {
     false
 }
 
+/// A língua que a app passa (`--lingua`), se passar.
+pub fn lingua_do_celular(args: &[String]) -> Option<String> {
+    args.get(args.iter().position(|a| a == "--lingua")? + 1)
+        .cloned()
+}
+
 /// O que a app passa ao abrir um jogo no celular: `--jogo ARQ --app NOME --id-jogo ID --pasta-save DIR`.
 pub fn opcoes_do_celular(args: &[String]) -> Option<(String, Dados, String, String)> {
     let v = |n: &str| Some(args.get(args.iter().position(|a| a == n)? + 1)?.clone());
@@ -418,6 +452,7 @@ pub fn conferir(bytes: &[u8]) -> Value {
 }
 
 fn conferir_ou_erro(bytes: &[u8]) -> Result<Value, String> {
+    crate::linguas::pedir("");
     let arquivos = empacotar::desempacotar(bytes)?;
     conferir_limites(bytes.len(), &arquivos)?;
     let mut pk = empacotar::abrir_bytes_cena(bytes, None)?;
@@ -443,6 +478,19 @@ fn conferir_ou_erro(bytes: &[u8]) -> Result<Value, String> {
             Err(e) => avisos.push(format!("a cena {n} não abre: {e}")),
         }
     }
+    // Cada tradução é aberta uma vez: o Dev sabe já se alguma não cabe.
+    let linguas = match arquivos.get(&format!("assets/{}", crate::linguas::ARQUIVO)) {
+        Some(b) => crate::linguas::do_jogo(b).unwrap_or_default(),
+        None => Default::default(),
+    };
+    for l in linguas.iter().take(12) {
+        crate::linguas::pedir(l);
+        for c in std::iter::once(None).chain(nomes.iter().map(|n| Some(n.as_str()))) {
+            if let Ok(pk) = empacotar::abrir_bytes_cena(bytes, c) {
+                avisos.extend(pk.avisos.into_iter().filter(|a| a.starts_with("tradução")));
+            }
+        }
+    }
     let pesada = png_da_lista(&arquivos)
         .max_by_key(|(_, w, h)| *w.max(h))
         .filter(|(_, w, h)| *w.max(h) > LADO_PESADO)
@@ -453,6 +501,7 @@ fn conferir_ou_erro(bytes: &[u8]) -> Result<Value, String> {
         "orientacao": if base.0 >= base.1 { "horizontal" } else { "vertical" },
         "cenas": nomes.len() + 1,
         "avisos": avisos,
+        "linguas": linguas,
         "imagem_pesada": pesada,
         "tapa": tapa,
     }))

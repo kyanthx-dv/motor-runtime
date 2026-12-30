@@ -706,3 +706,17 @@ fn cria_do_zero_por_modelo_e_pinta_tiles() {
     let r = s.passo(&mut c, 0.1, &[], false);
     assert_eq!(r.erros.len(), 2, "{:?}", r.erros);
 }
+
+#[test]
+fn os_textos_dos_scripts_traduzem_se() {
+    crate::linguas::pedir("en");
+    let arquivo = r#"{"textos": {"Boa!": {"en": "Nice!"}}}"#.as_bytes().to_vec();
+    crate::linguas::preparar(&json!({}), Some(arquivo));
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e) jogo.nome = traduzir('Boa!') .. lingua() .. traduzir('zzz') end)",
+        &c,
+    );
+    assert_eq!(passos(&mut s, &mut c, 2, 0.1), Vec::<String>::new());
+    assert_eq!(var(&mut c, "nome"), json!("Nice!enzzz"));
+}

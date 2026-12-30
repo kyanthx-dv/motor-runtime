@@ -65,6 +65,7 @@ Fatos que importam:
 - Objeto que é só texto: `"Texto": {"texto": "Oi", "so": true}`.
 - Números curtos: `"abreviar": true` no texto. Ler o desenho: `objeto.opacidade` (0 a 1); ler a interface: `e:ler_ui("id", "campo")`. Eventos por nome: `quando("criado"|"sumiu"|"clicado", "nome", f)`.
 - Camadas: `estado.camadas` (paralaxe com formas ou `"forma": "imagem"`, `vento`, `repetir`) e `"Camada": {"nome": "id"}` num objeto para o pôr nela.
+- Traduções: `assets/linguas.json` = `{"base": "pt", "textos": {"Jogar": {"en": "Play"}}}`; a chave é o texto como está no jogo.
 - Luz: `estado.luz.escuro` (0 a 1) escurece a cena; `Luz` num objeto ilumina (`raio`, `cor`, `tremor`, `abertura` para lanterna); `Brilho` é neon (também `Texto.brilho` e `estilo.brilho`).
 - Jogo em pé (celular na vertical): `"tela": {"orientacao": "vertical"}`; a tela passa a ser 450 x 800. Exemplo: `jogos/chuva-de-estrelas`.
 - Para o mundo não ser infinito, cerque a tela com 4 paredes (`massa: 0`), como no modelo.
