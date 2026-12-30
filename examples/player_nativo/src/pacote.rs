@@ -462,7 +462,16 @@ where
 {
     let ler = std::cell::RefCell::new(|caminho: &str| com_embutidos(&mut ler, caminho));
     let direto = |caminho: &str| (ler.borrow_mut())(caminho);
-    completar(montar_cena(ler_json(texto)?, None)?, direto, direto)
+    let json = ler_json(texto)?;
+    let (traduzida, aviso) = crate::linguas::preparar(&json, direto(crate::linguas::ARQUIVO).ok());
+    if let Some(e) = aviso {
+        return Err(e);
+    }
+    completar(
+        montar_cena(traduzida.unwrap_or(json), None)?,
+        direto,
+        direto,
+    )
 }
 
 /// Um arquivo do jogo com o mesmo caminho vence o de dentro do player (`motor/...`).
@@ -482,18 +491,35 @@ pub fn abrir_texto_com_assets<F>(texto: &str, mut ler: F) -> Result<Pacote, Stri
 where
     F: FnMut(&str) -> Result<Vec<u8>, String>,
 {
+    let json = ler_json(texto)?;
+    let (traduzida, aviso) = crate::linguas::preparar(&json, ler(crate::linguas::ARQUIVO).ok());
     let mut leitor =
         crate::remendos::Leitor::novo(|caminho: &str| com_embutidos(&mut ler, caminho));
-    let pacote = montar_cena(
-        ler_json(texto)?,
-        Some(&mut |json: &mut Value, antes: bool| {
-            if antes {
-                return crate::remendos::antes(json);
+    let mut montar = |json: Value| {
+        montar_cena(
+            json,
+            Some(&mut |json: &mut Value, antes: bool| {
+                if antes {
+                    return crate::remendos::antes(json);
+                }
+                leitor.sprites(json);
+                crate::remendos::referencias(json)
+            }),
+        )
+    };
+    let mut avisos: Vec<String> = aviso.into_iter().collect();
+    let pacote = match traduzida {
+        None => montar(json)?,
+        // Um texto traduzido pode não caber onde o original cabia: aí vale o original, e o jogo abre na mesma.
+        Some(t) => match montar(t).and_then(|p| textos_cabem(&p.cena.estado).map(|()| p)) {
+            Ok(p) => p,
+            Err(e) => {
+                avisos.push(format!("tradução ({}): {e}", crate::linguas::atual()));
+                crate::linguas::desistir();
+                montar(json)?
             }
-            leitor.sprites(json);
-            crate::remendos::referencias(json)
-        }),
-    )?;
+        },
+    };
     let leitor = std::cell::RefCell::new(leitor);
     let mut pacote = completar(
         pacote,
@@ -501,7 +527,15 @@ where
         |caminho: &str| leitor.borrow_mut().procurar(caminho),
     )?;
     pacote.avisos.extend(leitor.into_inner().avisos());
+    pacote.avisos.extend(avisos);
     Ok(pacote)
+}
+
+/// Os menus e a interface leem-se depois de o pacote abrir; com uma tradução, é preciso saber já se a aceitam.
+fn textos_cabem(estado: &Value) -> Result<(), String> {
+    let base = crate::tela::orientacao(estado).base();
+    crate::menu::ler_na_tela(estado, (base.0 as f32, base.1 as f32))?;
+    crate::interfaces::ler(estado).map(|_| ())
 }
 
 /// Lê os arquivos que a cena usa. `procurar` serve para os que podem não existir (nomes citados em scripts).

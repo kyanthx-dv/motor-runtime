@@ -416,7 +416,7 @@ fn preparar_eventos(lua: &Lua) -> mlua::Result<()> {
         for v in args {
             t.push(match v {
                 L::String(s) if s.as_bytes().len() <= 4 * pedidos::MAX_FALA => {
-                    s.to_str()?.to_string()
+                    crate::linguas::traduzir(&s.to_str()?)
                 }
                 L::Nil => String::new(),
                 v => match numero(&v) {
@@ -446,6 +446,12 @@ fn preparar_eventos(lua: &Lua) -> mlua::Result<()> {
         ler_var,
         g.get::<Function>("esperar_quadro")?,
     ))?;
+    let traduzir = lua.create_function(|_, Curto(t): Curto| Ok(crate::linguas::traduzir(&t)))?;
+    g.set("translate", &traduzir)?;
+    g.set("traduzir", traduzir)?;
+    let lingua = lua.create_function(|_, ()| Ok(crate::linguas::atual()))?;
+    g.set("language", &lingua)?;
+    g.set("lingua", lingua)?;
     g.set("say", &falar)?;
     g.set("falar", falar)?;
     g.set("ask", &perguntar)?;
@@ -728,7 +734,7 @@ fn escrito_como(lua: &Lua, v: L) -> mlua::Result<String> {
     match v {
         L::Nil => Ok(String::new()),
         L::Boolean(b) => Ok(b.to_string()),
-        v => Curto::from_lua(v, lua).map(|c| c.0),
+        v => Curto::from_lua(v, lua).map(|c| crate::linguas::traduzir(&c.0)),
     }
 }
 
@@ -1758,7 +1764,7 @@ impl UserData for Ent {
             pedir(e, atalho("desligar", vec![("o_que", o_que), ("id", id)])?);
             Ok(())
         });
-        metodo!(m, ["set_ui", "mudar_ui"], |_,
+        metodo!(m, ["set_ui", "mudar_ui"], |lua,
                                             e,
                                             (id, campo, v, dur): (
             L,
@@ -1766,6 +1772,12 @@ impl UserData for Ent {
             L,
             L
         )| {
+            let v = match (&campo, &v) {
+                (L::String(c), L::String(t)) if c.to_str()? == "texto" => {
+                    L::String(lua.create_string(crate::linguas::traduzir(&t.to_str()?))?)
+                }
+                _ => v,
+            };
             let c = vec![("id", id), ("campo", campo), ("valor", v), ("duracao", dur)];
             pedir(e, atalho("mudar_ui", c)?);
             Ok(())

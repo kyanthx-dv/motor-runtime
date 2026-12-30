@@ -37,6 +37,7 @@ pub mod input;
 pub mod interfaces;
 pub mod interpolacao;
 pub mod inventario;
+pub mod linguas;
 pub mod luz;
 pub mod matematica;
 pub mod menu;
@@ -113,6 +114,7 @@ pub extern "C" fn SDL_main(
             na_app: Some(dados),
             id_jogo: Some(id),
             pasta_save: Some(pasta),
+            lingua: na_app::lingua_do_celular(&args),
             ..Opcoes::padrao()
         },
         // Um APK exportado: o jogo vem de dentro dele (assets/jogo/cena.json), sem rede nem arquivos externos.

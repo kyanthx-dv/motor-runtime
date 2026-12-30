@@ -116,6 +116,8 @@ pub struct Opcoes {
     pub na_app: Option<crate::na_app::Dados>,
     /// Janela da app onde o jogo é desenhado (ver `dentro`).
     pub dentro: Option<isize>,
+    /// Língua do jogo (`pt`, `en`...); sem ela, a do aparelho (ver `linguas`).
+    pub lingua: Option<String>,
     /// Manda no lugar do `id_jogo` da cena.
     pub id_jogo: Option<String>,
 }
@@ -134,6 +136,7 @@ impl Opcoes {
             semente: None,
             na_app: None,
             dentro: None,
+            lingua: None,
             id_jogo: None,
             caixa_de_erro: false,
             captura: None,
@@ -971,6 +974,25 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
     r
 }
 
+/// A primeira língua das preferências do sistema, ou vazio (= a original do jogo).
+fn lingua_do_aparelho() -> String {
+    // SAFETY: o SDL devolve uma lista acabada num item sem língua, que é nossa para libertar.
+    unsafe {
+        let l = sdl2::sys::SDL_GetPreferredLocales();
+        if l.is_null() {
+            return String::new();
+        }
+        let p = (*l).language;
+        let r = if p.is_null() {
+            String::new()
+        } else {
+            std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
+        };
+        sdl2::sys::SDL_free(l.cast());
+        r
+    }
+}
+
 fn executar_interno(op: &Opcoes) -> Result<(), String> {
     if op.na_app.is_some() {
         crate::na_app::ligar();
@@ -980,6 +1002,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     }
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
+    crate::linguas::pedir(&op.lingua.clone().unwrap_or_else(lingua_do_aparelho));
     // O pacote é lido antes da janela: a orientação do jogo decide o formato dela e trava o celular.
     let mut pacote_lido = match &op.pacote {
         Some(origem) => Some(carregar_pacote(origem, None)?),

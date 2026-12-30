@@ -1090,6 +1090,22 @@ O editor regrava a cena em ARQUIVO e o player aplica na hora só o que mudou: ca
 
 Atenção: o componente `Modelo` esconde o objeto do jogo (uso antigo do núcleo). As cópias de um modelo do editor usam `CopiaDe`.
 
+## Traduzir um jogo
+
+`assets/linguas.json` vale para todas as cenas:
+
+```json
+{"base": "pt", "textos": {
+  "Jogar": {"en": "Play", "es": "Jugar"},
+  "Moedas: {moedas}": {"en": "Coins: {moedas}"}}}
+```
+
+- A chave é o texto como está no jogo, com as `{variáveis}`. O que não tiver tradução fica como está.
+- A língua é a da app da Veyra ou a do aparelho (`--lingua en` para testar). Se o jogo não a tiver, usa o inglês; se nem isso, a original.
+- Traduzem-se `texto`, `titulo`, `quem`, `descricao` e o `nome` de itens, quests e armas. O nome dos objetos nunca muda.
+- Nos scripts, `falar`, `perguntar`, `escrever` e `mudar_ui(id, "texto", v)` traduzem sozinhos. Para um texto guardado numa variável: `jogo.frase = traduzir("Boa!")`. `lingua()` diz a língua em uso (`"pt"`, `"en"`...).
+- Uma tradução que não caiba (um botão de menu tem até 40 letras) é ignorada nessa cena, com um aviso, e o jogo abre na mesma. `--conferir` experimenta todas.
+
 ## Jogos publicados na app da Veyra
 
 - Um jogo publicado é um `.motor` de até 20 MB (`player --empacotar PASTA jogo.motor`). `player --conferir jogo.motor` diz se abre e o que avisar, em JSON.
