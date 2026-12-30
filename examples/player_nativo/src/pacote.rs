@@ -576,10 +576,18 @@ where
     {
         crate::dialogo::preparar_para_scripts(&mut pacote.cena.estado)?;
     }
+    let mut segundos = 0u64;
     for (nome, arquivo) in crate::audio::ler_sons(&pacote.cena.estado)? {
         let bytes = ler(&arquivo).map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
         let som = crate::audio::decodificar(&bytes)
             .map_err(|e| format!("estado.sons.{nome} ({arquivo}): {e}"))?;
+        segundos += som.amostras.len() as u64 / u64::from(som.taxa.max(1));
+        if crate::na_app::ligado() && segundos > crate::na_app::MAX_SEGUNDOS_DE_SOM {
+            return Err(format!(
+                "os sons juntos passam de {} minutos",
+                crate::na_app::MAX_SEGUNDOS_DE_SOM / 60
+            ));
+        }
         pacote.sons.push((nome, Arc::new(som)));
     }
     let mut vistas = std::collections::HashSet::new();

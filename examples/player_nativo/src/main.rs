@@ -3,6 +3,8 @@
 //! `player --empacotar-exe PASTA jogo.exe` (o .exe já abre o jogo sozinho).
 //! Android: `player --empacotar-apk PASTA jogo.apk --base base.apk --chave assinatura.pem --pacote com.veyra.jogo
 //! --nome "Meu jogo" --versao 1.0 --codigo 1` (ver `apk`).
+//! App da Veyra: `player --jogo ARQ --app NOME --convite TEXTO --id-jogo ID --pasta-save DIR` e `player --conferir ARQ`
+//! (ver `na_app`).
 //! ou `player --jogo PASTA --despejar PASSOS` (sem janela: imprime os retângulos de desenho após N passos fixos).
 use player_nativo::{executar, Opcoes};
 
@@ -80,6 +82,32 @@ fn main() {
                 }
             }
             "--hitboxes" => o.hitboxes = true,
+            // Aberto pela app da Veyra (ver `na_app`).
+            "--app" => o.na_app.get_or_insert_default().nome = a.next().unwrap_or_default(),
+            "--convite" => o.na_app.get_or_insert_default().convite = a.next().unwrap_or_default(),
+            "--id-jogo" => match a.next() {
+                Some(id) if player_nativo::progresso::nome_valido(&id, true) => {
+                    o.id_jogo = Some(id)
+                }
+                _ => {
+                    eprintln!("--id-jogo: use letras, números, _ e -");
+                    std::process::exit(2);
+                }
+            },
+            "--conferir" => {
+                let r = a
+                    .next()
+                    .ok_or_else(|| "--conferir precisa de um arquivo .motor".to_string())
+                    .and_then(|p| std::fs::read(&p).map_err(|e| format!("{p}: {e}")));
+                match r {
+                    Ok(b) => println!("{}", player_nativo::na_app::conferir(&b)),
+                    Err(e) => {
+                        eprintln!("player: erro: {e}");
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             "--semente" => match a.next().and_then(|n| n.parse().ok()) {
                 Some(n) => o.semente = Some(n),
                 None => {

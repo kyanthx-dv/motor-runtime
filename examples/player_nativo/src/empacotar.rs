@@ -201,6 +201,11 @@ pub fn carregar_bytes_cena(bytes: &[u8], cena: Option<&str>) -> Result<Pacote, S
     ler_bytes(bytes, cena, false)
 }
 
+/// Como `carregar_bytes_cena`, mas o que falta é remendado: é o que o player usa.
+pub fn abrir_bytes_cena(bytes: &[u8], cena: Option<&str>) -> Result<Pacote, String> {
+    ler_bytes(bytes, cena, true)
+}
+
 fn ler_bytes(bytes: &[u8], cena: Option<&str>, remendar: bool) -> Result<Pacote, String> {
     let arquivos = desempacotar(bytes)?;
     let nome = pacote::caminho_da_cena(cena)?;
@@ -297,6 +302,9 @@ pub fn carregar_origem_cena(origem: &str, cena: Option<&str>) -> Result<Pacote, 
     if p.is_file() {
         let bytes =
             std::fs::read(p).map_err(|e| format!("não foi possível ler {}: {e}", p.display()))?;
+        if crate::na_app::ligado() && cena.is_none() {
+            crate::na_app::conferir_limites(bytes.len(), &desempacotar(&bytes)?)?;
+        }
         return ler_bytes(&bytes, cena, true);
     }
     pacote::abrir_pasta_cena(p, cena)

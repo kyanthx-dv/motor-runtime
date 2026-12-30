@@ -1089,3 +1089,10 @@ vários toques ao mesmo tempo só se testam no aparelho.
 O editor regrava a cena em ARQUIVO e o player aplica na hora só o que mudou: campos dos objetos que já existem (posição, cor, tamanho, vida, IA, física, texto), `vars`, `armas`, `gravidade` e `camadas`. O que o jogo mexeu sozinho continua. Objeto novo ou apagado, scripts e interface entram no próximo Play.
 
 Atenção: o componente `Modelo` esconde o objeto do jogo (uso antigo do núcleo). As cópias de um modelo do editor usam `CopiaDe`.
+
+## Jogos publicados na app da Veyra
+
+- Um jogo publicado é um `.motor` de até 20 MB (`player --empacotar PASTA jogo.motor`). `player --conferir jogo.motor` diz se abre e o que avisar, em JSON.
+- Dentro da app aparecem sempre dois botões pequenos, compartilhar e sair, que o jogo não pode esconder nem clicar. Ficam no canto de cima à direita; se o jogo já tiver lá algo clicável, passam para a esquerda. Para escolher: `"estado": {"app": {"botoes": "esquerda"}}` (ou `"direita"`).
+- O botão Voltar do celular abre o painel de sair. O `Esc` do computador também, a não ser que o jogo tenha menu de pausa.
+- O save é separado por jogo publicado, seja qual for o `id_jogo`. Juntas, as imagens podem ocupar até 384 MB abertas e os sons de uma cena até 40 minutos.

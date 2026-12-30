@@ -41,6 +41,7 @@ pub mod luz;
 pub mod matematica;
 pub mod menu;
 pub mod mira;
+pub mod na_app;
 pub mod nascer;
 pub mod pacote;
 pub mod padroes;
@@ -79,8 +80,8 @@ pub use jogo::{executar, Opcoes};
 #[cfg(all(feature = "sdl", target_os = "android"))]
 #[no_mangle]
 pub extern "C" fn SDL_main(
-    _argc: std::os::raw::c_int,
-    _argv: *mut *mut std::os::raw::c_char,
+    argc: std::os::raw::c_int,
+    argv: *mut *mut std::os::raw::c_char,
 ) -> std::os::raw::c_int {
     // Um erro inesperado (panic) vira uma caixa de mensagem com o texto, em vez de o app fechar sem dizer nada.
     std::panic::set_hook(Box::new(|info| {
@@ -93,10 +94,29 @@ pub extern "C" fn SDL_main(
             None,
         );
     }));
-    // No celular o jogo vem de dentro do APK (assets/jogo/cena.json), sem rede nem arquivos externos.
-    let op = Opcoes {
-        pacote: Some("jogo".to_string()),
-        ..Opcoes::padrao()
+    let args: Vec<String> = (0..usize::try_from(argc).unwrap_or(0))
+        .filter_map(|i| {
+            // SAFETY: o SDL entrega `argc` ponteiros para textos terminados em zero, vivos durante a chamada.
+            unsafe {
+                let p = *argv.add(i);
+                (!p.is_null()).then(|| std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned())
+            }
+        })
+        .collect();
+    let op = match na_app::opcoes_do_celular(&args) {
+        // Aberto pela app da Veyra: o jogo é um arquivo que ela baixou.
+        Some((jogo, dados, id, pasta)) => Opcoes {
+            pacote: Some(jogo),
+            na_app: Some(dados),
+            id_jogo: Some(id),
+            pasta_save: Some(pasta),
+            ..Opcoes::padrao()
+        },
+        // Um APK exportado: o jogo vem de dentro dele (assets/jogo/cena.json), sem rede nem arquivos externos.
+        None => Opcoes {
+            pacote: Some("jogo".to_string()),
+            ..Opcoes::padrao()
+        },
     };
     let codigo = match executar(op) {
         Ok(()) => 0,
