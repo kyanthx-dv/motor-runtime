@@ -242,7 +242,7 @@ impl NaApp {
         &self.elementos
     }
 
-    /// Com o painel aberto o jogo fica parado.
+    /// Com o painel aberto o jogo continua a correr, mas não recebe toques nem teclas.
     pub fn aberto(&self) -> bool {
         self.aberto
     }
@@ -532,7 +532,7 @@ mod testes {
         assert_eq!(
             clicar(&mut a, (5.0, 440.0)),
             Pedido::Meu,
-            "nada chega ao jogo parado"
+            "nada chega ao jogo por baixo"
         );
         assert_eq!(clicar(&mut a, (320.0, 280.0)), Pedido::Fechou);
         assert!(!a.aberto());

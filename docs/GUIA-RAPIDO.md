@@ -1095,4 +1095,6 @@ Atenção: o componente `Modelo` esconde o objeto do jogo (uso antigo do núcleo
 - Um jogo publicado é um `.motor` de até 20 MB (`player --empacotar PASTA jogo.motor`). `player --conferir jogo.motor` diz se abre e o que avisar, em JSON.
 - Dentro da app aparecem sempre dois botões pequenos, compartilhar e sair, que o jogo não pode esconder nem clicar. Ficam no canto de cima à direita; se o jogo já tiver lá algo clicável, passam para a esquerda. Para escolher: `"estado": {"app": {"botoes": "esquerda"}}` (ou `"direita"`).
 - O botão Voltar do celular abre o painel de sair. O `Esc` do computador também, a não ser que o jogo tenha menu de pausa.
+- O painel de sair não pausa o jogo: ele continua por baixo, sem receber toques nem teclas. Quem pausa é o menu do próprio jogo.
+- No Windows o jogo aparece dentro da janela da app (`--dentro JANELA`): lá não há tela cheia nem resoluções, e o tamanho pode mudar a qualquer momento.
 - O save é separado por jogo publicado, seja qual for o `id_jogo`. Juntas, as imagens podem ocupar até 384 MB abertas e os sons de uma cena até 40 minutos.

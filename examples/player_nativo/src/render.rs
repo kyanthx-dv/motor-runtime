@@ -139,6 +139,8 @@ pub struct ConfigJanela {
     pub software: bool,
     /// Nome do desenhista do SDL (`opengl`, `direct3d11`...); `None` = o SDL escolhe.
     pub renderer: Option<String>,
+    /// Abre sem se mostrar (ver `dentro`).
+    pub escondida: bool,
 }
 
 pub trait Renderer {

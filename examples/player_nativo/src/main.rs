@@ -85,6 +85,13 @@ fn main() {
             // Aberto pela app da Veyra (ver `na_app`).
             "--app" => o.na_app.get_or_insert_default().nome = a.next().unwrap_or_default(),
             "--convite" => o.na_app.get_or_insert_default().convite = a.next().unwrap_or_default(),
+            "--dentro" => match a.next().and_then(|n| n.parse().ok()) {
+                Some(j) => o.dentro = Some(j),
+                None => {
+                    eprintln!("--dentro precisa do número da janela da app");
+                    std::process::exit(2);
+                }
+            },
             "--id-jogo" => match a.next() {
                 Some(id) if player_nativo::progresso::nome_valido(&id, true) => {
                     o.id_jogo = Some(id)

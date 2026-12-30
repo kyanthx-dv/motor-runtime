@@ -114,6 +114,8 @@ pub struct Opcoes {
     pub semente: Option<u64>,
     /// Aberto pela app da Veyra (ver `na_app`).
     pub na_app: Option<crate::na_app::Dados>,
+    /// Janela da app onde o jogo é desenhado (ver `dentro`).
+    pub dentro: Option<isize>,
     /// Manda no lugar do `id_jogo` da cena.
     pub id_jogo: Option<String>,
 }
@@ -131,6 +133,7 @@ impl Opcoes {
             celular: None,
             semente: None,
             na_app: None,
+            dentro: None,
             id_jogo: None,
             caixa_de_erro: false,
             captura: None,
@@ -972,6 +975,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     if op.na_app.is_some() {
         crate::na_app::ligar();
     }
+    if op.dentro.is_some() {
+        crate::dentro::preparar();
+    }
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     // O pacote é lido antes da janela: a orientação do jogo decide o formato dela e trava o celular.
@@ -1021,8 +1027,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             altura,
             software: op.software,
             renderer: op.renderer.clone().or(cfg_tela.renderer.clone()),
+            escondida: op.dentro.is_some(),
         },
     )?;
+    // Dentro da app quem manda no tamanho é ela: não há tela cheia nem resoluções.
+    let mut dentro = match op.dentro {
+        Some(pai) => Some(crate::dentro::Dentro::novo(render.janela(), pai)?),
+        None => None,
+    };
+    let janela_fixa = cfg!(target_os = "android") || dentro.is_some();
     println!("player: {}", render.descricao());
     let vsync = render.tem_vsync();
     let mut eventos = sdl.event_pump()?;
@@ -1088,7 +1101,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let (w, h) = caber_no_monitor(cfg_tela.orientacao.virar(t));
         render.definir_tamanho_janela(w, h)?;
         reajustar_logica(&mut render, &cfg_tela, aparelho, &mut tela_viva)?;
-    } else if !cfg!(target_os = "android") {
+    } else if !janela_fixa {
         if cfg_tela.tela_cheia {
             render.tela_cheia(true)?;
             tela_cheia = true;
@@ -1390,7 +1403,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut menu = if modo_pacote {
         match menu::ler_na_tela(&cena.estado, (base.0 as f32, base.1 as f32))? {
             Some(m) => {
-                let m = m.para_plataforma(aparelho);
+                let m = m.para_plataforma(aparelho || janela_fixa);
                 m.conferir(&fontes)?;
                 for (k, n) in [
                     ("som_mover", &m.estilo.som_mover),
@@ -1481,6 +1494,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         // Se o diálogo estava aberto no começo do quadro, a tecla que o fechou não pode abri-lo de novo.
         let dialogo_estava_aberto = dialogo.as_ref().is_some_and(|d| d.aberto());
         let mut efeitos: Vec<Efeito> = Vec::new();
+        if dentro.as_mut().is_some_and(|d| !d.passo()) {
+            break 'principal;
+        }
         if let Some(v) = &vigia {
             v.descansar();
         }
@@ -1647,12 +1663,6 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         pad_ap.clear();
                         ponteiro_dedo = None;
                         ponteiro_apertado = false;
-                        if let Some(d) = &audio {
-                            match p {
-                                Pedido::Abriu => d.pause(),
-                                _ => d.resume(),
-                            }
-                        }
                         continue;
                     }
                 }
@@ -2000,11 +2010,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     Keycode::H => hud_ligado = !hud_ligado,
                     Keycode::F3 => mostrar_hitboxes = !mostrar_hitboxes,
                     // F11: tela cheia. F10: próxima resolução da lista `estado.tela.resolucoes` (janela).
-                    Keycode::F11 if !aparelho => {
+                    Keycode::F11 if !aparelho && !janela_fixa => {
                         tela_cheia = !tela_cheia;
                         render.tela_cheia(tela_cheia)?;
                     }
-                    Keycode::F10 if !aparelho && !tela_cheia => {
+                    Keycode::F10 if !aparelho && !janela_fixa && !tela_cheia => {
                         if let Some((i, (w, h))) = cfg_tela.proxima(resolucao) {
                             resolucao = i;
                             render.definir_tamanho_janela(w, h)?;
@@ -2179,11 +2189,11 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 Efeito::Reiniciar => reiniciar = true,
                 Efeito::NovoJogo => destino = Some(Destino::Novo),
                 Efeito::Carregar => destino = Some(Destino::Salvo),
-                Efeito::TelaCheia if !cfg!(target_os = "android") => {
+                Efeito::TelaCheia if !janela_fixa => {
                     tela_cheia = !tela_cheia;
                     render.tela_cheia(tela_cheia)?;
                 }
-                Efeito::Resolucao if !cfg!(target_os = "android") && !tela_cheia => {
+                Efeito::Resolucao if !janela_fixa && !tela_cheia => {
                     if let Some((i, (w, h))) = cfg_tela.proxima(resolucao) {
                         resolucao = i;
                         render.definir_tamanho_janela(w, h)?;
@@ -2332,18 +2342,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let agora = Instant::now();
         let real = agora.duration_since(ultimo).as_secs_f64();
         ultimo = agora;
-        // Com o painel da app aberto o tempo do jogo não anda.
-        let real = match &mut na_app {
-            Some(a) => {
-                a.passo(real as f32);
-                if a.aberto() {
-                    0.0
-                } else {
-                    real
-                }
-            }
-            None => real,
-        };
+        if let Some(a) = &mut na_app {
+            a.passo(real as f32);
+        }
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
         if let Some(c) = &cursores {
             // 1 = menu aberto, 2 = sobre um elemento clicável da interface, 0 = jogo.
@@ -3992,6 +3993,9 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             )?;
         }
 
+        if let Some(d) = &mut dentro {
+            d.mostrar();
+        }
         quadros_janela += 1;
         let dj = agora.duration_since(inicio_janela).as_secs_f64();
         if dj >= 1.0 {

@@ -68,6 +68,9 @@ pub mod transicoes;
 pub mod ui;
 
 #[cfg(feature = "sdl")]
+mod dentro;
+
+#[cfg(feature = "sdl")]
 mod render_sdl;
 
 #[cfg(feature = "sdl")]
