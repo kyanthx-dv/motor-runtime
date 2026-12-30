@@ -131,7 +131,7 @@ pub struct PedidoContorno {
 /// Pedido de janela (a implementação decide como criá-la).
 #[derive(Debug, Clone)]
 pub struct ConfigJanela {
-    pub titulo: &'static str,
+    pub titulo: String,
     /// Tamanho inicial da janela (no celular o sistema impõe o próprio) e da tela lógica, em pixels.
     pub largura: u32,
     pub altura: u32,

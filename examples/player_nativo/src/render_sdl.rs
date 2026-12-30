@@ -193,7 +193,7 @@ impl RendererSdl {
     /// Cria a janela e o canvas. A tela lógica (`largura` x `altura`) mantém a proporção; o SDL deixa faixas nos lados ou em cima.
     pub fn novo(video: &VideoSubsystem, cfg: &ConfigJanela) -> Result<Self, String> {
         let janela = video
-            .window(cfg.titulo, cfg.largura, cfg.altura)
+            .window(&cfg.titulo, cfg.largura, cfg.altura)
             .position_centered()
             .resizable()
             .build()
@@ -544,7 +544,7 @@ impl Renderer for RendererSdl {
             .get(&handle.0)
             .ok_or("silhueta: a imagem não foi carregada")?;
         let (w, h, mut rgba) = decodificar(png)?;
-        for p in rgba.chunks_exact_mut(4) {
+        for p in rgba.as_chunks_mut::<4>().0 {
             p[..3].fill(255);
         }
         let nova = self.criar_textura(w, h, &rgba)?;

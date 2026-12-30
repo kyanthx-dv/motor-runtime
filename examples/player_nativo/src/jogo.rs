@@ -112,6 +112,10 @@ pub struct Opcoes {
     pub celular: Option<(u32, u32)>,
     /// Fixa os sorteios dos scripts; sem ela, cada partida é diferente.
     pub semente: Option<u64>,
+    /// Aberto pela app da Veyra (ver `na_app`).
+    pub na_app: Option<crate::na_app::Dados>,
+    /// Manda no lugar do `id_jogo` da cena.
+    pub id_jogo: Option<String>,
 }
 
 impl Opcoes {
@@ -126,6 +130,8 @@ impl Opcoes {
             hitboxes: false,
             celular: None,
             semente: None,
+            na_app: None,
+            id_jogo: None,
             caixa_de_erro: false,
             captura: None,
             teclas: Vec::new(),
@@ -838,6 +844,10 @@ fn preparar_sprites(
 fn carregar_pacote(origem: &str, cena: Option<&str>) -> Result<pacote::Pacote, String> {
     #[cfg(target_os = "android")]
     {
+        // Um jogo da app é um arquivo que ela baixou; os outros vêm dentro do APK.
+        if crate::na_app::ligado() {
+            return crate::empacotar::carregar_origem_cena(origem, cena);
+        }
         let mut texto = ler_cena(origem, cena)?;
         if cena.is_some() {
             texto = crate::tela::herdar_orientacao(texto, &ler_cena(origem, None)?);
@@ -959,6 +969,9 @@ pub fn executar(op: Opcoes) -> Result<(), String> {
 }
 
 fn executar_interno(op: &Opcoes) -> Result<(), String> {
+    if op.na_app.is_some() {
+        crate::na_app::ligar();
+    }
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     // O pacote é lido antes da janela: a orientação do jogo decide o formato dela e trava o celular.
@@ -1000,7 +1013,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut render = RendererSdl::novo(
         &video,
         &ConfigJanela {
-            titulo: "Jogo",
+            titulo: op
+                .na_app
+                .as_ref()
+                .map_or_else(|| "Jogo".into(), |a| a.nome.clone()),
             largura,
             altura,
             software: op.software,
@@ -1246,6 +1262,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut tempo = crate::tempo::Tempo::default();
     let persistir = progresso::ler_persistir(&cena.estado)?;
     let id_jogo = progresso::ler_id(&cena.estado)?;
+    let id_jogo = op.id_jogo.clone().or(id_jogo);
     let salvar_ao_trocar = progresso::ler_salvar_ao_trocar(&cena.estado)?;
     let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
     if id_jogo.is_some() && dir_save.is_none() {
@@ -1402,6 +1419,33 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             sdl2::hint::set("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
         }
     }
+    // Botões de compartilhar e sair da app, por cima e fora do alcance do jogo.
+    let mut na_app = match &op.na_app {
+        Some(d) => {
+            if aparelho {
+                sdl2::hint::set("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
+            }
+            let (direita, _) =
+                crate::na_app::canto(&cena, &fontes, (tela_viva.0 as f32, tela_viva.1 as f32))?;
+            Some(crate::na_app::NaApp::novo(d, direita)?)
+        }
+        None => None,
+    };
+    let mut imagens_app: ImagensUi = HashMap::new();
+    let mut glifos_app = crate::texto_ttf::CacheGlifos::default();
+    if let Some(a) = &na_app {
+        for arq in crate::ui::imagens_usadas(a.elementos()) {
+            let (info, b) = crate::recursos::imagem(&arq).ok_or("imagem da app em falta")?;
+            let h = render.carregar_sprite_liso(b)?;
+            imagens_app.insert(arq, (h, info.largura, info.altura));
+        }
+    }
+    let vigia = na_app.as_ref().map(|_| {
+        crate::na_app::Vigia::novo(|| {
+            eprintln!("player: o jogo travou e foi fechado");
+            std::process::exit(3);
+        })
+    });
     let mut hud_ligado = op.hud.unwrap_or(!modo_pacote);
     let mut desde_reinicio = 0.0f64;
     let mut sat_antes = 0u64;
@@ -1437,7 +1481,13 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         // Se o diálogo estava aberto no começo do quadro, a tecla que o fechou não pode abri-lo de novo.
         let dialogo_estava_aberto = dialogo.as_ref().is_some_and(|d| d.aberto());
         let mut efeitos: Vec<Efeito> = Vec::new();
+        if let Some(v) = &vigia {
+            v.descansar();
+        }
         let mut recebidos: Vec<Event> = eventos.poll_iter().collect();
+        if let Some(v) = &vigia {
+            v.trabalhar();
+        }
         let decorrido = inicio.elapsed().as_secs_f64();
         while roteiro.last().is_some_and(|(t, _)| *t <= decorrido) {
             let (_, k) = roteiro.pop().unwrap_or((0.0, Keycode::Escape));
@@ -1516,6 +1566,97 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 .collect();
         }
         for ev in recebidos {
+            // Os botões da app veem tudo primeiro; o que é deles não chega ao jogo.
+            if let Some(a) = &mut na_app {
+                use crate::na_app::Pedido;
+                let esc_do_jogo = menu.as_ref().is_some_and(|m| m.aberto() || m.tem_pausa());
+                let ponto = |x: i32, y: i32| mouse_logico(&render, cfg_tela.modo, tela_viva, x, y);
+                let dedo = |x: f32, y: f32| ponto_logico(&render, cfg_tela.modo, tela_viva, x, y);
+                let p = match &ev {
+                    Event::KeyDown {
+                        keycode: Some(k),
+                        repeat,
+                        ..
+                    } => {
+                        // Voltar do celular é sempre da app; o Esc é do jogo se ele tiver um menu de pausa.
+                        let volta =
+                            *k == Keycode::AcBack || (*k == Keycode::Escape && !esc_do_jogo);
+                        match (volta || (a.aberto() && *k == Keycode::Escape)) && !*repeat {
+                            true => a.voltar(),
+                            false if a.aberto() => Pedido::Meu,
+                            // Ferramentas de quem faz o jogo.
+                            false
+                                if matches!(*k, Keycode::F3 | Keycode::H)
+                                    && !scripts.usa_tecla(&k.name()) =>
+                            {
+                                Pedido::Meu
+                            }
+                            false => Pedido::Nada,
+                        }
+                    }
+                    Event::ControllerButtonDown { .. } | Event::MouseWheel { .. } if a.aberto() => {
+                        Pedido::Meu
+                    }
+                    Event::MouseMotion { x, y, which, .. } if *which != MOUSE_DO_TOQUE => {
+                        a.mover(ponto(*x, *y))
+                    }
+                    Event::MouseButtonDown {
+                        mouse_btn: MouseButton::Left,
+                        x,
+                        y,
+                        which,
+                        ..
+                    } if *which != MOUSE_DO_TOQUE => a.apertar(-1, ponto(*x, *y)),
+                    Event::MouseButtonUp {
+                        mouse_btn: MouseButton::Left,
+                        x,
+                        y,
+                        which,
+                        ..
+                    } if *which != MOUSE_DO_TOQUE => a.soltar(-1, ponto(*x, *y)),
+                    Event::FingerDown {
+                        finger_id, x, y, ..
+                    } => a.apertar(*finger_id, dedo(*x, *y)),
+                    Event::FingerMotion { x, y, .. } if a.aberto() => a.mover(dedo(*x, *y)),
+                    Event::FingerUp {
+                        finger_id, x, y, ..
+                    } => a.soltar(*finger_id, dedo(*x, *y)),
+                    _ => Pedido::Nada,
+                };
+                match p {
+                    Pedido::Nada => {}
+                    Pedido::Meu => continue,
+                    Pedido::Sair => break 'principal,
+                    Pedido::Compartilhar => {
+                        let dados = op.na_app.as_ref();
+                        if !crate::na_app::compartilhar() {
+                            let texto = dados.map_or("", |d| d.convite.as_str());
+                            if video.clipboard().set_clipboard_text(texto).is_ok() {
+                                a.avisar();
+                            }
+                        }
+                        continue;
+                    }
+                    Pedido::Abriu | Pedido::Fechou => {
+                        // O que estava apertado fica solto: o jogo não vê quem o largou.
+                        entrada.soltar_tudo();
+                        controles_ui.solta_tudo();
+                        ui_eventos.extend(ponteiro_ui.limpar());
+                        teclas_ap.clear();
+                        teclas_toque.clear();
+                        pad_ap.clear();
+                        ponteiro_dedo = None;
+                        ponteiro_apertado = false;
+                        if let Some(d) = &audio {
+                            match p {
+                                Pedido::Abriu => d.pause(),
+                                _ => d.resume(),
+                            }
+                        }
+                        continue;
+                    }
+                }
+            }
             if let (
                 Event::KeyDown {
                     keycode: Some(k),
@@ -2191,6 +2332,18 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let agora = Instant::now();
         let real = agora.duration_since(ultimo).as_secs_f64();
         ultimo = agora;
+        // Com o painel da app aberto o tempo do jogo não anda.
+        let real = match &mut na_app {
+            Some(a) => {
+                a.passo(real as f32);
+                if a.aberto() {
+                    0.0
+                } else {
+                    real
+                }
+            }
+            None => real,
+        };
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
         if let Some(c) = &cursores {
             // 1 = menu aberto, 2 = sobre um elemento clicável da interface, 0 = jogo.
@@ -3760,93 +3913,15 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         &knobs,
                     );
                     let inicio_camada = cmds_ui.len();
-                    for c in m.cmds {
-                        match c {
-                            crate::ui::Cmd::Imagem(im, a, r) => {
-                                if let Some(&(h, iw, ih)) = imagens_ui.get(&im.arquivo) {
-                                    let h = if im.silhueta { render.silhueta(h)? } else { h };
-                                    use crate::render::{CmdUi, Recorte};
-                                    match im.fatias {
-                                        Some(f) => {
-                                            let k = im.escala_do_canto();
-                                            for ((x, y, w, hh), d) in
-                                                crate::ui::fatiar_em(r, (iw, ih), f, k)
-                                            {
-                                                let rec = Recorte { x, y, w, h: hh };
-                                                cmds_ui.push(CmdUi::Imagem(
-                                                    h,
-                                                    im.cor,
-                                                    a,
-                                                    Some(rec),
-                                                    d,
-                                                ));
-                                            }
-                                        }
-                                        None => cmds_ui.push(CmdUi::Imagem(h, im.cor, a, None, r)),
-                                    }
-                                }
-                            }
-                            crate::ui::Cmd::Contorno(c, im, raio, a, r) => {
-                                // Sem imagem, a forma é o retângulo do motor com os cantos do estilo.
-                                let (arq, fatias) = match &im {
-                                    Some(i) => (
-                                        i.arquivo.as_str(),
-                                        i.fatias.map(|f| (f, i.escala_do_canto())),
-                                    ),
-                                    None if raio > 0.0 => {
-                                        ("motor/arredondado.png", Some(([24.0; 4], raio / 24.0)))
-                                    }
-                                    None => ("motor/quadrado.png", None),
-                                };
-                                if !imagens_ui.contains_key(arq) {
-                                    let Some((info, b)) = crate::recursos::imagem(arq) else {
-                                        continue;
-                                    };
-                                    let h = textura(&mut render, arq, b)?;
-                                    imagens_ui
-                                        .insert(arq.to_string(), (h, info.largura, info.altura));
-                                }
-                                let pedido = crate::render::PedidoContorno {
-                                    imagem: Some(imagens_ui[arq].0),
-                                    recorte: None,
-                                    fatias,
-                                    w: r.w,
-                                    h: r.h,
-                                    grossura: c.grossura as f32,
-                                    lado: c.lado,
-                                };
-                                if let Some((h, b)) = render.contorno(pedido)? {
-                                    cmds_ui.push(crate::render::CmdUi::Imagem(
-                                        h,
-                                        cor_de_f64(c.cor),
-                                        a,
-                                        None,
-                                        crescer(r, b),
-                                    ));
-                                }
-                            }
-                            crate::ui::Cmd::Ret(cor, a, r) => {
-                                cmds_ui.push(crate::render::CmdUi::Ret(cor, a, r))
-                            }
-                            crate::ui::Cmd::Recorte(r) => {
-                                cmds_ui.push(crate::render::CmdUi::Recorte(r))
-                            }
-                            crate::ui::Cmd::Texto(t, a) => {
-                                let traco = t.traco.map(|_| t.cor);
-                                for (h, r) in
-                                    cache_glifos.preparar(&mut render, &fontes, &[t], tela_viva)?
-                                {
-                                    // O contorno é uma máscara branca: a cor entra ao desenhar.
-                                    cmds_ui.push(match traco {
-                                        Some(cor) => {
-                                            crate::render::CmdUi::Imagem(h, cor, a, None, r)
-                                        }
-                                        None => crate::render::CmdUi::Sprite(h, a, r),
-                                    });
-                                }
-                            }
-                        }
-                    }
+                    por_comandos(
+                        &mut render,
+                        m.cmds,
+                        &mut imagens_ui,
+                        &mut cache_glifos,
+                        &fontes,
+                        tela_viva,
+                        &mut cmds_ui,
+                    )?;
                     v.transformacao.desenho(&mut cmds_ui[inicio_camada..], area);
                     v.transformacao
                         .toque(&mut m.alvos, &mut m.areas, camada, area);
@@ -3869,6 +3944,28 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                         .into_iter()
                         .map(|(cor, r)| crate::render::CmdUi::Ret(cor, 255, r)),
                 );
+            }
+            if let Some(a) = &mut na_app {
+                use crate::render::CmdUi;
+                let area = (tela_viva.0 as f32, tela_viva.1 as f32);
+                cmds_ui.push(CmdUi::Recorte(None));
+                if a.aberto() {
+                    let (x, y, w, h) = (0.0, 0.0, area.0, area.1);
+                    cmds_ui.push(CmdUi::Ret(Cor(6, 11, 24), 184, RetF { x, y, w, h }));
+                }
+                let m = a.montar(area);
+                por_comandos(
+                    &mut render,
+                    m.cmds,
+                    &mut imagens_app,
+                    &mut glifos_app,
+                    &a.fontes,
+                    tela_viva,
+                    &mut cmds_ui,
+                )?;
+            }
+            if let Some(v) = &vigia {
+                v.descansar();
             }
             desenhista.quadro_misto(
                 &mut render,
@@ -3937,6 +4034,87 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         "player: saiu normalmente | quadros {total_quadros} | passos {total_passos} | saturados {} | carga final {carga}",
         relogio.saturados
     );
+    Ok(())
+}
+
+/// Comandos da interface -> comandos de desenho, com as texturas das imagens e das letras.
+fn por_comandos(
+    render: &mut RendererSdl,
+    cmds: Vec<crate::ui::Cmd>,
+    imagens: &mut ImagensUi,
+    glifos: &mut crate::texto_ttf::CacheGlifos,
+    fontes: &HashMap<String, Arc<crate::texto_ttf::Fonte>>,
+    tela_viva: (f64, f64),
+    saida: &mut Vec<crate::render::CmdUi>,
+) -> Result<(), String> {
+    for c in cmds {
+        match c {
+            crate::ui::Cmd::Imagem(im, a, r) => {
+                if let Some(&(h, iw, ih)) = imagens.get(&im.arquivo) {
+                    let h = if im.silhueta { render.silhueta(h)? } else { h };
+                    use crate::render::{CmdUi, Recorte};
+                    match im.fatias {
+                        Some(f) => {
+                            let k = im.escala_do_canto();
+                            for ((x, y, w, hh), d) in crate::ui::fatiar_em(r, (iw, ih), f, k) {
+                                let rec = Recorte { x, y, w, h: hh };
+                                saida.push(CmdUi::Imagem(h, im.cor, a, Some(rec), d));
+                            }
+                        }
+                        None => saida.push(CmdUi::Imagem(h, im.cor, a, None, r)),
+                    }
+                }
+            }
+            crate::ui::Cmd::Contorno(c, im, raio, a, r) => {
+                // Sem imagem, a forma é o retângulo do motor com os cantos do estilo.
+                let (arq, fatias) = match &im {
+                    Some(i) => (
+                        i.arquivo.as_str(),
+                        i.fatias.map(|f| (f, i.escala_do_canto())),
+                    ),
+                    None if raio > 0.0 => ("motor/arredondado.png", Some(([24.0; 4], raio / 24.0))),
+                    None => ("motor/quadrado.png", None),
+                };
+                if !imagens.contains_key(arq) {
+                    let Some((info, b)) = crate::recursos::imagem(arq) else {
+                        continue;
+                    };
+                    let h = textura(render, arq, b)?;
+                    imagens.insert(arq.to_string(), (h, info.largura, info.altura));
+                }
+                let pedido = crate::render::PedidoContorno {
+                    imagem: Some(imagens[arq].0),
+                    recorte: None,
+                    fatias,
+                    w: r.w,
+                    h: r.h,
+                    grossura: c.grossura as f32,
+                    lado: c.lado,
+                };
+                if let Some((h, b)) = render.contorno(pedido)? {
+                    saida.push(crate::render::CmdUi::Imagem(
+                        h,
+                        cor_de_f64(c.cor),
+                        a,
+                        None,
+                        crescer(r, b),
+                    ));
+                }
+            }
+            crate::ui::Cmd::Ret(cor, a, r) => saida.push(crate::render::CmdUi::Ret(cor, a, r)),
+            crate::ui::Cmd::Recorte(r) => saida.push(crate::render::CmdUi::Recorte(r)),
+            crate::ui::Cmd::Texto(t, a) => {
+                let traco = t.traco.map(|_| t.cor);
+                for (h, r) in glifos.preparar(render, fontes, &[t], tela_viva)? {
+                    // O contorno é uma máscara branca: a cor entra ao desenhar.
+                    saida.push(match traco {
+                        Some(cor) => crate::render::CmdUi::Imagem(h, cor, a, None, r),
+                        None => crate::render::CmdUi::Sprite(h, a, r),
+                    });
+                }
+            }
+        }
+    }
     Ok(())
 }
 

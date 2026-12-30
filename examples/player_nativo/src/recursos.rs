@@ -17,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 pub const PREFIXO: &str = "motor/";
 pub const QUADRADO: &str = "motor/quadrado.png";
 
-const TODOS: [(&str, &[u8]); 9] = [
+const TODOS: [(&str, &[u8]); 13] = [
     (QUADRADO, include_bytes!("recursos/quadrado.png")),
     (
         "motor/arredondado.png",
@@ -26,6 +26,23 @@ const TODOS: [(&str, &[u8]); 9] = [
     ("motor/circulo.png", include_bytes!("recursos/circulo.png")),
     ("motor/bola.png", include_bytes!("recursos/bola.png")),
     ("motor/aro.png", include_bytes!("recursos/aro.png")),
+    // Só do painel da app (`na_app`).
+    (
+        "motor/app-sair.png",
+        include_bytes!("recursos/app-sair.png"),
+    ),
+    (
+        "motor/app-compartilhar.png",
+        include_bytes!("recursos/app-compartilhar.png"),
+    ),
+    (
+        "motor/app-texto.ttf",
+        include_bytes!("recursos/app-texto.ttf"),
+    ),
+    (
+        "motor/app-titulo.ttf",
+        include_bytes!("recursos/app-titulo.ttf"),
+    ),
     (
         crate::pacote::FONTE_PADRAO,
         include_bytes!("recursos/LiberationSans-Bold.ttf"),
