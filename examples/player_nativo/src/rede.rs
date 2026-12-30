@@ -2,7 +2,7 @@
 //!
 //! O jogo nunca fala com a internet. Ele conversa com a app por dois arquivos numa pasta que só ela escolhe (`--canal`):
 //! - `entrada.json`, escrito pela app: `{"nome", "internet", "enviado", "nuvem": {..}, "rankings": [{"nome", "maior",
-//!   "linhas": [{"nome", "pontos", "eu"}], "eu": {"n", "pontos"}}]}`;
+//!   "linhas": [{"nome", "pontos", "eu", "foto"}], "eu": {"n", "pontos"}}], "foto"}` (as fotos são arquivos em `fotos/`);
 //! - `saida.json`, escrito aqui: `{"vez", "nuvem": {chave: valor ou null}, "pontos": {ranking: melhor}}`. A `vez` sobe a
 //!   cada mudança; quando a app devolve o mesmo número em `enviado`, o que está em `saida.json` já chegou ao servidor.
 //!
@@ -33,6 +33,8 @@ pub struct Linha {
     pub nome: String,
     pub pontos: f64,
     pub eu: bool,
+    /// Arquivo em `fotos/`, ou vazio.
+    pub foto: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -41,10 +43,11 @@ pub struct Quadro {
     pub linhas: Vec<Linha>,
     /// O meu lugar (0 = ainda não se sabe) e o meu melhor.
     pub eu: Option<(usize, f64)>,
+    pub minha_foto: String,
 }
 
-/// (nome, pontos, sou eu) por ordem, e o meu (lugar, pontos).
-type Primeiros = (Vec<(String, f64, bool)>, Option<(usize, f64)>);
+/// Por ordem, e o meu (lugar, pontos).
+type Primeiros = (Vec<Linha>, Option<(usize, f64)>);
 
 #[derive(Default)]
 struct Rede {
@@ -53,6 +56,7 @@ struct Rede {
     na_app: bool,
     internet: bool,
     nome: String,
+    foto: String,
     /// O que o jogo tem na nuvem, já com o que mudou aqui.
     nuvem: Map<String, Value>,
     mudou: Map<String, Value>,
@@ -80,6 +84,36 @@ fn melhor(maior: bool, a: f64, b: f64) -> f64 {
     } else {
         a.min(b)
     }
+}
+
+/// O nome de uma foto, se for só um nome: nunca um caminho.
+fn nome_da_foto(v: &Value) -> String {
+    v.as_str()
+        .filter(|n| {
+            n.len() <= 80
+                && n.strip_suffix(".png").is_some_and(|b| {
+                    !b.is_empty()
+                        && b.chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                })
+        })
+        .unwrap_or("")
+        .to_string()
+}
+
+/// Uma foto que a app pôs em `fotos/`: PNG pequeno.
+pub fn ler_foto(nome: &str) -> Option<Vec<u8>> {
+    let nome = nome_da_foto(&json!(nome));
+    let p = REDE
+        .with_borrow(|x| x.canal.clone())?
+        .join("fotos")
+        .join(&nome);
+    if nome.is_empty() || std::fs::metadata(&p).ok()?.len() > MAX_ENTRADA {
+        return None;
+    }
+    let b = std::fs::read(p).ok()?;
+    let i = runtime_core::sprite::inspecionar_png_bytes(&b).ok()?;
+    (i.largura <= 256 && i.altura <= 256).then_some(b)
 }
 
 fn valor_bom(v: &Value) -> bool {
@@ -198,6 +232,7 @@ impl Rede {
             .chars()
             .take(MAX_NOME)
             .collect();
+        self.foto = nome_da_foto(&e["foto"]);
         if tudo {
             self.nuvem = e["nuvem"]
                 .as_object()
@@ -223,11 +258,13 @@ impl Rede {
                 .flatten()
                 .take(100)
                 .filter_map(|l| {
-                    Some((
-                        l["nome"].as_str()?.chars().take(MAX_NOME).collect(),
-                        l["pontos"].as_f64()?,
-                        l["eu"] == true,
-                    ))
+                    Some(Linha {
+                        n: 0,
+                        nome: l["nome"].as_str()?.chars().take(MAX_NOME).collect(),
+                        pontos: l["pontos"].as_f64()?,
+                        eu: l["eu"] == true,
+                        foto: nome_da_foto(&l["foto"]),
+                    })
                 })
                 .collect();
             let eu = r["eu"]["pontos"]
@@ -386,32 +423,36 @@ pub fn quadro(ranking: &str) -> Quadro {
             (a, b) => a.or(b),
         };
         let cheio = linhas.len() >= 100;
-        let mut l: Vec<(String, f64, bool)> = linhas.into_iter().filter(|l| !l.2).collect();
+        let mut l: Vec<Linha> = linhas.into_iter().filter(|l| !l.eu).collect();
         let mut lugar = eu.map_or(0, |e| e.0);
         if let Some(p) = meu {
             // Num empate, quem chegou primeiro fica à frente.
             let i = l
                 .iter()
-                .position(|o| if maior { p > o.1 } else { p < o.1 })
+                .position(|o| if maior { p > o.pontos } else { p < o.pontos })
                 .unwrap_or(l.len());
             // A lista pode vir cortada: em último dela, vale o lugar que o servidor deu.
             let cortada = i == l.len() && (cheio || lugar > l.len() + 1);
             if !cortada {
-                l.insert(i, (x.nome.clone(), p, true));
+                l.insert(
+                    i,
+                    Linha {
+                        n: 0,
+                        nome: x.nome.clone(),
+                        pontos: p,
+                        eu: true,
+                        foto: x.foto.clone(),
+                    },
+                );
                 lugar = i + 1;
             }
         }
+        for (i, o) in l.iter_mut().enumerate() {
+            o.n = i + 1;
+        }
         Quadro {
-            linhas: l
-                .into_iter()
-                .enumerate()
-                .map(|(i, (nome, pontos, eu))| Linha {
-                    n: i + 1,
-                    nome,
-                    pontos,
-                    eu,
-                })
-                .collect(),
+            linhas: l,
+            minha_foto: x.foto.clone(),
             eu: meu.map(|p| (lugar, p)),
         }
     })
@@ -522,6 +563,31 @@ mod testes {
         assert_eq!(quadro("Tempo").eu, None);
         enviar_pontos("Tempo", 8.25).unwrap();
         assert_eq!(nomes("Tempo"), ["eu", "a"]);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn as_fotos_sao_so_nomes_da_pasta() {
+        let d = pasta("fotos");
+        std::fs::create_dir_all(d.join("fotos")).unwrap();
+        let bola = crate::recursos::embutido("motor/app-sair.png").unwrap();
+        std::fs::write(d.join("fotos").join("a_1.png"), bola).unwrap();
+        std::fs::write(d.join("fora.png"), bola).unwrap();
+        std::fs::write(d.join("entrada.json"), r#"{"foto": "a_1.png"}"#).unwrap();
+        abrir(Some(&d), None, true);
+        assert!(ler_foto("a_1.png").is_some());
+        for n in [
+            "../fora.png",
+            "fora.png",
+            "A.png",
+            "",
+            ".png",
+            "/etc/passwd",
+        ] {
+            assert!(ler_foto(n).is_none(), "{n}");
+        }
+        std::fs::write(d.join("fotos").join("b.png"), "lixo").unwrap();
+        assert!(ler_foto("b.png").is_none());
         std::fs::remove_dir_all(&d).unwrap();
     }
 
