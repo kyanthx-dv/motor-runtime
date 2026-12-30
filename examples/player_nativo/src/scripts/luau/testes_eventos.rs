@@ -720,3 +720,29 @@ fn os_textos_dos_scripts_traduzem_se() {
     assert_eq!(passos(&mut s, &mut c, 2, 0.1), Vec::<String>::new());
     assert_eq!(var(&mut c, "nome"), json!("Nice!enzzz"));
 }
+
+#[test]
+fn a_app_da_veyra_nos_scripts() {
+    crate::rede::preparar(Some(br#"{"Recorde": {}}"#.to_vec()));
+    crate::rede::abrir(None, None, false);
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e)
+            guardar_na_nuvem('nivel', 3)
+            enviar_pontos('Recorde', 50)
+            jogo.nome = tostring(na_app()) .. tostring(tem_internet()) .. nome_do_jogador()
+                .. tostring(ler_da_nuvem('nivel')) .. tostring(ler_da_nuvem('nada'))
+            mostrar_ranking('Recorde')
+        end)",
+        &c,
+    );
+    assert_eq!(passos(&mut s, &mut c, 2, 0.1), Vec::<String>::new());
+    assert_eq!(var(&mut c, "nome"), json!("falsefalseJogador3nil"));
+    assert_eq!(crate::rede::quadro("Recorde").eu, Some((1, 50.0)));
+    let mut s = novo(
+        "quando('comecar', function(e) mostrar_ranking('Outro') end)",
+        &c,
+    );
+    let e = passos(&mut s, &mut c, 2, 0.1);
+    assert!(e[0].contains("não tem o ranking"), "{e:?}");
+}

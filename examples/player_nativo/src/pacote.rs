@@ -464,12 +464,13 @@ where
     let direto = |caminho: &str| (ler.borrow_mut())(caminho);
     let json = ler_json(texto)?;
     let (traduzida, aviso) = crate::linguas::preparar(&json, direto(crate::linguas::ARQUIVO).ok());
+    let rankings = crate::rede::preparar(direto(crate::rede::ARQUIVO).ok());
     let mut pacote = completar(
         montar_cena(traduzida.unwrap_or(json), None)?,
         direto,
         direto,
     )?;
-    pacote.avisos.extend(aviso);
+    pacote.avisos.extend(aviso.into_iter().chain(rankings));
     Ok(pacote)
 }
 
@@ -492,6 +493,7 @@ where
 {
     let json = ler_json(texto)?;
     let (traduzida, aviso) = crate::linguas::preparar(&json, ler(crate::linguas::ARQUIVO).ok());
+    let rankings = crate::rede::preparar(ler(crate::rede::ARQUIVO).ok());
     let mut leitor =
         crate::remendos::Leitor::novo(|caminho: &str| com_embutidos(&mut ler, caminho));
     let mut montar = |json: Value| {
@@ -506,7 +508,7 @@ where
             }),
         )
     };
-    let mut avisos: Vec<String> = aviso.into_iter().collect();
+    let mut avisos: Vec<String> = aviso.into_iter().chain(rankings).collect();
     let pacote = match traduzida {
         None => montar(json)?,
         // Um texto traduzido pode não caber onde o original cabia: aí vale o original, e o jogo abre na mesma.
@@ -1188,7 +1190,7 @@ mod testes {
         ]}"#;
         let mut leituras = 0;
         let p = carregar_texto_com_assets(texto, |rel| {
-            if rel == crate::linguas::ARQUIVO {
+            if [crate::linguas::ARQUIVO, crate::rede::ARQUIVO].contains(&rel) {
                 return Err("não há traduções".into());
             }
             leituras += 1;

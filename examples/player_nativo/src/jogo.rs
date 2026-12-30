@@ -116,6 +116,8 @@ pub struct Opcoes {
     pub na_app: Option<crate::na_app::Dados>,
     /// Janela da app onde o jogo é desenhado (ver `dentro`).
     pub dentro: Option<isize>,
+    /// Pasta por onde o jogo e a app conversam (ver `rede`).
+    pub canal: Option<String>,
     /// Língua do jogo (`pt`, `en`...); sem ela, a do aparelho (ver `linguas`).
     pub lingua: Option<String>,
     /// Manda no lugar do `id_jogo` da cena.
@@ -142,6 +144,7 @@ impl Opcoes {
             captura: None,
             teclas: Vec::new(),
             cliques: Vec::new(),
+            canal: None,
             pasta_save: None,
             erros: None,
             ao_vivo: None,
@@ -1301,6 +1304,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let id_jogo = op.id_jogo.clone().or(id_jogo);
     let salvar_ao_trocar = progresso::ler_salvar_ao_trocar(&cena.estado)?;
     let dir_save = id_jogo.as_deref().and_then(|id| pasta_do_save(op, id));
+    let local = dir_save
+        .as_ref()
+        .zip(id_jogo.as_ref())
+        .map(|(d, id)| d.join(format!("{id}.nuvem.json")));
+    let canal = op.canal.as_deref().map(std::path::Path::new);
+    crate::rede::abrir(canal, local, op.na_app.is_some());
     if id_jogo.is_some() && dir_save.is_none() {
         eprintln!("player: sem pasta para salvar o progresso; o jogo segue sem save");
     }
@@ -1463,8 +1472,10 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
             let (direita, _) =
                 crate::na_app::canto(&cena, &fontes, (tela_viva.0 as f32, tela_viva.1 as f32))?;
-            Some(crate::na_app::NaApp::novo(d, direita)?)
+            Some(crate::na_app::NaApp::novo(Some(d), direita)?)
         }
+        // Fora da app só serve para mostrar os rankings.
+        None if crate::rede::tem_rankings() => Some(crate::na_app::NaApp::novo(None, true)?),
         None => None,
     };
     let mut imagens_app: ImagensUi = HashMap::new();
@@ -1476,7 +1487,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             imagens_app.insert(arq, (h, info.largura, info.altura));
         }
     }
-    let vigia = na_app.as_ref().map(|_| {
+    let vigia = op.na_app.as_ref().map(|_| {
         crate::na_app::Vigia::novo(|| {
             eprintln!("player: o jogo travou e foi fechado");
             std::process::exit(3);
@@ -1606,7 +1617,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         }
         for ev in recebidos {
             // Os botões da app veem tudo primeiro; o que é deles não chega ao jogo.
-            if let Some(a) = &mut na_app {
+            if let Some(a) = na_app.as_mut().filter(|a| a.com_botoes() || a.aberto()) {
                 use crate::na_app::Pedido;
                 let esc_do_jogo = menu.as_ref().is_some_and(|m| m.aberto() || m.tem_pausa());
                 let ponto = |x: i32, y: i32| mouse_logico(&render, cfg_tela.modo, tela_viva, x, y);
@@ -2142,6 +2153,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     win_event: WindowEvent::FocusLost,
                     ..
                 } => {
+                    crate::rede::guardar_ja();
                     teclas_ap.clear();
                     teclas_toque.clear();
                     pad_ap.clear();
@@ -2368,10 +2380,12 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         if let Some(a) = &mut na_app {
             a.passo(real as f32);
         }
+        crate::rede::passo();
+        let no_ranking = na_app.as_ref().is_some_and(|a| a.no_ranking());
         // Pausado: o tempo real continua passando, mas nada é acumulado (ao retomar não há "salto").
         if let Some(c) = &cursores {
             // 1 = menu aberto, 2 = sobre um elemento clicável da interface, 0 = jogo.
-            let modo_cursor = if menu_aberto(&menu) {
+            let modo_cursor = if menu_aberto(&menu) || no_ranking {
                 1
             } else if ponteiro_ui.sobre_algo() {
                 2
@@ -2548,7 +2562,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         let menu_trava = dialogo_trava
             || menu_aberto(&menu)
                 && (padroes.pausa_congela || !menu.as_ref().is_some_and(Controlador::pausa_aberta));
-        let parado = pausado || fim || menu_trava || troca_pendente.is_some();
+        let parado = pausado || fim || menu_trava || troca_pendente.is_some() || no_ranking;
         // Interface com `congela`: a simulação para, mas os cliques e eventos dela ainda viram regras.
         let congelado = telas.congela();
         if congelado {
@@ -3082,6 +3096,21 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                             }
                             None => Err(format!("script: não existe o som \"{n}\" em estado.sons")),
                         },
+                        Pedido::Ranking(n) => {
+                            if let Some(a) = &mut na_app {
+                                a.mostrar_ranking(n);
+                                // O jogo não vê soltar o que estava apertado.
+                                entrada.soltar_tudo();
+                                controles_ui.solta_tudo();
+                                ponteiro_ui.limpar();
+                                teclas_ap.clear();
+                                teclas_toque.clear();
+                                pad_ap.clear();
+                                ponteiro_dedo = None;
+                                ponteiro_apertado = false;
+                            }
+                            Ok(())
+                        }
                         Pedido::PararMusica => {
                             if let Some(d) = &mut audio {
                                 d.lock().0.parar_musica();
@@ -3315,6 +3344,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 || troca_pendente.is_some()
                 || telas.congela()
                 || dialogo.as_ref().is_some_and(|d| d.congela())
+                || na_app.as_ref().is_some_and(|a| a.no_ranking())
             {
                 break;
             }
@@ -4050,6 +4080,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
             }
         }
     }
+    crate::rede::guardar_ja();
     // Android: se o desligamento normal travar (som, janela), o processo morre em 2 s do mesmo jeito; senão a próxima
     // abertura do jogo encontraria o SDL ainda ligado.
     #[cfg(target_os = "android")]

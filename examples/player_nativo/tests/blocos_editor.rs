@@ -10,6 +10,7 @@ use serde_json::json;
 #[test]
 fn todos_os_blocos_do_editor_rodam_no_motor() {
     let texto = include_str!("dados/blocos_todos.luau");
+    player_nativo::rede::preparar(Some(br#"{"Recorde": {}}"#.to_vec()));
     let mut cena = pacote::carregar_texto(&json!({
         "formato": 1,
         "estado": {
@@ -106,7 +107,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         (&json!(false), &json!(10))
     );
     assert_eq!(cena.estado["luz"]["escuro"].as_f64(), Some(0.8));
-    assert_eq!(pedidos.len(), 19, "{pedidos:?}");
+    assert_eq!(pedidos.len(), 20, "{pedidos:?}");
     assert_eq!(cena.numero(2, "Transform", "x"), Some(300.0));
     assert_eq!(cena.numero(2, "Transform", "y"), Some(120.0));
     // Duas somas seguidas no mesmo passo.
