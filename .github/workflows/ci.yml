@@ -258,6 +258,13 @@ jobs:
           P=examples/player_nativo/target/release/player.exe
           ls -l "$P"
           for n in 1000 10000; do "$P" --carga $n --auto-sair 3 | tee saida-$n.txt; grep -q "saiu normalmente" saida-$n.txt; done
+      - name: O jogo dentro da janela da app (--dentro)
+        shell: pwsh
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          examples/player_nativo/windows/provar_dentro.ps1 "$PWD\examples\player_nativo\target\release\player.exe" "$PWD\examples\player_nativo\jogos\chuva-de-estrelas"
+          foreach ($n in 'abriu', 'mudou') { "IMG dentro_$n " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\dentro_$n.png")) }
       - name: Pacote de jogo (jogo/cena.json) sem tela e erros legíveis
         shell: bash
         env:

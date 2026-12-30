@@ -191,13 +191,17 @@ impl RendererSdl {
     }
 
     /// Cria a janela e o canvas. A tela lógica (`largura` x `altura`) mantém a proporção; o SDL deixa faixas nos lados ou em cima.
+    pub fn janela(&self) -> &sdl2::video::Window {
+        self.canvas.window()
+    }
+
     pub fn novo(video: &VideoSubsystem, cfg: &ConfigJanela) -> Result<Self, String> {
-        let janela = video
-            .window(&cfg.titulo, cfg.largura, cfg.altura)
-            .position_centered()
-            .resizable()
-            .build()
-            .map_err(|e| e.to_string())?;
+        let mut janela = video.window(&cfg.titulo, cfg.largura, cfg.altura);
+        janela.position_centered().resizable();
+        if cfg.escondida {
+            janela.hidden();
+        }
+        let janela = janela.build().map_err(|e| e.to_string())?;
         let sem_tela = std::env::var("SDL_VIDEODRIVER")
             .map(|v| v == "dummy")
             .unwrap_or(false);
