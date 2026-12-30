@@ -17,10 +17,13 @@ public static class U {
 [U]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null
 $f = New-Object System.Windows.Forms.Form
 $f.Text = 'app'; $f.ClientSize = '900,520'; $f.BackColor = 'Red'; $f.StartPosition = 'Manual'; $f.Location = '40,40'; $f.TopMost = $true
+# Faz de tela da app: tem de ficar escondida com o jogo à frente.
+$t = New-Object System.Windows.Forms.Panel; $t.Dock = 'Fill'; $t.BackColor = 'Lime'; $f.Controls.Add($t)
 $f.Show()
 function Esperar($s) { $t = [DateTime]::Now.AddSeconds($s); while ([DateTime]::Now -lt $t) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 15 } }
 function Conferir($p, $nome) {
   $filha = [U]::GetWindow($f.Handle, 5)
+  if ([U]::IsWindowVisible($t.Handle)) { throw "${nome}: a tela da app ficou à mostra" }
   if ($filha -eq [IntPtr]::Zero) { throw "${nome}: o jogo não está dentro da app" }
   $dono = 0; [U]::GetWindowThreadProcessId($filha, [ref]$dono) | Out-Null
   if ($dono -ne $p.Id) { throw "${nome}: a filha não é do jogo" }

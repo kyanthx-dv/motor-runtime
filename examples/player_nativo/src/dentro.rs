@@ -32,6 +32,9 @@ mod win {
         fn SetWindowPos(j: Janela, depois: Janela, x: i32, y: i32, l: i32, a: i32, f: u32) -> i32;
         fn GetClientRect(j: Janela, r: *mut Ret) -> i32;
         fn IsWindow(j: Janela) -> i32;
+        fn GetWindow(j: Janela, qual: u32) -> Janela;
+        fn IsWindowVisible(j: Janela) -> i32;
+        fn ShowWindowAsync(j: Janela, como: i32) -> i32;
         fn GetForegroundWindow() -> Janela;
         fn GetFocus() -> Janela;
         fn SetFocus(j: Janela) -> Janela;
@@ -52,6 +55,8 @@ mod win {
         eu: Janela,
         tamanho: (i32, i32),
         visivel: bool,
+        /// A tela da app, escondida enquanto o jogo está à frente.
+        tapadas: Vec<Janela>,
     }
 
     fn medir(j: Janela) -> (i32, i32) {
@@ -91,6 +96,7 @@ mod win {
                 eu,
                 tamanho: (0, 0),
                 visivel: false,
+                tapadas: Vec::new(),
             };
             d.ajustar(MUDOU_MOLDURA);
             Ok(d)
@@ -123,6 +129,24 @@ mod win {
                 );
                 SetFocus(self.eu);
             }
+            self.tapar();
+            // A app lê isto: já não precisa de animar a tela de carregamento.
+            println!("player: à vista");
+        }
+
+        /// Esconde a tela da app: ela desenha por conta própria e apareceria por cima do jogo, a piscar.
+        fn tapar(&mut self) {
+            // SAFETY: percorre as filhas da janela da app; uma que feche a meio devolve 0 e acaba a volta.
+            unsafe {
+                let mut j = GetWindow(self.pai, 5);
+                while j != 0 {
+                    if j != self.eu && IsWindowVisible(j) != 0 {
+                        ShowWindowAsync(j, 0);
+                        self.tapadas.push(j);
+                    }
+                    j = GetWindow(j, 2);
+                }
+            }
         }
 
         /// Segue o tamanho da app e fica com o teclado enquanto ela está à frente. `false`: a app fechou.
@@ -139,6 +163,16 @@ mod win {
             }
             self.ajustar(0);
             true
+        }
+    }
+
+    impl Drop for Dentro {
+        /// Devolve a tela à app. Se o jogo falhar antes disto, é a app que a volta a mostrar.
+        fn drop(&mut self) {
+            for j in &self.tapadas {
+                // SAFETY: uma janela que já não exista só devolve erro.
+                unsafe { ShowWindowAsync(*j, 5) };
+            }
         }
     }
 }
