@@ -714,11 +714,9 @@ fn os_textos_dos_scripts_traduzem_se() {
     crate::linguas::preparar(&json!({}), Some(arquivo));
     let mut c = cena();
     let mut s = novo(
-        "quando('comecar', function(e) jogo.a = traduzir('Boa!') jogo.b = lingua() jogo.c = traduzir('zzz') end)",
+        "quando('comecar', function(e) jogo.nome = traduzir('Boa!') .. lingua() .. traduzir('zzz') end)",
         &c,
     );
-    assert!(passos(&mut s, &mut c, 2, 0.1).is_empty());
-    for (k, v) in [("a", "Nice!"), ("b", "en"), ("c", "zzz")] {
-        assert_eq!(var(&mut c, k), json!(v));
-    }
+    assert_eq!(passos(&mut s, &mut c, 2, 0.1), Vec::<String>::new());
+    assert_eq!(var(&mut c, "nome"), json!("Nice!enzzz"));
 }

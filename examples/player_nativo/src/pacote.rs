@@ -464,14 +464,13 @@ where
     let direto = |caminho: &str| (ler.borrow_mut())(caminho);
     let json = ler_json(texto)?;
     let (traduzida, aviso) = crate::linguas::preparar(&json, direto(crate::linguas::ARQUIVO).ok());
-    if let Some(e) = aviso {
-        return Err(e);
-    }
-    completar(
+    let mut pacote = completar(
         montar_cena(traduzida.unwrap_or(json), None)?,
         direto,
         direto,
-    )
+    )?;
+    pacote.avisos.extend(aviso);
+    Ok(pacote)
 }
 
 /// Um arquivo do jogo com o mesmo caminho vence o de dentro do player (`motor/...`).
@@ -1189,6 +1188,9 @@ mod testes {
         ]}"#;
         let mut leituras = 0;
         let p = carregar_texto_com_assets(texto, |rel| {
+            if rel == crate::linguas::ARQUIVO {
+                return Err("não há traduções".into());
+            }
             leituras += 1;
             assert_eq!(rel, "Heroi.PNG");
             Ok(png.clone())
