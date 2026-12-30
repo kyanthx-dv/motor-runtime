@@ -264,6 +264,8 @@ pub struct NaApp {
     ponteiro: Ponteiro,
     dedo: Option<i64>,
     painel: Painel,
+    /// As fotos dos cinco primeiros e a minha (vazio = sem foto).
+    fotos: Vec<String>,
     /// Segundos até ler o ranking outra vez.
     reler: f32,
     /// Segundos que faltam ao aviso "Convite copiado".
@@ -319,7 +321,7 @@ impl NaApp {
         let mut estado = estado;
         por_ranking(&mut estado["vars"], "");
         if let Some(i) = estado["interface"].as_array_mut() {
-            i.push(painel_do_ranking());
+            i.push(painel_do_ranking(&vec![String::new(); LUGARES + 1]));
         }
         let elementos = ui::ler_fixa(&estado, &mut HashSet::new(), &mut 0)?;
         Ok(NaApp {
@@ -330,6 +332,7 @@ impl NaApp {
             ponteiro: Ponteiro::default(),
             dedo: None,
             painel: Painel::Nenhum,
+            fotos: vec![String::new(); LUGARES + 1],
             reler: 0.0,
             aviso: 0.0,
         })
@@ -365,8 +368,20 @@ impl NaApp {
     /// As linhas do ranking aberto, com o que se sabe agora.
     fn preencher(&mut self) {
         if let Painel::Ranking(nome) = &self.painel {
-            por_ranking(&mut self.estado["vars"], nome);
+            let fotos = por_ranking(&mut self.estado["vars"], nome);
             self.reler = 1.0;
+            if fotos != self.fotos {
+                if let Some(p) = self.estado["interface"]
+                    .as_array_mut()
+                    .and_then(|i| i.last_mut())
+                {
+                    *p = painel_do_ranking(&fotos);
+                }
+                if let Ok(e) = ui::ler_fixa(&self.estado, &mut HashSet::new(), &mut 0) {
+                    self.elementos = e;
+                    self.fotos = fotos;
+                }
+            }
         }
     }
 
@@ -475,8 +490,8 @@ impl NaApp {
     }
 }
 
-/// As variáveis de `painel_do_ranking`.
-fn por_ranking(v: &mut Value, nome: &str) {
+/// As variáveis de `painel_do_ranking`; devolve as fotos.
+fn por_ranking(v: &mut Value, nome: &str) -> Vec<String> {
     let lingua = crate::linguas::pedida();
     let [ninguem, sem_internet, fora, voce] = textos_ranking(&lingua);
     let q = crate::rede::quadro(nome);
@@ -513,15 +528,33 @@ fn por_ranking(v: &mut Value, nome: &str) {
     };
     v["nota"] = json!(nota);
     v["tem_nota"] = json!(!nota.is_empty() && eu.is_none());
+    (0..LUGARES)
+        .map(|i| q.linhas.get(i).map_or(String::new(), |l| l.foto.clone()))
+        .chain([q.minha_foto])
+        // Uma foto que não abre fica como se não houvesse.
+        .map(|n| match crate::rede::ler_foto(&n) {
+            Some(_) => n,
+            None => String::new(),
+        })
+        .collect()
 }
 
 /// O ranking por cima do jogo, no desenho da app. As linhas vêm das variáveis postas em `preencher`.
-fn painel_do_ranking() -> Value {
+/// `fotos`: os cinco primeiros e eu.
+fn painel_do_ranking(fotos: &[String]) -> Value {
+    let foto = |i: usize| {
+        let mut f = json!({"tipo": "painel", "ancora": "esq", "x": 48, "w": 30, "h": 30, "estilo": {"cor": [28, 41, 67], "raio": 15}});
+        if !fotos[i].is_empty() {
+            f["estilo"]["alfa"] = json!(0);
+            f["filhos"] = json!([{"tipo": "imagem", "arquivo": format!("rede/{}", fotos[i]), "ancora": "centro", "w": 30, "h": 30}]);
+        }
+        f
+    };
     const CLARO: [u8; 3] = [241, 244, 249];
     const FRACO: [u8; 3] = [163, 176, 198];
     let (l, a) = (410, 366);
     let se = |v: String| json!([{"variavel": v, "op": "==", "valor": true}]);
-    let texto = |t: String, x: i32, cor: [u8; 3]| json!({"tipo": "texto", "texto": t, "ancora": "esq", "x": x, "modo": "uma", "w": 220, "fonte": LETRA, "tamanho": 17, "cor": cor});
+    let texto = |t: String, x: i32, cor: [u8; 3]| json!({"tipo": "texto", "texto": t, "ancora": "esq", "x": x, "modo": "uma", "w": 185, "fonte": LETRA, "tamanho": 17, "cor": cor});
     let pontos = |t: String| json!({"tipo": "texto", "texto": t, "ancora": "dir", "x": -14, "fonte": LETRA, "tamanho": 17, "cor": CLARO});
     let mut filhos = vec![
         json!({"tipo": "texto", "texto": "{r_nome}", "x": 22, "y": 18, "w": 310, "modo": "uma", "fonte": TITULO, "tamanho": 23, "cor": CLARO}),
@@ -537,7 +570,8 @@ fn painel_do_ranking() -> Value {
         let conteudo = json!([
             {"tipo": "painel", "ancora": "esq", "x": 9, "w": 28, "h": 28, "filhos": [numero],
                 "estilo": {"cor": medalha.copied().unwrap_or([0, 0, 0]), "alfa": if medalha.is_some() { 1 } else { 0 }, "raio": 14}},
-            texto(format!("{{r{i}_nome}}"), 50, CLARO),
+            foto(i),
+            texto(format!("{{r{i}_nome}}"), 88, CLARO),
             pontos(format!("{{r{i}_pontos}}")),
         ]);
         filhos.push(json!({"tipo": "painel", "x": 12, "y": y, "w": l - 24, "h": 43, "se": se(format!("r{i}_eu")),
@@ -550,7 +584,8 @@ fn painel_do_ranking() -> Value {
         "filhos": [
             {"tipo": "painel", "ancora": "esq", "x": 0, "w": 46, "h": 28, "estilo": {"cor": [0, 0, 0], "alfa": 0},
                 "filhos": [{"tipo": "texto", "texto": "{eu_n}", "ancora": "centro", "fonte": LETRA, "tamanho": 15, "cor": FRACO}]},
-            texto("{eu_nome}".into(), 50, CLARO),
+            foto(LUGARES),
+            texto("{eu_nome}".into(), 88, CLARO),
             pontos("{eu_pontos}".into())
         ]}));
     filhos.push(json!({"tipo": "texto", "texto": "{nota}", "ancora": "base", "y": -24, "se": se("tem_nota".into()),

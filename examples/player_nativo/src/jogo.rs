@@ -1479,6 +1479,7 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         None => None,
     };
     let mut imagens_app: ImagensUi = HashMap::new();
+    let mut fotos_vistas: HashSet<String> = HashSet::new();
     let mut glifos_app = crate::texto_ttf::CacheGlifos::default();
     if let Some(a) = &na_app {
         for arq in crate::ui::imagens_usadas(a.elementos()) {
@@ -4006,6 +4007,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                 if a.aberto() {
                     let (x, y, w, h) = (0.0, 0.0, area.0, area.1);
                     cmds_ui.push(CmdUi::Ret(Cor(6, 11, 24), 184, RetF { x, y, w, h }));
+                }
+                if a.no_ranking() {
+                    // As fotos chegam da app a meio da partida; uma que não abra não se tenta outra vez.
+                    for arq in crate::ui::imagens_usadas(a.elementos()) {
+                        let Some(nome) = arq.strip_prefix("rede/") else {
+                            continue;
+                        };
+                        if imagens_app.contains_key(&arq) || !fotos_vistas.insert(arq.clone()) {
+                            continue;
+                        }
+                        if let Some(h) = crate::rede::ler_foto(nome)
+                            .and_then(|b| render.carregar_sprite_liso(&b).ok())
+                        {
+                            imagens_app.insert(arq, (h, 1, 1));
+                        }
+                    }
                 }
                 let m = a.montar(area);
                 por_comandos(
