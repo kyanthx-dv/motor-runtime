@@ -165,6 +165,12 @@ fn na_cena(v: &mut Value, nome: bool) -> bool {
     }
 }
 
+/// Uma cena que chega com o jogo já aberto (o editor), na língua em uso.
+pub fn na_lingua(mut cena: Value) -> Value {
+    na_cena(&mut cena, false);
+    cena
+}
+
 /// Prepara a língua e devolve a cena traduzida, se houver o que traduzir. Um `linguas.json` estragado só avisa.
 pub fn preparar(cena: &Value, arquivo: Option<Vec<u8>>) -> (Option<Value>, Option<String>) {
     let aviso = carregar(arquivo.as_deref()).err();

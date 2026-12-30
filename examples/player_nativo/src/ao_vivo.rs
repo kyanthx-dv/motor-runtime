@@ -36,7 +36,7 @@ impl AoVivo {
     pub fn novo(arquivo: PathBuf) -> Self {
         let texto = std::fs::read_to_string(&arquivo).unwrap_or_default();
         Self {
-            antes: serde_json::from_str(&texto).unwrap_or(Value::Null),
+            antes: crate::linguas::na_lingua(serde_json::from_str(&texto).unwrap_or(Value::Null)),
             arquivo,
             texto,
             falta: 0.0,
@@ -54,7 +54,7 @@ impl AoVivo {
         if texto == self.texto {
             return None;
         }
-        let depois: Value = serde_json::from_str(&texto).ok()?;
+        let depois = crate::linguas::na_lingua(serde_json::from_str(&texto).ok()?);
         self.texto = texto;
         let antes = std::mem::replace(&mut self.antes, depois);
         if antes.is_null() {
