@@ -15,7 +15,7 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         "formato": 1,
         "estado": {
             "vars": {"pontos": 0, "nota": 0, "recebi": 0, "fim": 0, "passos": 0, "meios": 0, "itens": 0, "bichos": 0, "resposta": 0, "toque": 0, "tile": 0,
-                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0, "largo": 0, "largo_ui": 0, "apagou": false, "angulos": 0},
+                "opaco": 0, "opaco_ui": 0, "curto": "", "nasceu": 0, "morreu": 0, "fui": 0, "acabou": 0, "largo": 0, "largo_ui": 0, "apagou": false, "angulos": 0},
             "dados": {"mochila": [], "gastos": [1]},
             "particulas": {},
             "interface": [{"id": "total", "tipo": "botao", "texto": "x", "x": 0, "y": 0, "w": 60, "h": 30}],
@@ -85,6 +85,10 @@ fn todos_os_blocos_do_editor_rodam_no_motor() {
         "só o desenho"
     );
     assert!(perto("nasceu", 1.0) && perto("morreu", 1.0));
+    // O objeto deste script continua vivo; a cena só acaba quando o jogo avisa.
+    assert!(perto("fui", 0.0) && perto("acabou", 0.0));
+    assert!(s.acabar(&mut cena).erros.is_empty());
+    assert_eq!(cena.var_ler("acabou").unwrap().as_f64(), Some(1.0));
     assert_eq!(cena.var_ler("curto").unwrap(), json!("1.5K"));
     // A cada meio segundo, em 2 s; o bloco "ritmo" pôs este objeto a metade da velocidade pelo caminho.
     assert_eq!(cena.var_ler("meios").unwrap().as_f64(), Some(2.0));
