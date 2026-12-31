@@ -1440,6 +1440,10 @@ pub struct Scripts {
     visto: Rc<Visto>,
     /// Objetos que existiam no passo anterior, com os dados deles (só com `quando("criado")`/`quando("sumiu")`).
     vivos: Option<HashMap<u64, Value>>,
+    /// Nome e posição de quem tem `quando("destruido")`, para o objeto ainda saber onde estava.
+    ultimos: HashMap<u64, (String, f64, f64)>,
+    /// Destruídos desde o passo anterior que ainda não rodaram o `quando("destruido")` deles.
+    falecidos: Vec<(u64, Instancia)>,
     arvore: Arvore,
     engine: Engine,
     /// `dados` como o script enxerga (renovado no começo de cada passo e depois de cada escrita).
@@ -1625,6 +1629,8 @@ impl Scripts {
                 .flat_map(|c| &c.ganchos)
                 .any(|g| matches!(g, Gancho::Vida(..)))
                 .then(HashMap::new),
+            ultimos: HashMap::new(),
+            falecidos: Vec::new(),
             mapas: Rc::default(),
             arvore: Rc::default(),
             vars_foto: None,
@@ -1671,7 +1677,7 @@ impl Scripts {
     }
 
     pub fn vazio(&self) -> bool {
-        self.instancias.is_empty()
+        self.instancias.is_empty() && self.falecidos.is_empty()
     }
 
     /// Interfaces nomeadas abertas agora, para `interface_aberta` (quem chama avisa antes do passo).
@@ -1787,7 +1793,20 @@ impl Scripts {
     fn atualizar(&mut self, cena: &Cena) {
         self.vars_foto = None;
         // Entidades que já saíram da cena não precisam mais de instância (a lista não cresce sem fim).
-        self.instancias.retain(|id, _| existe(cena, *id));
+        let idos: Vec<u64> = self
+            .instancias
+            .keys()
+            .filter(|id| !existe(cena, **id))
+            .copied()
+            .collect();
+        for id in idos {
+            let Some(i) = self.instancias.remove(&id) else {
+                continue;
+            };
+            if self.ultimos.contains_key(&id) {
+                self.falecidos.push((id, i));
+            }
+        }
         // Componentes de todos os objetos (só quando o jogo define componentes), para `atributo_de`.
         let mut outros: HashMap<String, serde_json::Map<String, Value>> = HashMap::new();
         if self.usa_outros && !self.nomes_comp.is_empty() {
@@ -2011,6 +2030,7 @@ impl Scripts {
         }
         self.entrada_antes = Rc::new(agora);
         self.andar_tarefas(cena, dt, &mut saida, &mut mortos);
+        self.despedir(cena, &mut saida);
         for id in ids {
             if mortos.contains(&id) || !existe(cena, id) {
                 continue;
@@ -2043,6 +2063,63 @@ impl Scripts {
             }
             self.ganchos_do_passo(cena, id, dt, encostam, &mut saida, &mut mortos);
             self.disparar(cena, id, &acontecidos, &mut saida, &mut mortos);
+        }
+        self.anotar_ultimos(cena);
+        saida
+    }
+
+    /// Onde está cada objeto que quer saber da própria destruição.
+    fn anotar_ultimos(&mut self, cena: &Cena) {
+        for (id, i) in &self.instancias {
+            if *id >= ID_CENA || !self.scripts[i.script].ganchos.contains(&Gancho::Destruido) {
+                continue;
+            }
+            if let Some(e) = cena.get(*id) {
+                let onde = |k| cena.numero(*id, "Transform", k).unwrap_or(0.0);
+                self.ultimos
+                    .insert(*id, (e.nome.clone(), onde("x"), onde("y")));
+            }
+        }
+    }
+
+    /// `quando("destruido")` de quem saiu da cena. O objeto já não existe: o que pede para si mesmo não faz nada, e uma
+    /// espera corta o resto.
+    fn despedir(&mut self, cena: &mut Cena, saida: &mut SaidaScripts) {
+        for (id, i) in std::mem::take(&mut self.falecidos) {
+            let idx = i.script;
+            self.instancias.insert(id, i);
+            for g in 0..self.scripts[idx].ganchos.len() {
+                if self.scripts[idx].ganchos[g] == Gancho::Destruido {
+                    let arg = None;
+                    self.rodar(cena, id, Rodar::Gancho(g), arg, saida, &mut HashSet::new());
+                }
+            }
+            self.instancias.remove(&id);
+            self.ultimos.remove(&id);
+        }
+    }
+
+    /// Algum script quer saber que a cena acaba?
+    pub fn quer_fim(&self) -> bool {
+        self.scripts
+            .iter()
+            .any(|c| c.ganchos.contains(&Gancho::FimDaCena))
+    }
+
+    /// `quando("fim_da_cena")`, uma vez, antes de o jogo sair da cena. Valem as variáveis, as listas e os sons.
+    pub fn acabar(&mut self, cena: &mut Cena) -> SaidaScripts {
+        let mut saida = SaidaScripts::default();
+        self.congelado = false;
+        self.atualizar(cena);
+        let mut mortos = HashSet::new();
+        let ids: Vec<u64> = self.instancias.keys().copied().collect();
+        for id in ids {
+            let idx = self.instancias[&id].script;
+            for g in 0..self.scripts[idx].ganchos.len() {
+                if self.scripts[idx].ganchos[g] == Gancho::FimDaCena {
+                    self.rodar(cena, id, Rodar::Gancho(g), None, &mut saida, &mut mortos);
+                }
+            }
         }
         saida
     }
@@ -2139,6 +2216,9 @@ impl Scripts {
             return;
         }
         let da_cena = id >= ID_CENA;
+        let ido = (!da_cena && cena.get(id).is_none())
+            .then(|| self.ultimos.get(&id).cloned())
+            .flatten();
         let vars = self
             .vars_foto
             .get_or_insert_with(|| match cena.var_todas() {
@@ -2147,9 +2227,19 @@ impl Scripts {
             });
         let dados = Dados {
             id: if da_cena { 0 } else { id },
-            nome: cena.get(id).map(|e| e.nome.clone()).unwrap_or_default(),
-            x: cena.numero(id, "Transform", "x").unwrap_or(0.0),
-            y: cena.numero(id, "Transform", "y").unwrap_or(0.0),
+            nome: cena
+                .get(id)
+                .map(|e| e.nome.clone())
+                .or_else(|| ido.as_ref().map(|i| i.0.clone()))
+                .unwrap_or_default(),
+            x: cena
+                .numero(id, "Transform", "x")
+                .or_else(|| ido.as_ref().map(|i| i.1))
+                .unwrap_or(0.0),
+            y: cena
+                .numero(id, "Transform", "y")
+                .or_else(|| ido.as_ref().map(|i| i.2))
+                .unwrap_or(0.0),
             vx: cena.numero(id, "Velocity", "vx").unwrap_or(0.0),
             vy: cena.numero(id, "Velocity", "vy").unwrap_or(0.0),
             mudou_pos: false,
@@ -2270,10 +2360,10 @@ impl Scripts {
             }
         }
         let mut d = ent.0.borrow_mut();
-        if d.mudou_pos && !da_cena {
+        if d.mudou_pos && !da_cena && ido.is_none() {
             cena.mover_para(id, d.x, d.y);
         }
-        if d.mudou_vel && !da_cena {
+        if d.mudou_vel && !da_cena && ido.is_none() {
             cena.definir_numero(id, "Velocity", "vx", d.vx);
             cena.definir_numero(id, "Velocity", "vy", d.vy);
         }
@@ -2292,6 +2382,7 @@ impl Scripts {
                 NasVars::Tudo => foto = None,
             }
         }
+        let dono = id;
         for c in std::mem::take(&mut d.cmds) {
             let (id, c, da_cena) = match c {
                 Cmd::Em(outro, _) if cena.get(outro).is_none() => continue,
@@ -2309,6 +2400,9 @@ impl Scripts {
                 Cmd::Chamar { alvo, .. } if alvo == "eu" => Some("chamar \"eu\""),
                 _ => None,
             };
+            if ido.is_some() && id == dono && sem_objeto.is_some() {
+                continue;
+            }
             if let Some(o) = sem_objeto.filter(|_| da_cena) {
                 saida.erros.push(format!(
                     "script {}: {o} não existe no script da cena (ele não é um objeto; diga qual é o alvo)",

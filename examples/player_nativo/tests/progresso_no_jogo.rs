@@ -167,3 +167,19 @@ fn o_script_sabe_se_e_celular_e_para_onde_se_mira() {
     assert_eq!(save(&d).unwrap()["vars"]["largura"], 1.0);
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_cena_avisa_que_acaba_antes_de_trocar_e_grava_o_que_mudou() {
+    let d = pasta("fim_da_cena");
+    let estado = json!({"persistir": ["moedas"], "cenas": ["loja"], "salvar_ao_trocar": true});
+    rodar(
+        &d,
+        estado.clone(),
+        "quando('fim_da_cena', function(e) jogo.moedas += 5 end)
+         quando('comecar', function(e) esperar(0.1) e:ir_para('loja') end)",
+    );
+    let s = save(&d).unwrap();
+    assert_eq!(s["cena"], "loja");
+    assert_eq!(s["vars"]["moedas"], 5.0);
+    let _ = std::fs::remove_dir_all(&d);
+}
