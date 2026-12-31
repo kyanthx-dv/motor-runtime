@@ -746,3 +746,59 @@ fn a_app_da_veyra_nos_scripts() {
     let e = passos(&mut s, &mut c, 2, 0.1);
     assert!(e[0].contains("não tem o ranking"), "{e:?}");
 }
+
+#[test]
+fn destruido_roda_uma_vez_e_sabe_onde_o_objeto_estava() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('comecar', function(e) e.x = 77 esperar(0.5) e:destruir() end)
+         quando('destruido', function(e)
+            jogo.pontos += 1
+            jogo.r = e.x
+            e.x = 5
+            e:destruir()
+            e:tingir(255, 0, 0, 1)
+            esperar(0.1)
+            jogo.pontos += 100
+         end)",
+        &c,
+    );
+    assert!(passos(&mut s, &mut c, 1, 0.25).is_empty());
+    assert_eq!(pontos(&mut c), 0.0);
+    for _ in 0..6 {
+        let erros = passos(&mut s, &mut c, 1, 0.25);
+        assert!(erros.is_empty(), "{erros:?}");
+        c.flush();
+    }
+    assert_eq!(pontos(&mut c), 1.0);
+    assert_eq!(var(&mut c, "r").as_f64(), Some(77.0));
+    assert!(s.vazio());
+}
+
+#[test]
+fn destruido_nao_se_perde_com_o_jogo_congelado() {
+    let mut c = cena();
+    let mut s = novo("quando('destruido', function(e) jogo.pontos += 1 end)", &c);
+    passos(&mut s, &mut c, 1, 0.25);
+    c.destroy(9);
+    c.flush();
+    s.passo_congelado(&mut c, 0.1, &[]);
+    assert_eq!(pontos(&mut c), 0.0);
+    assert!(!s.vazio());
+    passos(&mut s, &mut c, 3, 0.25);
+    assert_eq!(pontos(&mut c), 1.0);
+}
+
+#[test]
+fn fim_da_cena_roda_quando_o_jogo_avisa() {
+    let mut c = cena();
+    let mut s = novo(
+        "quando('fim_da_cena', function(e) jogo.pontos += 3 end)",
+        &c,
+    );
+    assert!(s.quer_fim());
+    passos(&mut s, &mut c, 2, 0.25);
+    assert_eq!(pontos(&mut c), 0.0);
+    assert!(s.acabar(&mut c).erros.is_empty());
+    assert_eq!(pontos(&mut c), 3.0);
+}

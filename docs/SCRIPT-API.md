@@ -227,6 +227,8 @@ Um objeto guardado que some deixa os **últimos dados**: `local a = e:lembrado("
 | `e:ler_ui("id", "opacidade")` | um campo de um elemento da interface; `nil` se o elemento não existe |
 | `e:abreviar(1540)` | texto curto: `1.5K`, `2M`, `3B`, `5T` |
 | `quando("criado", "moeda", function(e, outro) ... end)`, `quando("sumiu", ...)`, `quando("clicado", "moeda", ...)` | um objeto com esse nome ou etiqueta apareceu (também no começo da cena), sumiu ou foi clicado; sem nome, `criado`/`sumiu` valem para todos e `clicado` é o próprio objeto |
+| `quando("destruido", function(e) ... end)` | o próprio objeto acabou de ser destruído. `e.x` e `e.y` dizem onde ele estava; já não dá para mudá-lo, e um `esperar` corta o resto |
+| `quando("fim_da_cena", function(e) ... end)` | uma vez, antes de o jogo sair desta cena ou quando a partida acaba (recomeçar a cena não conta). Serve para variáveis, listas e sons; `ir_para` não faz nada aqui |
 | `e:clonar("arvore", x, y)` | com um modelo em `estado.modelos`, nasce do modelo (com os filhos); senão, copia o objeto do mapa; se o último já foi destruído, copia como ele era no começo da cena |
 | `e:pintar("chao", x, y, tile)` | tile no ponto do mundo; 0 apaga |
 | `e:pintar_celula("chao", coluna, linha, tile)` | o mesmo por coluna e linha, a partir de 1 |

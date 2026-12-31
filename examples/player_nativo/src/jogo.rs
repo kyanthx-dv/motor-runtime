@@ -1425,6 +1425,8 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
     let mut ao_entrar = progresso::capturar(&cena, &persistir);
     // Fim de partida (uma regra pediu `parar`): a simulação congela e R ou um toque reinicia.
     let mut fim = false;
+    // O `quando("fim_da_cena")` desta cena já rodou?
+    let mut acabou = false;
     let mut reiniciar = false;
     let mut reiniciar_mesma = false;
     let mut ids_visuais: Vec<u64> = cena.posicoes().map(|(id, _, _)| id).collect();
@@ -2256,6 +2258,29 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
         }
         reiniciar = false;
         if let Some(dest) = destino.take() {
+            let sai = matches!(&dest, Destino::Cena(n) if *n != cena_atual);
+            if sai && !acabou && scripts.quer_fim() {
+                let s = scripts.acabar(&mut cena);
+                for n in &s.emitidos {
+                    if let (Some(d), Some(som)) = (&mut audio, sons.get(n)) {
+                        d.lock().0.tocar(som.clone());
+                    }
+                }
+                for erro in &s.erros {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "script", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
+                }
+                if let (true, Some(d), Some(id), Destino::Cena(n)) =
+                    (salvar_ao_trocar, &dir_save, &id_jogo, &dest)
+                {
+                    let onde = n.as_deref().unwrap_or_default();
+                    gravar_progresso(d, id, Some(onde), None, &cena, &persistir);
+                }
+            }
+            acabou = false;
             if let Some(origem) = &op.pacote {
                 let (alvo, vars) = match dest {
                     Destino::Cena(n) if reiniciar_mesma => (n, ao_entrar.clone()),
@@ -3335,6 +3360,22 @@ fn executar_interno(op: &Opcoes) -> Result<(), String> {
                     regras::filtrar(&mut sprites_prontos, &m);
                     regras::filtrar(&mut ids_visuais, &m);
                     anterior.limpar();
+                }
+            }
+            if fim && !acabou && scripts.quer_fim() {
+                acabou = true;
+                let s = scripts.acabar(&mut cena);
+                for n in &s.emitidos {
+                    if let (Some(d), Some(som)) = (&mut audio, sons.get(n)) {
+                        d.lock().0.tocar(som.clone());
+                    }
+                }
+                for erro in &s.erros {
+                    let cena_nome = cena_atual.as_deref().unwrap_or("principal");
+                    if registro_erros.registrar(cena_nome, "script", erro) {
+                        eprintln!("player: {erro}");
+                        registro_erros.gravar();
+                    }
                 }
             }
             // Fim de partida ou troca de cena: os passos que sobraram deste quadro não rodam.

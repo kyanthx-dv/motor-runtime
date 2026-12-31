@@ -22,6 +22,10 @@ pub(super) enum Gancho {
     ClicadoEm(String),
     /// Um objeto com este nome ou etiqueta (vazio = qualquer um) apareceu (`true`) ou sumiu.
     Vida(bool, String),
+    /// O próprio objeto do script acabou de ser destruído.
+    Destruido,
+    /// O jogo vai sair desta cena, ou a partida acabou.
+    FimDaCena,
     /// Clique ou toque em qualquer lugar da tela que não seja da interface; `true` = apertou.
     Tela(bool),
     Aviso(String),
@@ -30,7 +34,7 @@ pub(super) enum Gancho {
 }
 
 const TIPOS: &str =
-    "comecar, passo, tocar, botao, acao, tecla, clicado, criado, sumiu, tela, aviso, evento";
+    "comecar, passo, tocar, botao, acao, tecla, clicado, criado, sumiu, destruido, fim_da_cena, tela, aviso, evento";
 
 impl Gancho {
     /// Lê os textos de `quando(tipo, nome, estado, f)`.
@@ -62,6 +66,8 @@ impl Gancho {
         match tipo {
             "comecar" => sozinho(Gancho::Comecar),
             "passo" => sozinho(Gancho::Passo),
+            "destruido" => sozinho(Gancho::Destruido),
+            "fim_da_cena" => sozinho(Gancho::FimDaCena),
             "clicado" => sem_estado(match nome {
                 None | Some("") => Gancho::Clicado,
                 Some(n) => Gancho::ClicadoEm(n.to_string()),
